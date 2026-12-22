@@ -21,13 +21,13 @@
 /* Precision engineering panel surface */
 .panel-surface {
   background: linear-gradient(180deg, rgba(16, 23, 38, 0.92) 0%, rgba(11, 16, 28, 0.96) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 8px 24px -12px rgba(0, 0, 0, 0.55);
 }
 
 .panel-inset {
   background: rgba(7, 11, 19, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.065);
 }
 
 .dot-grid {
@@ -35,7 +35,140 @@
   background-size: 18px 18px;
 }
 
-/* Precision dark telemetry scrollbars */
+/* Anveshi-AI inspired Stat Tile top accent bars */
+.stat-tile {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.stat-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.stat-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+}
+
+.stat-tile--cyan::before { background: #22d3ee; }
+.stat-tile--emerald::before { background: #10b981; }
+.stat-tile--amber::before { background: #f59e0b; }
+.stat-tile--violet::before { background: #a855f7; }
+.stat-tile--rose::before { background: #f43f5e; }
+
+/* Anveshi-AI inspired ReactFlow Agent Node & Causal Node styling */
+.react-flow__attribution {
+  display: none !important;
+}
+
+.agent-flow-node {
+  min-width: 188px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #101727 0%, #090e1a 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s, box-shadow 0.18s;
+}
+
+.agent-flow-node:hover {
+  transform: translateY(-2px);
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: 0 10px 26px rgba(6, 182, 212, 0.18);
+}
+
+.agent-flow-node--completed {
+  border-color: rgba(16, 185, 129, 0.7);
+  box-shadow: 0 6px 22px rgba(16, 185, 129, 0.14);
+}
+
+.agent-flow-node--running {
+  border-color: #22d3ee;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.2), 0 8px 28px rgba(34, 211, 238, 0.22);
+}
+
+.agent-flow-node--loop {
+  border-color: rgba(168, 85, 247, 0.8);
+  box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.22), 0 8px 28px rgba(168, 85, 247, 0.22);
+}
+
+.agent-flow-node--selected {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* Causal Graph ReactFlow Nodes (inspired by Anveshi EvidenceGraphCanvas) */
+.causal-node-root {
+  width: 280px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #2d0d16 0%, #17070c 100%);
+  border: 1.5px solid #f43f5e;
+  box-shadow: 0 8px 30px rgba(244, 63, 94, 0.24);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+
+.causal-node-root:hover {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 12px 34px rgba(244, 63, 94, 0.34);
+}
+
+.causal-node-intermediate {
+  width: 265px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #261b08 0%, #140f05 100%);
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.16);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+
+.causal-node-symptom {
+  width: 270px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #08232d 0%, #05141b 100%);
+  border: 1.5px solid #06b6d4;
+  box-shadow: 0 6px 24px rgba(6, 182, 212, 0.2);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+
+.causal-node-downstream {
+  width: 260px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #1b112e 0%, #10091c 100%);
+  border: 1.5px solid #8b5cf6;
+  box-shadow: 0 6px 24px rgba(139, 92, 246, 0.18);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s;
+}
+
+/* Marquee Proof Ticker (inspired by Anveshi landing) */
+@keyframes tickerScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: tickerScroll 34s linear infinite;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -55,27 +188,11 @@
 }
 
 @keyframes pulse-ring {
-  0% {
-    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.45);
-  }
-  70% {
-    box-shadow: 0 0 0 8px rgba(6, 182, 212, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(6, 182, 212, 0);
-  }
+  0% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(6, 182, 212, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(6, 182, 212, 0); }
 }
 
 .pulse-cyan {
   animation: pulse-ring 2s infinite;
-}
-
-@keyframes dash-flow {
-  to {
-    stroke-dashoffset: -18;
-  }
-}
-
-.animate-dash-flow {
-  animation: dash-flow 1.2s linear infinite;
 }

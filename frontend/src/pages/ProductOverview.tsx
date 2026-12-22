@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -97,7 +97,7 @@ const CAPABILITIES = [
   {
     title: "Causal Intelligence Graph",
     icon: <GitBranch className="w-5 h-5 text-violet-400" />,
-    desc: "Visualizes propagation from upstream root cause through intermediate pipelines to downstream alert symptoms and blast radius.",
+    desc: "Dagre-layout ReactFlow DAG mapping upstream root cause through intermediate failures to downstream alert symptoms and blast radius.",
   },
   {
     title: "Adversarial RCA",
@@ -107,7 +107,7 @@ const CAPABILITIES = [
   {
     title: "Incident Time Machine",
     icon: <Clock className="w-5 h-5 text-cyan-400" />,
-    desc: "Reconstructs a strict chronological replay of commits, config changes, executions, metric spikes, and alerts from retrieved timestamps.",
+    desc: "Reconstructs a strict chronological replay of commits, config changes, executions, metric spikes, and alerts with propagation delta.",
   },
   {
     title: "Uncertainty-Aware Diagnosis",
@@ -133,6 +133,84 @@ const GUARDRAILS = [
   "Reproducible runs (seed, model version, prompt hash)",
 ];
 
+const PROOFS = [
+  "Zero ungrounded RCA citations",
+  "Adversarial Challenger falsification",
+  "Verifier ↺ Investigation feedback loops",
+  "Interactive Dagre Causal Intelligence Graphs",
+  "Automated secret & PII redaction",
+  "Prompt-injection quarantine",
+  "Mandatory Human Decision Gate",
+];
+
+function HeroVerifierTiltCard({ summary }: { summary: DashboardSummary | null }) {
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const [tiltStyle, setTiltStyle] = useState<React.CSSProperties>({});
+
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    setTiltStyle({
+      transform: `perspective(900px) rotateY(${px * 10}deg) rotateX(${-py * 10}deg)`,
+    });
+  };
+
+  const reset = () => {
+    setTiltStyle({ transform: "perspective(900px) rotateY(0deg) rotateX(0deg)" });
+  };
+
+  return (
+    <div
+      ref={cardRef}
+      onMouseMove={onMove}
+      onMouseLeave={reset}
+      style={tiltStyle}
+      className="transition-transform duration-200 ease-out rounded-2xl bg-gradient-to-br from-[#121A2C] to-[#0A0F1B] border border-white/15 p-5 shadow-2xl space-y-4"
+    >
+      <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+        <span className="font-mono text-xs text-slate-300">incident_gate · verifier_agent</span>
+        <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 font-mono text-[10px] font-bold text-emerald-300">
+          READ-ONLY GATE
+        </span>
+      </div>
+
+      <div className="space-y-3 text-xs">
+        <div className="flex items-center gap-3">
+          <span className="w-28 text-slate-400 shrink-0">Loop 1 Triage</span>
+          <div className="flex-1 h-2 rounded-full bg-white/[0.07] overflow-hidden">
+            <div className="h-full bg-amber-400 rounded-full" style={{ width: "60%" }} />
+          </div>
+          <span className="font-mono text-slate-200 w-12 text-right">3 / 5</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <span className="w-28 text-slate-400 shrink-0">After Verifier Loop</span>
+          <div className="flex-1 h-2 rounded-full bg-white/[0.07] overflow-hidden">
+            <div className="h-full bg-emerald-400 rounded-full" style={{ width: "100%" }} />
+          </div>
+          <span className="font-mono text-emerald-300 w-12 text-right">5 / 5</span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/[0.08]">
+        <div>
+          <div className="font-mono text-xl font-bold text-white tabular-nums">
+            {summary?.total_incidents ?? 3}
+          </div>
+          <div className="text-[11px] text-slate-400">live investigated incidents</div>
+        </div>
+        <div>
+          <div className="font-mono text-xl font-bold text-emerald-300 tabular-nums">0</div>
+          <div className="text-[11px] text-slate-400">unapproved mutations allowed</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ProductOverview({
   summary,
   onNavigate,
@@ -154,7 +232,7 @@ export function ProductOverview({
           <div className="lg:col-span-7 space-y-5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/12 border border-cyan-400/35 text-cyan-300 text-xs font-mono">
               <ShieldCheck className="w-3.5 h-3.5" />
-              SHAASTRA 2027 · SELF-HEALING INCIDENT INTELLIGENCE PLATFORM
+              INCIDENTS YOU CAN TRACE · NOT JUST ALERTS
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
               From Abnormal Signal to Decision-Ready Approval Package —{" "}
@@ -163,7 +241,7 @@ export function ProductOverview({
               </span>
             </h1>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-              Modern data platforms chain pipelines, schemas, cloud services, and IAM policies. Alerts fire downstream on symptoms while engineers spend hours correlating logs, commits, and lineage by hand. Our read-only 8-agent framework investigates autonomously, challenges its own diagnosis, and stops at a mandatory human approval gate.
+              Modern data platforms chain pipelines, schemas, cloud services, and IAM policies. Alerts fire downstream on symptoms while engineers correlate logs and commits by hand. Our 8-agent framework investigates autonomously, challenges its own hypotheses, and stops at a mandatory human approval gate.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
@@ -193,36 +271,52 @@ export function ProductOverview({
             </div>
           </div>
 
-          <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-            {[
-              { label: "Active / Tracked Incidents", val: summary?.total_incidents ?? 0, sub: `${summary?.pending_approval ?? 0} awaiting human gate`, color: "text-cyan-300" },
-              { label: "Read-Only Compliance", val: "100%", sub: "Tool & API-layer enforced", color: "text-emerald-300" },
-              { label: "Secrets Masked", val: summary?.secrets_redacted_total ?? 0, sub: `${summary?.prompt_injections_quarantined ?? 0} injections quarantined`, color: "text-amber-300" },
-              { label: "Failure Playbooks", val: summary?.playbooks_count ?? 10, sub: "9 classes + generic fallback", color: "text-violet-300" },
-            ].map((stat) => (
-              <div key={stat.label} className="p-4 rounded-xl panel-inset space-y-1">
-                <div className="text-[11px] text-slate-400">{stat.label}</div>
-                <div className={`text-2xl font-bold font-mono tabular-nums ${stat.color}`}>{stat.val}</div>
-                <div className="text-[11px] text-slate-500">{stat.sub}</div>
+          <div className="lg:col-span-5 space-y-3">
+            <HeroVerifierTiltCard summary={summary} />
+            <div className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="p-3 rounded-xl panel-inset">
+                <div className="font-mono text-lg font-bold text-emerald-300">100%</div>
+                <div className="text-[10px] text-slate-400">Read-Only</div>
               </div>
-            ))}
-            <div className="col-span-2 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-3">
-              <Lock className="w-5 h-5 text-emerald-400 shrink-0" />
-              <div className="text-xs text-emerald-100">
-                <strong>Advisor, Never Operator:</strong> System reads, reasons, and packages safe recommendations. Every incident halts at human sign-off.
+              <div className="p-3 rounded-xl panel-inset">
+                <div className="font-mono text-lg font-bold text-amber-300">
+                  {summary?.secrets_redacted_total ?? 0}
+                </div>
+                <div className="text-[10px] text-slate-400">Secrets Masked</div>
+              </div>
+              <div className="p-3 rounded-xl panel-inset">
+                <div className="font-mono text-lg font-bold text-violet-300">
+                  {summary?.playbooks_count ?? 10}
+                </div>
+                <div className="text-[10px] text-slate-400">Playbooks</div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
+      {/* Scrolling Proof Ticker (Anveshi-AI pattern) */}
+      <div className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#0A0F1A] py-2.5">
+        <div className="ticker-track">
+          {[...PROOFS, ...PROOFS].map((p, i) => (
+            <span key={`${p}-${i}`} className="inline-flex items-center gap-2.5 px-6 text-xs font-mono text-slate-300 whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+              {p}
+            </span>
+          ))}
+        </div>
+      </div>
+
       {/* Interactive 8-Agent Workflow Pipeline */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
+            <div className="font-mono text-[10px] uppercase tracking-widest text-cyan-400 mb-1">
+              01 · The Agent Architecture
+            </div>
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <Layers className="w-5 h-5 text-cyan-400" />
-              8-Agent Investigation & Verification Architecture
+              8 Specialized Agents, Every Step Auditable
             </h2>
             <p className="text-xs text-slate-400">
               Click any agent stage to inspect its inputs, responsibilities, and outputs. Verifier loops back to Investigation whenever evidence is weak or conflicting.
@@ -291,9 +385,12 @@ export function ProductOverview({
       {/* Signature Capabilities & Guardrails */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 space-y-3">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-violet-400">
+            02 · Signature Capabilities
+          </div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <Eye className="w-5 h-5 text-violet-400" />
-            Core Signature Capabilities
+            Built Into the Workflow
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {CAPABILITIES.map((cap) => (
@@ -309,6 +406,9 @@ export function ProductOverview({
         </div>
 
         <div className="lg:col-span-5 space-y-3">
+          <div className="font-mono text-[10px] uppercase tracking-widest text-emerald-400">
+            03 · Safety & Governance
+          </div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
             9 Non-Negotiable Guardrails
