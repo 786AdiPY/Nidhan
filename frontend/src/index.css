@@ -196,3 +196,115 @@
 .pulse-cyan {
   animation: pulse-ring 2s infinite;
 }
+
+/* Less-inspired "sea" landing animations & typography gradients */
+.sea-waves {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sea-grad {
+  background: linear-gradient(105deg, #2C4A8F 0%, #4489BE 55%, #84D8EB 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes sea-in {
+  from { opacity: 0; transform: translate3d(0, 22px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.sea-in {
+  animation: sea-in 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes sea-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(var(--r, 0deg)); }
+  50% { transform: translate3d(0, -10px, 0) rotate(var(--r, 0deg)); }
+}
+.sea-float {
+  animation: sea-float var(--fd, 6s) ease-in-out infinite;
+  animation-delay: var(--fdl, 0s);
+}
+
+@keyframes sea-flow {
+  to { stroke-dashoffset: -40; }
+}
+.sea-flow {
+  stroke-dasharray: 6 10;
+  animation: sea-flow 1.4s linear infinite;
+}
+
+@keyframes sea-scan {
+  0% { transform: translateY(-10%); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  100% { transform: translateY(750%); opacity: 0; }
+}
+.sea-scan {
+  animation: sea-scan 2.8s ease-in-out infinite;
+}
+
+@keyframes sea-grow {
+  from { transform: scaleY(0); }
+}
+.sea-grow {
+  transform-origin: bottom;
+  animation: sea-grow 0.85s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+@keyframes sea-swap {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+.sea-swap {
+  animation: sea-swap 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sea-pulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.sea-pulse {
+  animation: sea-pulse 2s ease-out infinite;
+}
+
+@keyframes sea-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes lx-flow {
+  to { stroke-dashoffset: -48; }
+}
+.lx-flow {
+  stroke-dasharray: 10 14;
+  animation: lx-flow 1.6s linear infinite;
+}
+
+@keyframes lx-hover {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.lx-hover {
+  animation: lx-hover 4.5s ease-in-out infinite;
+}
+
+@keyframes lx-glow {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.lx-glow {
+  animation: lx-glow 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sea-in, .sea-float, .sea-flow, .sea-scan, .sea-grow, .sea-swap, .sea-pulse, .lx-flow, .lx-hover, .lx-glow {
+    animation: none !important;
+    transition: none !important;
+  }
+}
