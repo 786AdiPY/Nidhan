@@ -101,7 +101,7 @@ export function TopHeader({
         </div>
         <div className="whitespace-nowrap">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-sm tracking-tight text-white">SHAASTRA 2027</span>
+            <span className="font-bold text-sm tracking-tight text-white">Nidhan</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
               INCIDENT INTEL
             </span>
@@ -190,7 +190,7 @@ export function SidebarNav({
 
   useEffect(() => {
     try {
-      if (localStorage.getItem("shaastra_sidebar_collapsed") === "true") {
+      if (localStorage.getItem("nidhan_sidebar_collapsed") === "true") {
         setCollapsed(true);
       }
     } catch {
@@ -202,7 +202,7 @@ export function SidebarNav({
     setCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem("shaastra_sidebar_collapsed", String(next));
+        localStorage.setItem("nidhan_sidebar_collapsed", String(next));
       } catch {
         // ignore
       }

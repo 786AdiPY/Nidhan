@@ -232,7 +232,7 @@ export function ProductOverview({
           <div className="lg:col-span-7 space-y-5">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/12 border border-cyan-400/35 text-cyan-300 text-xs font-mono">
               <ShieldCheck className="w-3.5 h-3.5" />
-              INCIDENTS YOU CAN TRACE · NOT JUST ALERTS
+              NIDHAN · INCIDENTS YOU CAN TRACE · NOT JUST ALERTS
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white leading-[1.15]">
               From Abnormal Signal to Decision-Ready Approval Package —{" "}

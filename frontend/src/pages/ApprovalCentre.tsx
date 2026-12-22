@@ -27,7 +27,7 @@ export function ApprovalCentre({
 }) {
   const [viewMode, setViewMode] = useState<"human" | "json">("human");
   const [expandEvidence, setExpandEvidence] = useState(false);
-  const [reviewer, setReviewer] = useState("oncall-sre@shaastra.ops");
+  const [reviewer, setReviewer] = useState("oncall-sre@nidhan.ops");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);

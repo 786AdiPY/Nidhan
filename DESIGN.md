@@ -1,4 +1,4 @@
-# SHAASTRA 2027 — Design Document
+# Nidhan — Design Document
 
 ## 1. System Architecture & 8-Agent Workflow
 

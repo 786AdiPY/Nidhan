@@ -307,7 +307,7 @@ export function CommandPalette({
 
         <div className="px-4 py-2 border-t border-white/10 bg-[#080C15] flex items-center justify-between text-[11px] font-mono text-slate-500">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
-          <span>SHAASTRA 2027 Command Palette</span>
+          <span>Nidhan Command Palette</span>
         </div>
       </div>
     </div>

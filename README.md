@@ -1,4 +1,4 @@
-# SHAASTRA 2027 — Self-Healing Incident Intelligence Platform
+# Nidhan — Self-Healing Incident Intelligence Platform
 
 An evidence-grounded, read-only agentic incident intelligence framework that ingests abnormal signals from data platforms, investigates across logs, metrics, pipeline metadata, Git diffs, config history, cloud/IAM events, and prior incidents, challenges its own hypotheses, and stops at a mandatory human approval gate.
 

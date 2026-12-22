@@ -31,7 +31,7 @@ FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 store = PlatformStore(data_dir=DATA_DIR)
 
 app = FastAPI(
-    title="SHAASTRA 2027 — Self-Healing Incident Intelligence Platform",
+    title="Nidhan — Self-Healing Incident Intelligence Platform",
     version="1.0.0",
     description="Evidence-grounded, read-only agentic incident intelligence platform with mandatory human approval gates.",
 )
@@ -53,7 +53,7 @@ class IngestRequest(BaseModel):
 
 class DecisionRequest(BaseModel):
     decision: ApprovalDecisionType
-    reviewer: str = "oncall-engineer@shaastra.ops"
+    reviewer: str = "oncall-engineer@nidhan.ops"
     notes: str = ""
 
 
@@ -71,7 +71,7 @@ class ConnectorWriteProbeRequest(BaseModel):
 def health() -> dict[str, Any]:
     return {
         "status": "ok",
-        "platform": "SHAASTRA 2027 Incident Intelligence",
+        "platform": "Nidhan Incident Intelligence",
         "read_only_enforced": store.config.enforce_read_only_tools,
         "human_gate_enforced": store.config.require_human_approval_gate,
         "incidents_count": len(store.incidents),

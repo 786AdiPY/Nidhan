@@ -82,7 +82,7 @@ def test_unseen_bundle_investigation_and_mandatory_human_gate() -> None:
     # Approve at human gate — must record approval without applying any change
     dec = client.post(
         f"/api/incidents/{data['incident_id']}/decision",
-        json={"decision": "APPROVE", "reviewer": "judge@shaastra.org", "notes": "Verified patch"},
+        json={"decision": "APPROVE", "reviewer": "judge@nidhan.ops", "notes": "Verified patch"},
     )
     assert dec.status_code == 200
     assert dec.json()["status"] == "APPROVED"

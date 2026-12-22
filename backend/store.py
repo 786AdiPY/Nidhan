@@ -32,7 +32,7 @@ INITIAL_CONNECTORS: list[ConnectorConfig] = [
         category="github",
         status="CONNECTED",
         scopes=["contents:read", "pull_requests:read", "commits:read", "metadata:read"],
-        endpoint="https://api.github.com/orgs/shaastra-data-platform",
+        endpoint="https://api.github.com/orgs/nidhan-data-platform",
         credential_hint="ghp_[REDACTED:MASKED_SECRET_REF]",
         last_tested_at="2026-12-22T08:00:00Z",
         last_probe_result="GET /repos OK (200). Write scope PUT/POST/MERGE blocked at connector proxy.",
@@ -105,7 +105,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.91,
         "created_at": "2026-12-18T11:20:00Z",
-        "approved_by": "r.sharma@shaastra.ops",
+        "approved_by": "r.sharma@nidhan.ops",
     },
     {
         "incident_id": "INC-2026-094",
@@ -119,7 +119,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.87,
         "created_at": "2026-12-20T02:40:00Z",
-        "approved_by": "k.patel@shaastra.ops",
+        "approved_by": "k.patel@nidhan.ops",
     },
     {
         "incident_id": "INC-2026-097",
@@ -133,7 +133,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.89,
         "created_at": "2026-12-21T16:05:00Z",
-        "approved_by": "a.menon@shaastra.ops",
+        "approved_by": "a.menon@nidhan.ops",
     },
 ]
 
