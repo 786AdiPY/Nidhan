@@ -7,7 +7,7 @@ import { EvidencePill } from "../components/EvidenceBadge";
 export function Remediation({ incident }: { incident: IncidentRecord | null }) {
   if (!incident || !incident.remediation) {
     return (
-      <div className="p-10 text-center text-sm text-slate-400 border border-slate-800 rounded-xl bg-[#0F1623]">
+      <div className="p-10 text-center text-sm text-slate-400 rounded-xl panel-surface">
         Proposed remediation will appear after RCAAgent and RemediationAgent complete analysis.
       </div>
     );
@@ -37,18 +37,18 @@ export function Remediation({ incident }: { incident: IncidentRecord | null }) {
       </div>
 
       {/* Summary card */}
-      <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-4">
+      <div className="p-5 rounded-xl panel-surface space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Wrench className="w-5 h-5 text-cyan-400" />
-            <h1 className="text-lg font-bold text-slate-100">{rem.title}</h1>
+            <h1 className="text-lg font-bold text-white tracking-tight">{rem.title}</h1>
           </div>
-          <span className="px-2.5 py-1 rounded bg-cyan-500/15 border border-cyan-500/35 text-cyan-300 font-mono text-xs uppercase">
+          <span className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 font-mono text-xs uppercase">
             {rem.fix_type.replaceAll("_", " ")}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono bg-[#090D16] p-3.5 rounded-lg border border-slate-800">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono panel-inset p-3.5 rounded-xl">
           <div>
             <span className="text-slate-500">Target System / Repo: </span>
             <span className="text-slate-100">{rem.target_repository_or_system}</span>
@@ -74,8 +74,8 @@ export function Remediation({ incident }: { incident: IncidentRecord | null }) {
 
       {/* Impacted, Risks, Validation, Rollback */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+        <div className="p-5 rounded-xl panel-surface space-y-3">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-rose-400" />
             Impacted Components & Risks
           </h2>
@@ -83,13 +83,13 @@ export function Remediation({ incident }: { incident: IncidentRecord | null }) {
             <div className="text-[11px] font-mono uppercase text-slate-500 mb-1.5">Impacted Components</div>
             <div className="flex flex-wrap gap-1.5">
               {rem.impacted_components.map((c) => (
-                <span key={c} className="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono text-xs">
+                <span key={c} className="px-2 py-0.5 rounded bg-white/[0.06] text-slate-200 font-mono text-xs">
                   {c}
                 </span>
               ))}
             </div>
           </div>
-          <div className="space-y-1.5 pt-2 border-t border-slate-800">
+          <div className="space-y-1.5 pt-2 border-t border-white/[0.07]">
             <div className="text-[11px] font-mono uppercase text-amber-400 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
               Operational Risks
@@ -102,8 +102,8 @@ export function Remediation({ incident }: { incident: IncidentRecord | null }) {
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+        <div className="p-5 rounded-xl panel-surface space-y-3">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
             Validation Plan & Rollback Considerations
           </h2>
@@ -115,7 +115,7 @@ export function Remediation({ incident }: { incident: IncidentRecord | null }) {
               </div>
             ))}
           </div>
-          <div className="space-y-1.5 pt-2 border-t border-slate-800">
+          <div className="space-y-1.5 pt-2 border-t border-white/[0.07]">
             <div className="text-[11px] font-mono uppercase text-cyan-400 flex items-center gap-1">
               <RotateCcw className="w-3.5 h-3.5" />
               Rollback Considerations
