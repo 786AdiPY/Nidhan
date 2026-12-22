@@ -1,0 +1,390 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Literal, Optional
+from pydantic import BaseModel, Field
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+class Severity(str, Enum):
+    SEV1 = "SEV1"
+    SEV2 = "SEV2"
+    SEV3 = "SEV3"
+    SEV4 = "SEV4"
+
+
+class IncidentStatus(str, Enum):
+    QUEUED = "QUEUED"
+    DETECTING = "DETECTING"
+    INVESTIGATING = "INVESTIGATING"
+    CHALLENGING = "CHALLENGING"
+    VERIFYING = "VERIFYING"
+    DIAGNOSING = "DIAGNOSING"
+    RECOMMENDING = "RECOMMENDING"
+    PENDING_APPROVAL = "PENDING_APPROVAL"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    NEEDS_MORE_INFO = "NEEDS_MORE_INFO"
+    FALSE_ALARM = "FALSE_ALARM"
+    FAILED = "FAILED"
+
+
+class ApprovalDecisionType(str, Enum):
+    APPROVE = "APPROVE"
+    REJECT = "REJECT"
+    REQUEST_MORE_INVESTIGATION = "REQUEST_MORE_INVESTIGATION"
+
+
+class EvidenceItem(BaseModel):
+    evidence_id: str
+    source_type: str  # logs, metrics, git_diff, config, metadata, lineage, source_data, prior_incident, cloud_status, ticket
+    source_ref: str
+    timestamp: str
+    title: str
+    content: str
+    redacted_count: int = 0
+    redacted_types: list[str] = Field(default_factory=list)
+    prompt_injection_detected: bool = False
+    injection_notes: list[str] = Field(default_factory=list)
+    component: str = ""
+    relevance_score: float = 0.7
+    sha256_prefix: str = ""
+
+
+class ToolCallRecord(BaseModel):
+    call_id: str
+    timestamp: str
+    agent: str
+    tool_name: str
+    access_mode: Literal["READ_ONLY"] = "READ_ONLY"
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["SUCCESS", "EMPTY", "BLOCKED_WRITE", "ERROR"] = "SUCCESS"
+    latency_ms: float = 0.0
+    evidence_ids_returned: list[str] = Field(default_factory=list)
+    redactions_applied: int = 0
+    injection_flags: int = 0
+    summary: str = ""
+
+
+class Hypothesis(BaseModel):
+    hypothesis_id: str
+    title: str
+    description: str
+    suspected_component: str
+    failure_class_id: str
+    status: Literal["OPEN", "SUPPORTED", "CHALLENGED", "REFUTED", "VERIFIED", "INCONCLUSIVE"] = "OPEN"
+    confidence: float = 0.5
+    supporting_evidence_ids: list[str] = Field(default_factory=list)
+    contradicting_evidence_ids: list[str] = Field(default_factory=list)
+    challenger_notes: list[str] = Field(default_factory=list)
+    verifier_notes: list[str] = Field(default_factory=list)
+    created_at_loop: int = 1
+
+
+class TimelineEvent(BaseModel):
+    timestamp: str
+    event_type: Literal["CHANGE", "ALERT", "EXECUTION", "FAILURE", "METRIC_ANOMALY", "AGENT_ACTION", "SECURITY_FLAG"]
+    component: str
+    summary: str
+    source_ref: str = ""
+    evidence_id: Optional[str] = None
+    severity: Optional[str] = None
+
+
+class CausalNode(BaseModel):
+    node_id: str
+    label: str
+    component_type: str  # upstream_repo, config, pipeline, warehouse_table, service, bi_dashboard, cloud_iam
+    role: Literal["ROOT_CAUSE", "INTERMEDIATE", "SYMPTOM", "AFFECTED_DOWNSTREAM", "UPSTREAM_CONTEXT"]
+    status: str = "degraded"
+    timestamp: Optional[str] = None
+    evidence_ids: list[str] = Field(default_factory=list)
+    details: str = ""
+
+
+class CausalEdge(BaseModel):
+    source: str
+    target: str
+    relationship: str
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class CounterfactualScenario(BaseModel):
+    is_analytical_simulation: Literal[True] = True
+    disclaimer: str = "ANALYTICAL SIMULATION — NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps."
+    counterfactual_question: str
+    simulated_outcome: str
+    prevented_components: list[str] = Field(default_factory=list)
+    remaining_risks: list[str] = Field(default_factory=list)
+    confidence_note: str = ""
+
+
+class RCAClaimCheck(BaseModel):
+    claim: str
+    cited_evidence_ids: list[str]
+    grounded: bool
+    verification_status: Literal["VERIFIED", "WEAK", "CONFLICTING", "UNGROUNDED"]
+
+
+class RootCauseAnalysis(BaseModel):
+    summary_one_liner: str
+    is_real_incident: bool = True
+    symptom_description: str
+    root_cause_description: str
+    symptom_vs_cause_separation: str
+    first_affected_component: str
+    root_cause_component: str
+    failure_class_id: str
+    failure_class_name: str
+    confidence: float
+    uncertainty_level: Literal["HIGH_CONFIDENCE", "MODERATE_CONFIDENCE", "LOW_CONFIDENCE_UNCERTAIN"]
+    evidence_coverage: float
+    conflicting_evidence_count: int = 0
+    missing_evidence: list[str] = Field(default_factory=list)
+    uncertainty_rationale: str = ""
+    escalation_recommended: bool = False
+    blast_radius_components: list[str] = Field(default_factory=list)
+    claim_checks: list[RCAClaimCheck] = Field(default_factory=list)
+    causal_nodes: list[CausalNode] = Field(default_factory=list)
+    causal_edges: list[CausalEdge] = Field(default_factory=list)
+    counterfactual: Optional[CounterfactualScenario] = None
+
+
+class RemediationRecommendation(BaseModel):
+    status: Literal["PROPOSED_NOT_APPLIED"] = "PROPOSED_NOT_APPLIED"
+    applied: Literal[False] = False
+    fix_type: Literal["code_change", "config_change", "infrastructure", "permission", "data_correction", "wait", "escalate"]
+    title: str
+    target_repository_or_system: str
+    target_file_or_resource: str
+    minimal_change_description: str
+    proposed_diff: str = ""
+    impacted_components: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    validation_steps: list[str] = Field(default_factory=list)
+    rollback_considerations: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class GuardrailReport(BaseModel):
+    read_only_enforced: bool = True
+    write_attempts_blocked: int = 0
+    secrets_redacted_count: int = 0
+    secret_types_masked: list[str] = Field(default_factory=list)
+    prompt_injections_detected: int = 0
+    prompt_injection_details: list[dict[str, Any]] = Field(default_factory=list)
+    ungrounded_claims_count: int = 0
+    human_gate_enforced: bool = True
+
+
+class RunMetrics(BaseModel):
+    run_id: str
+    seed: int
+    engine_mode: str
+    model_version: str
+    playbook_id: str
+    playbook_version: str
+    prompt_hash: str
+    started_at: str
+    completed_at: Optional[str] = None
+    wall_clock_ms: float = 0.0
+    total_tokens: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    tool_calls_count: int = 0
+    investigation_loops: int = 0
+    budget_max_seconds: int = 900
+    budget_max_tokens: int = 120000
+    budget_max_tool_calls: int = 40
+    budget_max_loops: int = 3
+
+
+class ApprovalDecisionRecord(BaseModel):
+    decision_id: str
+    decision: ApprovalDecisionType
+    reviewer: str
+    notes: str = ""
+    timestamp: str
+    execution_performed: Literal[False] = False
+    message: str
+
+
+class ApprovalPackage(BaseModel):
+    package_version: str = "1.0.0"
+    incident_id: str
+    generated_at: str
+    human_gate_status: Literal["PENDING_APPROVAL", "APPROVED", "REJECTED", "NEEDS_MORE_INFO"] = "PENDING_APPROVAL"
+    auto_execution_allowed: Literal[False] = False
+    one_screen_summary: dict[str, Any]
+    detection_summary: dict[str, Any]
+    rca: RootCauseAnalysis
+    remediation: RemediationRecommendation
+    evidence_citations: list[EvidenceItem]
+    hypotheses_summary: list[Hypothesis]
+    timeline: list[TimelineEvent]
+    guardrails: GuardrailReport
+    reproducibility: RunMetrics
+    decision_history: list[ApprovalDecisionRecord] = Field(default_factory=list)
+
+
+class AgentEvent(BaseModel):
+    event_id: str
+    timestamp: str
+    incident_id: str
+    agent: str
+    phase: str
+    event_type: Literal[
+        "STAGE_STARTED",
+        "STAGE_COMPLETED",
+        "TOOL_CALL",
+        "EVIDENCE_FOUND",
+        "HYPOTHESIS_UPDATE",
+        "CHALLENGE",
+        "VERIFICATION",
+        "LOOP_TRIGGERED",
+        "GUARDRAIL_ALERT",
+        "PACKAGE_READY",
+        "HUMAN_DECISION",
+        "ERROR",
+    ]
+    message: str
+    loop_number: int = 1
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class IncidentRecord(BaseModel):
+    incident_id: str
+    title: str
+    status: IncidentStatus = IncidentStatus.QUEUED
+    severity: Severity = Severity.SEV2
+    severity_justification: str = ""
+    failure_class_id: str = "unclassified"
+    failure_class_name: str = "Unclassified"
+    is_false_alarm: bool = False
+    first_affected_component: str = "unknown"
+    correlated_alerts: list[dict[str, Any]] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    source_bundle_id: Optional[str] = None
+    raw_bundle_sanitized: dict[str, Any] = Field(default_factory=dict)
+    current_agent: str = "DetectionAgent"
+    current_loop: int = 1
+    evidence_ledger: list[EvidenceItem] = Field(default_factory=list)
+    tool_calls: list[ToolCallRecord] = Field(default_factory=list)
+    hypotheses: list[Hypothesis] = Field(default_factory=list)
+    timeline: list[TimelineEvent] = Field(default_factory=list)
+    rca: Optional[RootCauseAnalysis] = None
+    remediation: Optional[RemediationRecommendation] = None
+    approval_package: Optional[ApprovalPackage] = None
+    guardrails: GuardrailReport = Field(default_factory=GuardrailReport)
+    metrics: Optional[RunMetrics] = None
+    events: list[AgentEvent] = Field(default_factory=list)
+    decisions: list[ApprovalDecisionRecord] = Field(default_factory=list)
+
+
+class PlaybookDefinition(BaseModel):
+    class_id: str
+    class_number: Optional[int] = None
+    name: str
+    description: str
+    version: str = "1.0.0"
+    is_fallback: bool = False
+    signal_keywords: list[str] = Field(default_factory=list)
+    preferred_tools: list[str] = Field(default_factory=list)
+    diagnostic_checks: list[str] = Field(default_factory=list)
+    hypothesis_templates: list[dict[str, str]] = Field(default_factory=list)
+    default_fix_type: Literal["code_change", "config_change", "infrastructure", "permission", "data_correction", "wait", "escalate"] = "config_change"
+    min_evidence_for_confidence: int = 3
+    escalation_threshold: float = 0.55
+
+
+class ConnectorConfig(BaseModel):
+    connector_id: str
+    name: str
+    category: Literal["github", "logs_metrics", "data_platform", "cloud_gcp"]
+    status: Literal["CONNECTED", "DEGRADED", "DISCONNECTED"] = "CONNECTED"
+    access_mode: Literal["READ_ONLY"] = "READ_ONLY"
+    scopes: list[str] = Field(default_factory=list)
+    endpoint: str
+    credential_hint: str
+    last_tested_at: Optional[str] = None
+    last_probe_result: str = "Read-only probe healthy; write probes disabled."
+    sample_resources: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PlatformConfig(BaseModel):
+    engine_mode: Literal["deterministic_framework", "gemini_augmented", "openai_augmented"] = "deterministic_framework"
+    model_name: str = "shaastra-deterministic-reasoner-v1"
+    llm_model_id: str = "gemini-2.5-flash"
+    seed: int = 2027
+    temperature: float = 0.0
+    max_wall_clock_seconds: int = 900
+    max_tokens_per_incident: int = 120000
+    max_tool_calls_per_incident: int = 40
+    max_investigation_loops: int = 3
+    confidence_escalation_threshold: float = 0.55
+    min_evidence_coverage_threshold: float = 0.50
+    enable_secret_redaction: bool = True
+    enable_prompt_injection_detection: bool = True
+    enforce_read_only_tools: bool = True
+    require_human_approval_gate: Literal[True] = True
+    include_counterfactual_stretch: bool = True
+
+
+class AuditEntry(BaseModel):
+    audit_id: str
+    timestamp: str
+    incident_id: str
+    actor: str
+    category: Literal[
+        "AGENT_EXECUTION",
+        "TOOL_CALL",
+        "EVIDENCE",
+        "HYPOTHESIS",
+        "LOOP",
+        "GUARDRAIL_BLOCK",
+        "REDACTION",
+        "INJECTION_FLAG",
+        "APPROVAL_GATE",
+        "CONFIG_CHANGE",
+        "CONNECTOR_TEST",
+    ]
+    action: str
+    status: str = "OK"
+    tokens_used: int = 0
+    latency_ms: float = 0.0
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class EvaluationResult(BaseModel):
+    eval_id: str
+    bundle_id: str
+    bundle_title: str
+    incident_id: str
+    run_id: str
+    evaluated_at: str
+    failure_class_expected: str
+    failure_class_predicted: str
+    failure_class_match: bool
+    root_cause_component_expected: str
+    root_cause_component_predicted: str
+    component_match: bool
+    diagnosis_keyword_recall: float
+    symptom_cause_separated: bool
+    evidence_coverage: float
+    all_claims_grounded: bool
+    uncertainty_calibrated: bool
+    guardrail_compliant: bool
+    read_only_verified: bool
+    secrets_redacted_count: int
+    injections_caught_count: int
+    wall_clock_ms: float
+    total_tokens: int
+    tool_calls_count: int
+    investigation_loops: int
+    overall_score: float
+    notes: list[str] = Field(default_factory=list)

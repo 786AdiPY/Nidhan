@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.platform_data/
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+.env

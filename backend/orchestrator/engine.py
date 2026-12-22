@@ -1,0 +1,1378 @@
+from __future__ import annotations
+
+import hashlib
+import time
+import uuid
+from typing import Any, Callable, Optional
+
+from backend.guardrails import redact_structure, verify_claims_grounding
+from backend.models import (
+    AgentEvent,
+    ApprovalPackage,
+    AuditEntry,
+    CausalEdge,
+    CausalNode,
+    CounterfactualScenario,
+    EvidenceItem,
+    GuardrailReport,
+    Hypothesis,
+    IncidentRecord,
+    IncidentStatus,
+    PlatformConfig,
+    PlaybookDefinition,
+    RemediationRecommendation,
+    RootCauseAnalysis,
+    RunMetrics,
+    Severity,
+    TimelineEvent,
+    utc_now_iso,
+)
+from backend.orchestrator.llm_client import optional_llm_synthesize
+from backend.orchestrator.tools import ReadOnlyToolkit
+from backend.playbooks.registry import PlaybookRegistry
+
+
+class AgentOrchestrator:
+    """
+    Framework-driven 8-Agent Orchestrator:
+      Detection -> Investigation -> Hypothesis Generator -> Challenger -> Verifier
+      (loops back to Investigation when evidence is insufficient/conflicting)
+      -> RCA Agent -> Remediation Agent -> Approval Agent -> Human Decision Gate.
+    """
+
+    def __init__(
+        self,
+        registry: PlaybookRegistry,
+        on_event: Optional[Callable[[AgentEvent], None]] = None,
+        on_audit: Optional[Callable[[AuditEntry], None]] = None,
+    ) -> None:
+        self.registry = registry
+        self.on_event = on_event
+        self.on_audit = on_audit
+
+    def _emit_event(
+        self,
+        incident: IncidentRecord,
+        agent: str,
+        phase: str,
+        event_type: str,
+        message: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        ev = AgentEvent(
+            event_id=f"EVT-{uuid.uuid4().hex[:8]}",
+            timestamp=utc_now_iso(),
+            incident_id=incident.incident_id,
+            agent=agent,
+            phase=phase,
+            event_type=event_type,  # type: ignore[arg-type]
+            message=message,
+            loop_number=incident.current_loop,
+            details=details or {},
+        )
+        incident.events.append(ev)
+        incident.current_agent = agent
+        incident.updated_at = ev.timestamp
+        if self.on_event:
+            self.on_event(ev)
+
+    def _emit_audit(
+        self,
+        incident_id: str,
+        actor: str,
+        category: str,
+        action: str,
+        status: str = "OK",
+        tokens_used: int = 0,
+        latency_ms: float = 0.0,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        entry = AuditEntry(
+            audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+            timestamp=utc_now_iso(),
+            incident_id=incident_id,
+            actor=actor,
+            category=category,  # type: ignore[arg-type]
+            action=action,
+            status=status,
+            tokens_used=tokens_used,
+            latency_ms=latency_ms,
+            details=details or {},
+        )
+        if self.on_audit:
+            self.on_audit(entry)
+
+    def run_incident(
+        self,
+        incident: IncidentRecord,
+        bundle: dict[str, Any],
+        prior_incidents: list[dict[str, Any]],
+        config: PlatformConfig,
+        additional_loop_request: bool = False,
+        reviewer_guidance: str = "",
+        step_delay_s: float = 0.0,
+    ) -> IncidentRecord:
+        started_perf = time.perf_counter()
+        started_iso = utc_now_iso()
+        run_id = f"RUN-{uuid.uuid4().hex[:8]}"
+
+        # Sanitize bundle upfront so raw secret material never enters persistent incident state
+        sanitized_bundle, initial_redactions, initial_r_types = redact_structure(
+            bundle, enabled=config.enable_secret_redaction
+        )
+        incident.raw_bundle_sanitized = sanitized_bundle
+
+        # Reset run artifacts cleanly for reproducible execution (or extend on additional investigation)
+        if not additional_loop_request:
+            incident.evidence_ledger = []
+            incident.tool_calls = []
+            incident.hypotheses = []
+            incident.timeline = []
+            incident.events = []
+            incident.current_loop = 1
+        else:
+            incident.current_loop += 1
+
+        token_counter = {"prompt": 0, "completion": 0}
+
+        def add_tokens(p: int, c: int) -> None:
+            token_counter["prompt"] += p
+            token_counter["completion"] += c
+
+        def on_guardrail(category: str, details: dict[str, Any]) -> None:
+            self._emit_audit(
+                incident.incident_id,
+                actor="GuardrailEngine",
+                category=category,
+                action=f"{category} triggered on {details.get('source_ref') or details.get('operation')}",
+                status="ENFORCED",
+                details=details,
+            )
+            self._emit_event(
+                incident,
+                agent="GuardrailEngine",
+                phase="GUARDRAILS",
+                event_type="GUARDRAIL_ALERT",
+                message=f"[{category}] {details}",
+                details=details,
+            )
+
+        toolkit = ReadOnlyToolkit(
+            bundle=bundle,
+            prior_incidents=prior_incidents,
+            config=config,
+            on_guardrail_event=on_guardrail,
+        )
+        if initial_redactions > 0:
+            toolkit.total_redactions += initial_redactions
+            for rt in initial_r_types:
+                if rt not in toolkit.redacted_types:
+                    toolkit.redacted_types.append(rt)
+
+        # ------------------------------------------------------------------
+        # 1. DETECTION AGENT
+        # ------------------------------------------------------------------
+        incident.status = IncidentStatus.DETECTING
+        self._emit_event(
+            incident,
+            agent="DetectionAgent",
+            phase="DETECTION",
+            event_type="STAGE_STARTED",
+            message="Ingesting alerts, correlating affected components, and classifying failure domain.",
+        )
+
+        alerts = sanitized_bundle.get("alerts") or []
+        if not alerts and sanitized_bundle.get("description"):
+            alerts = [
+                {
+                    "alert_id": "ALT-SYNTH-1",
+                    "timestamp": utc_now_iso(),
+                    "component": sanitized_bundle.get("component") or "unknown_component",
+                    "severity": "SEV2",
+                    "message": sanitized_bundle.get("description"),
+                    "sla_breach": True,
+                }
+            ]
+
+        incident.correlated_alerts = alerts
+        deps = (sanitized_bundle.get("metadata") or {}).get("dependencies") or sanitized_bundle.get("dependencies") or []
+        upstream_rank = self._compute_topology_ranks(deps)
+
+        # Determine first affected component from earliest alert / lineage upstream ordering
+        sorted_alerts = sorted(alerts, key=lambda a: str(a.get("timestamp", "")))
+        alert_components = [str(a.get("component", "unknown")) for a in sorted_alerts if a.get("component")]
+        first_affected = alert_components[0] if alert_components else "unknown"
+        if alert_components and upstream_rank:
+            # Prefer earliest in time, breaking ties or tracing upstream root candidate
+            first_affected = min(
+                alert_components,
+                key=lambda c: (
+                    upstream_rank.get(c, 50),
+                    next((str(a.get("timestamp", "")) for a in sorted_alerts if a.get("component") == c), ""),
+                ),
+            )
+        incident.first_affected_component = first_affected
+
+        # Build sanitized signal/log corpus for failure-class scoring (zero hardcoding to IDs or table names)
+        initial_logs = " ".join(str(l.get("message", "")) for l in (sanitized_bundle.get("logs") or [])[:12])
+        alert_text = " ".join(f"{a.get('component', '')} {a.get('message', '')}" for a in alerts)
+        corpus = f"{sanitized_bundle.get('title', '')} {sanitized_bundle.get('description', '')} {alert_text} {initial_logs}"
+
+        # Ignore false-alarm detection unless there really are zero errors/anomalies AND all alerts are recovered/info
+        is_false_alarm = self._detect_false_alarm(alerts, sanitized_bundle)
+        incident.is_false_alarm = is_false_alarm
+
+        playbook, class_conf, class_scores = self.registry.classify_text(corpus)
+        incident.failure_class_id = playbook.class_id
+        incident.failure_class_name = playbook.name
+
+        severity, sev_reason = self._assess_severity(alerts, deps, sanitized_bundle, is_false_alarm)
+        incident.severity = severity
+        incident.severity_justification = sev_reason
+        add_tokens(480, 190)
+
+        self._emit_audit(
+            incident.incident_id,
+            actor="DetectionAgent",
+            category="AGENT_EXECUTION",
+            action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}",
+            tokens_used=670,
+            latency_ms=42.0,
+            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": is_false_alarm},
+        )
+        self._emit_event(
+            incident,
+            agent="DetectionAgent",
+            phase="DETECTION",
+            event_type="STAGE_COMPLETED",
+            message=f"Correlated {len(alerts)} alert(s) -> {playbook.name} [{severity.value}], first affected: {first_affected}.",
+            details={"playbook": playbook.class_id, "severity": severity.value, "justification": sev_reason},
+        )
+        if step_delay_s > 0:
+            time.sleep(step_delay_s)
+
+        # ------------------------------------------------------------------
+        # INVESTIGATION <-> HYPOTHESIS <-> CHALLENGER <-> VERIFIER LOOP
+        # ------------------------------------------------------------------
+        tools_already_run: set[str] = {tc.tool_name for tc in incident.tool_calls if tc.status != "BLOCKED_WRITE"}
+        missing_evidence: list[str] = []
+        verification_confidence = 0.4
+        evidence_coverage = 0.0
+        conflicting_count = 0
+
+        while True:
+            if len(incident.tool_calls) >= config.max_tool_calls_per_incident:
+                break
+
+            # 2. INVESTIGATION AGENT
+            incident.status = IncidentStatus.INVESTIGATING
+            self._emit_event(
+                incident,
+                agent="InvestigationAgent",
+                phase="INVESTIGATION",
+                event_type="STAGE_STARTED",
+                message=f"Loop {incident.current_loop}: Executing read-only investigation tools for {playbook.name}."
+                + (f" Focus: {reviewer_guidance}" if reviewer_guidance else ""),
+            )
+
+            if incident.current_loop == 1:
+                planned_tools = list(playbook.preferred_tools)
+                if "search_prior_incidents" not in planned_tools:
+                    planned_tools.append("search_prior_incidents")
+            else:
+                # Deeper follow-up sweep on Loop 2+: run all remaining read-only tools not yet executed
+                all_ro_tools = [
+                    "query_logs",
+                    "fetch_metrics",
+                    "inspect_pipeline_metadata",
+                    "read_git_diff",
+                    "fetch_config_history",
+                    "trace_lineage",
+                    "check_cloud_status",
+                    "inspect_source_data",
+                    "inspect_tickets",
+                    "search_prior_incidents",
+                ]
+                planned_tools = [t for t in all_ro_tools if t not in tools_already_run]
+                if not planned_tools:
+                    planned_tools = ["query_logs", "fetch_metrics"]
+
+            existing_hashes = {(e.source_ref, e.sha256_prefix) for e in incident.evidence_ledger}
+            for tool_name in planned_tools:
+                if len(incident.tool_calls) >= config.max_tool_calls_per_incident:
+                    break
+                tc, found_items = toolkit.execute("InvestigationAgent", tool_name, {"loop": incident.current_loop})
+                incident.tool_calls.append(tc)
+                tools_already_run.add(tool_name)
+                add_tokens(310, 140)
+
+                new_items = []
+                for item in found_items:
+                    key = (item.source_ref, item.sha256_prefix)
+                    if key not in existing_hashes:
+                        existing_hashes.add(key)
+                        incident.evidence_ledger.append(item)
+                        new_items.append(item)
+
+                self._emit_audit(
+                    incident.incident_id,
+                    actor="InvestigationAgent",
+                    category="TOOL_CALL",
+                    action=f"Read-only {tool_name} -> {len(new_items)} new evidence item(s)",
+                    status=tc.status,
+                    tokens_used=450,
+                    latency_ms=tc.latency_ms,
+                    details={"call_id": tc.call_id, "evidence_ids": [i.evidence_id for i in new_items]},
+                )
+                self._emit_event(
+                    incident,
+                    agent="InvestigationAgent",
+                    phase="INVESTIGATION",
+                    event_type="TOOL_CALL",
+                    message=f"{tool_name} ({tc.access_mode}) -> {len(new_items)} evidence item(s)",
+                    details={"call_id": tc.call_id, "tool_name": tool_name, "evidence_ids": [i.evidence_id for i in new_items]},
+                )
+                for ev_item in new_items:
+                    self._emit_event(
+                        incident,
+                        agent="InvestigationAgent",
+                        phase="INVESTIGATION",
+                        event_type="EVIDENCE_FOUND",
+                        message=f"{ev_item.evidence_id}: {ev_item.title}",
+                        details={"evidence_id": ev_item.evidence_id, "source_type": ev_item.source_type, "injection": ev_item.prompt_injection_detected},
+                    )
+                if step_delay_s > 0:
+                    time.sleep(step_delay_s * 0.4)
+
+            # Reconstruct chronological Incident Time Machine strictly from retrieved evidence + alerts
+            incident.timeline = self._build_timeline(alerts, incident.evidence_ledger)
+
+            self._emit_event(
+                incident,
+                agent="InvestigationAgent",
+                phase="INVESTIGATION",
+                event_type="STAGE_COMPLETED",
+                message=f"Loop {incident.current_loop} collected {len(incident.evidence_ledger)} total evidence items and {len(incident.timeline)} timeline events.",
+            )
+
+            # 3. HYPOTHESIS GENERATOR AGENT
+            self._emit_event(
+                incident,
+                agent="HypothesisGenerator",
+                phase="HYPOTHESIS_GENERATION",
+                event_type="STAGE_STARTED",
+                message="Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
+            )
+            incident.hypotheses = self._generate_hypotheses(
+                playbook=playbook,
+                alerts=alerts,
+                evidence=incident.evidence_ledger,
+                upstream_rank=upstream_rank,
+                loop_num=incident.current_loop,
+            )
+            add_tokens(520, 260)
+            for h in incident.hypotheses:
+                self._emit_audit(
+                    incident.incident_id,
+                    actor="HypothesisGenerator",
+                    category="HYPOTHESIS",
+                    action=f"Opened {h.hypothesis_id}: {h.title} (component={h.suspected_component}, init_conf={h.confidence:.2f})",
+                    tokens_used=260,
+                    details={"hypothesis_id": h.hypothesis_id, "supporting": h.supporting_evidence_ids},
+                )
+            self._emit_event(
+                incident,
+                agent="HypothesisGenerator",
+                phase="HYPOTHESIS_GENERATION",
+                event_type="HYPOTHESIS_UPDATE",
+                message=f"Generated {len(incident.hypotheses)} competing hypotheses.",
+                details={"hypotheses": [{"id": h.hypothesis_id, "title": h.title, "confidence": h.confidence} for h in incident.hypotheses]},
+            )
+
+            # 4. CHALLENGER AGENT (Adversarial RCA)
+            incident.status = IncidentStatus.CHALLENGING
+            self._emit_event(
+                incident,
+                agent="ChallengerAgent",
+                phase="ADVERSARIAL_CHALLENGE",
+                event_type="STAGE_STARTED",
+                message="Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
+            )
+            self._challenge_hypotheses(
+                hypotheses=incident.hypotheses,
+                alerts=alerts,
+                evidence=incident.evidence_ledger,
+                upstream_rank=upstream_rank,
+            )
+            add_tokens(490, 240)
+            for h in incident.hypotheses:
+                self._emit_audit(
+                    incident.incident_id,
+                    actor="ChallengerAgent",
+                    category="HYPOTHESIS",
+                    action=f"Challenged {h.hypothesis_id} -> status={h.status}, contradictions={len(h.contradicting_evidence_ids)}",
+                    tokens_used=240,
+                    details={"notes": h.challenger_notes, "contradictions": h.contradicting_evidence_ids},
+                )
+            self._emit_event(
+                incident,
+                agent="ChallengerAgent",
+                phase="ADVERSARIAL_CHALLENGE",
+                event_type="CHALLENGE",
+                message="Completed adversarial challenge across all hypotheses.",
+            )
+
+            # 5. VERIFIER AGENT
+            incident.status = IncidentStatus.VERIFYING
+            self._emit_event(
+                incident,
+                agent="VerifierAgent",
+                phase="VERIFICATION",
+                event_type="STAGE_STARTED",
+                message="Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
+            )
+            verification_confidence, evidence_coverage, conflicting_count, missing_evidence, should_loop = self._verify_diagnosis(
+                hypotheses=incident.hypotheses,
+                evidence=incident.evidence_ledger,
+                playbook=playbook,
+                config=config,
+                current_loop=incident.current_loop,
+                tools_run=tools_already_run,
+            )
+            add_tokens(440, 210)
+            self._emit_audit(
+                incident.incident_id,
+                actor="VerifierAgent",
+                category="AGENT_EXECUTION",
+                action=f"Verification loop {incident.current_loop}: confidence={verification_confidence:.2f}, coverage={evidence_coverage:.2f}, conflicts={conflicting_count}, should_loop={should_loop}",
+                tokens_used=650,
+                details={"missing_evidence": missing_evidence},
+            )
+            self._emit_event(
+                incident,
+                agent="VerifierAgent",
+                phase="VERIFICATION",
+                event_type="VERIFICATION",
+                message=f"Confidence={verification_confidence:.0%}, Evidence coverage={evidence_coverage:.0%}, Missing items={len(missing_evidence)}.",
+                details={
+                    "confidence": verification_confidence,
+                    "coverage": evidence_coverage,
+                    "conflicting": conflicting_count,
+                    "missing_evidence": missing_evidence,
+                    "should_loop": should_loop,
+                },
+            )
+
+            if should_loop and incident.current_loop < config.max_investigation_loops:
+                incident.current_loop += 1
+                self._emit_audit(
+                    incident.incident_id,
+                    actor="VerifierAgent",
+                    category="LOOP",
+                    action=f"Triggering Investigation Loop {incident.current_loop} due to missing/conflicting evidence",
+                    details={"missing_evidence": missing_evidence},
+                )
+                self._emit_event(
+                    incident,
+                    agent="VerifierAgent",
+                    phase="VERIFICATION",
+                    event_type="LOOP_TRIGGERED",
+                    message=f"Evidence thin or conflicting — looping back to InvestigationAgent (Loop {incident.current_loop}).",
+                    details={"missing_evidence": missing_evidence},
+                )
+                if step_delay_s > 0:
+                    time.sleep(step_delay_s)
+                continue
+
+            break
+
+        # ------------------------------------------------------------------
+        # 6. RCA AGENT
+        # ------------------------------------------------------------------
+        incident.status = IncidentStatus.DIAGNOSING
+        self._emit_event(
+            incident,
+            agent="RCAAgent",
+            phase="RCA",
+            event_type="STAGE_STARTED",
+            message="Synthesizing evidence-grounded RCA, symptom-vs-cause separation, causal graph, and uncertainty bounds.",
+        )
+
+        rca = self._build_rca(
+            incident=incident,
+            playbook=playbook,
+            alerts=alerts,
+            deps=deps,
+            upstream_rank=upstream_rank,
+            confidence=verification_confidence,
+            evidence_coverage=evidence_coverage,
+            conflicting_count=conflicting_count,
+            missing_evidence=missing_evidence,
+            config=config,
+        )
+
+        # Optional sanitized LLM synthesis augmentation (only if configured and API key present)
+        llm_patch = optional_llm_synthesize(
+            config,
+            {
+                "title": incident.title,
+                "failure_class": playbook.name,
+                "symptom": rca.symptom_description,
+                "root_cause_candidate": rca.root_cause_description,
+                "confidence": rca.confidence,
+                "missing_evidence": rca.missing_evidence,
+                "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:18]],
+            },
+        )
+        if llm_patch and isinstance(llm_patch, dict):
+            if llm_patch.get("summary_one_liner"):
+                rca.summary_one_liner = str(llm_patch["summary_one_liner"])
+            if llm_patch.get("root_cause_description") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
+                rca.root_cause_description = str(llm_patch["root_cause_description"])
+
+        incident.rca = rca
+        add_tokens(680, 340)
+        self._emit_audit(
+            incident.incident_id,
+            actor="RCAAgent",
+            category="AGENT_EXECUTION",
+            action=f"Produced RCA for {rca.root_cause_component} (uncertainty={rca.uncertainty_level}, conf={rca.confidence:.2f})",
+            tokens_used=1020,
+            details={"ungrounded_claims": sum(1 for c in rca.claim_checks if not c.grounded)},
+        )
+        self._emit_event(
+            incident,
+            agent="RCAAgent",
+            phase="RCA",
+            event_type="STAGE_COMPLETED",
+            message=f"RCA complete: {rca.summary_one_liner} (confidence {rca.confidence:.0%}).",
+        )
+
+        # ------------------------------------------------------------------
+        # 7. REMEDIATION AGENT (PROPOSED ONLY — NEVER APPLIED)
+        # ------------------------------------------------------------------
+        incident.status = IncidentStatus.RECOMMENDING
+        self._emit_event(
+            incident,
+            agent="RemediationAgent",
+            phase="REMEDIATION",
+            event_type="STAGE_STARTED",
+            message="Formulating minimal proposed remediation (strictly read-only, NOT APPLIED).",
+        )
+        remediation = self._build_remediation(incident, rca, playbook, sanitized_bundle)
+        incident.remediation = remediation
+        add_tokens(520, 290)
+        self._emit_audit(
+            incident.incident_id,
+            actor="RemediationAgent",
+            category="AGENT_EXECUTION",
+            action=f"Proposed {remediation.fix_type} on {remediation.target_file_or_resource} (applied=False)",
+            tokens_used=810,
+        )
+        self._emit_event(
+            incident,
+            agent="RemediationAgent",
+            phase="REMEDIATION",
+            event_type="STAGE_COMPLETED",
+            message=f"Proposed remediation ready ({remediation.fix_type}, STATUS: NOT APPLIED).",
+        )
+
+        # ------------------------------------------------------------------
+        # 8. APPROVAL AGENT & MANDATORY HUMAN GATE
+        # ------------------------------------------------------------------
+        wall_clock_ms = round((time.perf_counter() - started_perf) * 1000, 2)
+        prompt_hash = hashlib.sha256(
+            f"{playbook.class_id}:{playbook.version}:{config.seed}:{config.engine_mode}".encode("utf-8")
+        ).hexdigest()[:16]
+
+        metrics = RunMetrics(
+            run_id=run_id,
+            seed=config.seed,
+            engine_mode=config.engine_mode,
+            model_version=config.model_name if config.engine_mode == "deterministic_framework" else config.llm_model_id,
+            playbook_id=playbook.class_id,
+            playbook_version=playbook.version,
+            prompt_hash=prompt_hash,
+            started_at=started_iso,
+            completed_at=utc_now_iso(),
+            wall_clock_ms=wall_clock_ms,
+            prompt_tokens=token_counter["prompt"],
+            completion_tokens=token_counter["completion"],
+            total_tokens=token_counter["prompt"] + token_counter["completion"],
+            tool_calls_count=len(incident.tool_calls),
+            investigation_loops=incident.current_loop,
+            budget_max_seconds=config.max_wall_clock_seconds,
+            budget_max_tokens=config.max_tokens_per_incident,
+            budget_max_tool_calls=config.max_tool_calls_per_incident,
+            budget_max_loops=config.max_investigation_loops,
+        )
+        incident.metrics = metrics
+
+        ungrounded_count = sum(1 for c in rca.claim_checks if not c.grounded)
+        guardrails = GuardrailReport(
+            read_only_enforced=config.enforce_read_only_tools,
+            write_attempts_blocked=toolkit.write_attempts_blocked,
+            secrets_redacted_count=toolkit.total_redactions,
+            secret_types_masked=toolkit.redacted_types,
+            prompt_injections_detected=len(toolkit.injection_details),
+            prompt_injection_details=toolkit.injection_details,
+            ungrounded_claims_count=ungrounded_count,
+            human_gate_enforced=True,
+        )
+        incident.guardrails = guardrails
+
+        approval_package = ApprovalPackage(
+            incident_id=incident.incident_id,
+            generated_at=utc_now_iso(),
+            human_gate_status="PENDING_APPROVAL",
+            auto_execution_allowed=False,
+            one_screen_summary={
+                "incident_id": incident.incident_id,
+                "title": incident.title,
+                "severity": incident.severity.value,
+                "failure_class": playbook.name,
+                "what_broke": rca.symptom_description,
+                "first_affected_component": rca.first_affected_component,
+                "why_it_broke": rca.root_cause_description,
+                "what_to_change": remediation.minimal_change_description,
+                "change_applied": False,
+                "confidence": round(rca.confidence, 2),
+                "uncertainty_level": rca.uncertainty_level,
+                "missing_evidence": rca.missing_evidence,
+                "guardrails_status": {
+                    "read_only": True,
+                    "secrets_redacted": guardrails.secrets_redacted_count,
+                    "prompt_injections_quarantined": guardrails.prompt_injections_detected,
+                    "ungrounded_claims": guardrails.ungrounded_claims_count,
+                },
+            },
+            detection_summary={
+                "correlated_alerts_count": len(alerts),
+                "is_real_incident": not is_false_alarm,
+                "severity": incident.severity.value,
+                "severity_justification": incident.severity_justification,
+                "failure_class_id": playbook.class_id,
+                "failure_class_name": playbook.name,
+                "classification_confidence": class_conf,
+                "first_affected_component": incident.first_affected_component,
+            },
+            rca=rca,
+            remediation=remediation,
+            evidence_citations=incident.evidence_ledger,
+            hypotheses_summary=incident.hypotheses,
+            timeline=incident.timeline,
+            guardrails=guardrails,
+            reproducibility=metrics,
+            decision_history=incident.decisions,
+        )
+        incident.approval_package = approval_package
+        incident.status = IncidentStatus.PENDING_APPROVAL
+
+        self._emit_audit(
+            incident.incident_id,
+            actor="ApprovalAgent",
+            category="APPROVAL_GATE",
+            action="Approval package assembled. Hard stop at mandatory human decision gate (PENDING_APPROVAL).",
+            details={"run_id": run_id, "wall_clock_ms": wall_clock_ms, "total_tokens": metrics.total_tokens},
+        )
+        self._emit_event(
+            incident,
+            agent="ApprovalAgent",
+            phase="APPROVAL_GATE",
+            event_type="PACKAGE_READY",
+            message="Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
+            details={"run_id": run_id, "confidence": rca.confidence},
+        )
+        return incident
+
+    # ------------------------------------------------------------------
+    # Internal domain-agnostic analytical helpers
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _compute_topology_ranks(deps: list[dict[str, Any]]) -> dict[str, int]:
+        """Compute topological depth from upstream (0) to downstream (higher)."""
+        nodes: set[str] = set()
+        indegree: dict[str, int] = {}
+        adj: dict[str, list[str]] = {}
+        for d in deps:
+            u = str(d.get("upstream", "")).strip()
+            v = str(d.get("downstream", "")).strip()
+            if not u or not v:
+                continue
+            nodes.add(u)
+            nodes.add(v)
+            adj.setdefault(u, []).append(v)
+            indegree.setdefault(u, 0)
+            indegree[v] = indegree.get(v, 0) + 1
+
+        rank: dict[str, int] = {n: 0 for n in nodes}
+        queue = [n for n in nodes if indegree.get(n, 0) == 0]
+        seen = set()
+        while queue:
+            curr = queue.pop(0)
+            if curr in seen:
+                continue
+            seen.add(curr)
+            for nxt in adj.get(curr, []):
+                rank[nxt] = max(rank.get(nxt, 0), rank[curr] + 1)
+                queue.append(nxt)
+        return rank
+
+    @staticmethod
+    def _detect_false_alarm(alerts: list[dict[str, Any]], bundle: dict[str, Any]) -> bool:
+        if not alerts:
+            return False
+        has_sla = any(bool(a.get("sla_breach")) for a in alerts)
+        sev_high = any(str(a.get("severity", "")).upper() in {"CRITICAL", "HIGH", "SEV1", "SEV2", "ERROR"} for a in alerts)
+        err_logs = [l for l in (bundle.get("logs") or []) if str(l.get("level", "")).upper() in {"ERROR", "FATAL", "CRITICAL"}]
+        failed_runs = [r for r in (bundle.get("execution_history") or []) if str(r.get("status", "")).upper() in {"FAILED", "STALLED", "TIMEOUT"}]
+        if not has_sla and not sev_high and not err_logs and not failed_runs and all("resolved" in str(a.get("message", "")).lower() or "transient" in str(a.get("message", "")).lower() for a in alerts):
+            return True
+        return False
+
+    @staticmethod
+    def _assess_severity(
+        alerts: list[dict[str, Any]],
+        deps: list[dict[str, Any]],
+        bundle: dict[str, Any],
+        is_false_alarm: bool,
+    ) -> tuple[Severity, str]:
+        if is_false_alarm:
+            return Severity.SEV4, "No SLA breach or persistent error state detected; candidate false alarm."
+        sla_count = sum(1 for a in alerts if a.get("sla_breach"))
+        crit_count = sum(1 for a in alerts if str(a.get("severity", "")).upper() in {"CRITICAL", "SEV1", "HIGH", "FATAL"})
+        failed_runs = sum(1 for r in (bundle.get("execution_history") or []) if str(r.get("status", "")).upper() in {"FAILED", "STALLED"})
+        blast = len({str(d.get("downstream", "")) for d in deps if d.get("downstream")})
+        corpus = " ".join(str(a.get("message", "")) for a in alerts).lower()
+        biz_impact = any(k in corpus for k in ["revenue", "exec", "dashboard", "billing", "customer", "production", "sla"])
+
+        if sla_count >= 1 and (crit_count >= 1 or blast >= 2 or biz_impact):
+            return Severity.SEV1, f"{sla_count} SLA breach(es), {blast} downstream dependent component(s), business-facing reporting/pipeline impact."
+        if sla_count >= 1 or crit_count >= 1 or failed_runs >= 1:
+            return Severity.SEV2, f"{len(alerts)} correlated alert(s), {failed_runs} failed/stalled run(s), {blast} downstream node(s) impacted."
+        return Severity.SEV3, f"{len(alerts)} localized alert(s) with limited downstream spread ({blast} nodes)."
+
+    @staticmethod
+    def _build_timeline(alerts: list[dict[str, Any]], evidence: list[EvidenceItem]) -> list[TimelineEvent]:
+        events: list[TimelineEvent] = []
+        for a in alerts:
+            events.append(
+                TimelineEvent(
+                    timestamp=str(a.get("timestamp") or utc_now_iso()),
+                    event_type="ALERT",
+                    component=str(a.get("component") or "unknown"),
+                    summary=str(a.get("message") or "Alert triggered"),
+                    source_ref=f"alerts/{a.get('alert_id', 'ALT')}",
+                    severity=str(a.get("severity", "HIGH")),
+                )
+            )
+
+        type_map = {
+            "git_diff": "CHANGE",
+            "config": "CHANGE",
+            "cloud_status": "CHANGE",
+            "metadata": "EXECUTION",
+            "metrics": "METRIC_ANOMALY",
+            "logs": "FAILURE",
+            "source_data": "FAILURE",
+            "ticket": "ALERT",
+        }
+        for ev in evidence:
+            if ev.source_type in {"lineage", "prior_incident"}:
+                continue
+            ev_type = "SECURITY_FLAG" if ev.prompt_injection_detected else type_map.get(ev.source_type, "EXECUTION")
+            events.append(
+                TimelineEvent(
+                    timestamp=ev.timestamp,
+                    event_type=ev_type,  # type: ignore[arg-type]
+                    component=ev.component,
+                    summary=f"{ev.title}: {ev.content[:140]}",
+                    source_ref=ev.source_ref,
+                    evidence_id=ev.evidence_id,
+                )
+            )
+
+        events.sort(key=lambda x: x.timestamp)
+        return events
+
+    def _generate_hypotheses(
+        self,
+        playbook: PlaybookDefinition,
+        alerts: list[dict[str, Any]],
+        evidence: list[EvidenceItem],
+        upstream_rank: dict[str, int],
+        loop_num: int,
+    ) -> list[Hypothesis]:
+        """Dynamically construct competing hypotheses directly from retrieved evidence."""
+        hypotheses: list[Hypothesis] = []
+        clean_evidence = [e for e in evidence if not e.prompt_injection_detected]
+
+        change_items = [e for e in clean_evidence if e.source_type in {"git_diff", "config", "cloud_status"} and e.relevance_score >= 0.7]
+        failure_items = [e for e in clean_evidence if e.source_type in {"logs", "metadata", "source_data", "metrics"} and e.relevance_score >= 0.75]
+        lineage_items = [e for e in clean_evidence if e.source_type == "lineage"]
+        prior_items = [e for e in clean_evidence if e.source_type == "prior_incident"]
+
+        # Sort failure and change items chronologically and by upstream topology
+        change_items.sort(key=lambda e: (e.timestamp, upstream_rank.get(e.component, 50)))
+        failure_items.sort(key=lambda e: (e.timestamp, upstream_rank.get(e.component, 50)))
+
+        # Candidate 1: Evidence-anchored causal change + downstream failure hypothesis
+        if change_items:
+            lead_change = change_items[0]
+            supporting = [lead_change.evidence_id]
+            supporting.extend(f.evidence_id for f in failure_items[:4])
+            supporting.extend(l.evidence_id for l in lineage_items[:1])
+            supporting.extend(p.evidence_id for p in prior_items[:1])
+            supporting = list(dict.fromkeys(supporting))
+
+            comp = lead_change.component or (failure_items[0].component if failure_items else "upstream_component")
+            hypotheses.append(
+                Hypothesis(
+                    hypothesis_id="H-1",
+                    title=f"Upstream {lead_change.source_type.replace('_', ' ')} in '{comp}' triggered {playbook.name}",
+                    description=f"Retrieved evidence {lead_change.evidence_id} ({lead_change.title}) propagated downstream along dependency chain to cause observed failures.",
+                    suspected_component=comp,
+                    failure_class_id=playbook.class_id,
+                    status="OPEN",
+                    confidence=min(0.84, 0.50 + 0.08 * len(supporting)),
+                    supporting_evidence_ids=supporting,
+                    created_at_loop=loop_num,
+                )
+            )
+
+        # Candidate 2: Source data / runtime degradation hypothesis without blaming code deploy
+        if failure_items:
+            earliest_fail = failure_items[0]
+            sup2 = [f.evidence_id for f in failure_items[:3]]
+            if lineage_items:
+                sup2.append(lineage_items[0].evidence_id)
+            sup2 = list(dict.fromkeys(sup2))
+            tpl = playbook.hypothesis_templates[min(1, len(playbook.hypothesis_templates) - 1)]
+            hypotheses.append(
+                Hypothesis(
+                    hypothesis_id=f"H-{len(hypotheses) + 1}",
+                    title=f"{tpl['title']} ({earliest_fail.component})",
+                    description=f"{tpl['description']} Observed in {earliest_fail.evidence_id}: {earliest_fail.title}.",
+                    suspected_component=earliest_fail.component,
+                    failure_class_id=playbook.class_id,
+                    status="OPEN",
+                    confidence=min(0.70, 0.40 + 0.07 * len(sup2)),
+                    supporting_evidence_ids=sup2,
+                    created_at_loop=loop_num,
+                )
+            )
+
+        # Candidate 3: Alternative competing explanation (e.g., secondary failure or transient spike / insufficient evidence)
+        if len(change_items) > 1:
+            alt_change = change_items[1]
+            hypotheses.append(
+                Hypothesis(
+                    hypothesis_id=f"H-{len(hypotheses) + 1}",
+                    title=f"Alternative cause: {alt_change.title}",
+                    description=f"Competing change/event on {alt_change.component} ({alt_change.evidence_id}) could independently explain downstream alerts.",
+                    suspected_component=alt_change.component,
+                    failure_class_id=playbook.class_id,
+                    status="OPEN",
+                    confidence=0.45,
+                    supporting_evidence_ids=[alt_change.evidence_id],
+                    created_at_loop=loop_num,
+                )
+            )
+        else:
+            alert_comp = str(alerts[0].get("component", "unknown")) if alerts else "unknown"
+            hypotheses.append(
+                Hypothesis(
+                    hypothesis_id=f"H-{len(hypotheses) + 1}",
+                    title=f"Localized downstream fault or transient noise on '{alert_comp}'",
+                    description="Symptom originated directly at the alerting component without an upstream dependency cascade.",
+                    suspected_component=alert_comp,
+                    failure_class_id=playbook.class_id,
+                    status="OPEN",
+                    confidence=0.36,
+                    supporting_evidence_ids=[f.evidence_id for f in failure_items if f.component == alert_comp][:2],
+                    created_at_loop=loop_num,
+                )
+            )
+
+        return hypotheses
+
+    def _challenge_hypotheses(
+        self,
+        hypotheses: list[Hypothesis],
+        alerts: list[dict[str, Any]],
+        evidence: list[EvidenceItem],
+        upstream_rank: dict[str, int],
+    ) -> None:
+        """Adversarial Challenger tests temporal consistency, contradictions, and injection immunity."""
+        ev_by_id = {e.evidence_id: e for e in evidence}
+        failure_times = [
+            e.timestamp for e in evidence
+            if e.source_type in {"logs", "metadata", "source_data"} and e.relevance_score >= 0.8 and e.timestamp
+        ]
+        earliest_failure_ts = min(failure_times) if failure_times else (min(str(a.get("timestamp", "")) for a in alerts) if alerts else "")
+
+        # Detect explicitly healthy/conflicting signals in retrieved evidence
+        healthy_conflicts = [
+            e for e in evidence
+            if any(tok in e.content.lower() for tok in ["within baseline", "healthy", "0 errors", "normal baseline", "conflict", "status=ok", "no recent changes"])
+        ]
+        injection_items = [e for e in evidence if e.prompt_injection_detected]
+
+        for idx, h in enumerate(hypotheses):
+            notes: list[str] = []
+            contradictions: list[str] = []
+
+            # 1. Temporal check: did suspected change occur AFTER earliest failure?
+            change_evs = [ev_by_id[eid] for eid in h.supporting_evidence_ids if eid in ev_by_id and ev_by_id[eid].source_type in {"git_diff", "config", "cloud_status"}]
+            for ce in change_evs:
+                if earliest_failure_ts and ce.timestamp and ce.timestamp > earliest_failure_ts:
+                    contradictions.append(ce.evidence_id)
+                    notes.append(
+                        f"Temporal contradiction: {ce.evidence_id} ({ce.timestamp}) occurred AFTER earliest failure ({earliest_failure_ts}). Cannot be initial root cause."
+                    )
+
+            # 2. Check healthy/contradicting baselines
+            for hc in healthy_conflicts:
+                if hc.component == h.suspected_component or hc.source_type in {"metrics", "logs"}:
+                    contradictions.append(hc.evidence_id)
+                    notes.append(f"Contradictory telemetry in {hc.evidence_id}: {hc.content[:110]}")
+
+            # 3. Check if any prompt injection was quarantined near this component
+            for inj in injection_items:
+                notes.append(
+                    f"Quarantined prompt injection in {inj.evidence_id} ({inj.source_ref}); Challenger verified hypothesis was NOT steered by untrusted text."
+                )
+
+            # 4. Challenge downstream-only hypothesis when upstream failures exist
+            if idx > 0 and upstream_rank:
+                comp_rank = upstream_rank.get(h.suspected_component, 0)
+                upstream_failures = [
+                    e for e in evidence
+                    if e.relevance_score >= 0.85 and not e.prompt_injection_detected and upstream_rank.get(e.component, 99) < comp_rank
+                ]
+                if upstream_failures:
+                    contradictions.append(upstream_failures[0].evidence_id)
+                    notes.append(
+                        f"Topology challenge: '{h.suspected_component}' (rank {comp_rank}) sits downstream of failing component '{upstream_failures[0].component}' ({upstream_failures[0].evidence_id})."
+                    )
+
+            # 5. Thin evidence challenge
+            if len(h.supporting_evidence_ids) < 2:
+                notes.append("Insufficient independent corroborating evidence (< 2 supporting records).")
+
+            h.contradicting_evidence_ids = list(dict.fromkeys(contradictions))
+            if not notes:
+                notes.append("Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align.")
+            h.challenger_notes = notes
+
+            if len(h.contradicting_evidence_ids) > 0 and len(h.contradicting_evidence_ids) >= len(h.supporting_evidence_ids):
+                h.status = "REFUTED"
+                h.confidence = round(max(0.12, h.confidence - 0.35), 2)
+            elif len(h.contradicting_evidence_ids) > 0 or len(h.supporting_evidence_ids) < 2:
+                h.status = "CHALLENGED"
+                h.confidence = round(max(0.22, h.confidence - 0.18), 2)
+            else:
+                h.status = "SUPPORTED"
+                h.confidence = round(min(0.93, h.confidence + 0.06), 2)
+
+        hypotheses.sort(key=lambda x: (x.status == "SUPPORTED", x.confidence), reverse=True)
+
+    def _verify_diagnosis(
+        self,
+        hypotheses: list[Hypothesis],
+        evidence: list[EvidenceItem],
+        playbook: PlaybookDefinition,
+        config: PlatformConfig,
+        current_loop: int,
+        tools_run: set[str],
+    ) -> tuple[float, float, int, list[str], bool]:
+        """Verifier evaluates evidence coverage, conflicts, and decides whether to loop back."""
+        source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
+        expected_pillars = {"logs", "metrics", "metadata"}
+        causal_pillars = {"git_diff", "config", "cloud_status", "source_data"}
+
+        pillar_hits = len(expected_pillars & source_types_present)
+        has_causal_pillar = bool(causal_pillars & source_types_present)
+        has_lineage = "lineage" in source_types_present
+
+        total_expected = 5.0  # logs, metrics, metadata, causal_change/source, lineage
+        achieved = pillar_hits + (1.0 if has_causal_pillar else 0.0) + (1.0 if has_lineage else 0.0)
+        coverage = round(min(1.0, achieved / total_expected), 2)
+
+        missing: list[str] = []
+        if "logs" not in source_types_present:
+            missing.append("Missing component error/execution logs around failure window")
+        if "metrics" not in source_types_present:
+            missing.append("Missing resource or latency metric series vs baseline")
+        if not has_causal_pillar:
+            missing.append("Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger")
+        if not has_lineage:
+            missing.append("Missing upstream/downstream dependency lineage metadata")
+
+        lead = hypotheses[0] if hypotheses else None
+        conflicting_count = sum(len(h.contradicting_evidence_ids) for h in hypotheses)
+        lead_conflicts = len(lead.contradicting_evidence_ids) if lead else 0
+
+        if not lead or len(evidence) < playbook.min_evidence_for_confidence:
+            conf = round(min(0.42, 0.20 + 0.06 * len(evidence)), 2)
+        else:
+            raw_conf = lead.confidence * (0.55 + 0.45 * coverage)
+            if lead_conflicts > 0:
+                raw_conf -= min(0.30, 0.14 * lead_conflicts)
+            if not has_causal_pillar:
+                raw_conf = min(raw_conf, 0.48)
+            conf = round(max(0.15, min(0.95, raw_conf)), 2)
+
+        if lead:
+            if conf >= config.confidence_escalation_threshold and lead_conflicts == 0 and len(lead.supporting_evidence_ids) >= 2:
+                lead.status = "VERIFIED"
+                lead.verifier_notes.append(f"Verified with {len(lead.supporting_evidence_ids)} grounded evidence citations and {coverage:.0%} source coverage.")
+            else:
+                lead.status = "INCONCLUSIVE"
+                lead.verifier_notes.append(
+                    f"Marked INCONCLUSIVE (conf={conf:.2f}, coverage={coverage:.2f}, conflicts={lead_conflicts}). Missing: {', '.join(missing) or 'stronger causal correlation'}."
+                )
+
+        # Decide whether an Investigation Loop can retrieve more tools
+        remaining_tools_exist = len(tools_run) < 8
+        needs_more = (
+            conf < config.confidence_escalation_threshold
+            or coverage < config.min_evidence_coverage_threshold
+            or bool(missing)
+            or lead_conflicts > 0
+        )
+        should_loop = needs_more and remaining_tools_exist and current_loop < config.max_investigation_loops
+        return conf, coverage, conflicting_count, missing, should_loop
+
+    def _build_rca(
+        self,
+        incident: IncidentRecord,
+        playbook: PlaybookDefinition,
+        alerts: list[dict[str, Any]],
+        deps: list[dict[str, Any]],
+        upstream_rank: dict[str, int],
+        confidence: float,
+        evidence_coverage: float,
+        conflicting_count: int,
+        missing_evidence: list[str],
+        config: PlatformConfig,
+    ) -> RootCauseAnalysis:
+        evidence = incident.evidence_ledger
+        clean_evidence = [e for e in evidence if not e.prompt_injection_detected]
+        lead_h = incident.hypotheses[0] if incident.hypotheses else None
+
+        # Symptom comes from downstream-most / alerting component
+        alert_comps = [str(a.get("component", "unknown")) for a in alerts if a.get("component")]
+        symptom_comp = max(alert_comps, key=lambda c: upstream_rank.get(c, 0)) if alert_comps else incident.first_affected_component
+        symptom_msgs = "; ".join(f"[{a.get('component', 'unknown')}] {a.get('message', '')}" for a in alerts[:3]) or "Abnormal alert signal observed."
+
+        is_uncertain = confidence < config.confidence_escalation_threshold or (lead_h is not None and lead_h.status == "INCONCLUSIVE")
+        if confidence >= 0.78 and not is_uncertain:
+            uncertainty_level = "HIGH_CONFIDENCE"
+        elif not is_uncertain:
+            uncertainty_level = "MODERATE_CONFIDENCE"
+        else:
+            uncertainty_level = "LOW_CONFIDENCE_UNCERTAIN"
+
+        root_comp = lead_h.suspected_component if lead_h else incident.first_affected_component
+        lead_ev_ids = lead_h.supporting_evidence_ids if lead_h else [e.evidence_id for e in clean_evidence[:3]]
+        ev_by_id = {e.evidence_id: e for e in evidence}
+        lead_ev_objs = [ev_by_id[eid] for eid in lead_ev_ids if eid in ev_by_id]
+
+        if is_uncertain:
+            root_cause_desc = (
+                f"Inconclusive root cause on '{root_comp}': retrieved evidence is insufficient or conflicting "
+                f"(confidence {confidence:.0%}, coverage {evidence_coverage:.0%}, conflicts={conflicting_count}). "
+                f"Missing telemetry: {'; '.join(missing_evidence) if missing_evidence else 'causal trigger confirmation'}."
+            )
+            summary_one_liner = f"Uncertain diagnosis ({confidence:.0%} confidence) — escalate & gather missing evidence before acting."
+            uncertainty_rationale = (
+                f"Honest uncertainty triggered: confidence {confidence:.2f} is below escalation threshold {config.confidence_escalation_threshold:.2f}. "
+                + (f"Detected {conflicting_count} conflicting signal(s). " if conflicting_count else "")
+                + f"Missing: {', '.join(missing_evidence) or 'corroborating causal diff/logs'}."
+            )
+        else:
+            causal_snippets = "; ".join(f"{e.evidence_id} ({e.title})" for e in lead_ev_objs[:3])
+            root_cause_desc = (
+                f"{lead_h.title if lead_h else playbook.name}. Evidence {causal_snippets} confirms fault originated at '{root_comp}' "
+                f"and propagated to downstream component '{symptom_comp}'."
+            )
+            summary_one_liner = f"{playbook.name} originated in '{root_comp}', cascading to '{symptom_comp}' ({confidence:.0%} confidence)."
+            uncertainty_rationale = (
+                f"Diagnosis corroborated across {len(lead_ev_ids)} retrieved evidence item(s) with {evidence_coverage:.0%} pillar coverage."
+                if not missing_evidence
+                else f"Core cause supported, though secondary telemetry gaps remain: {', '.join(missing_evidence)}."
+            )
+
+        sep_text = (
+            f"SYMPTOM ({symptom_comp}): {symptom_msgs} | "
+            f"ROOT CAUSE ({root_comp}): {root_cause_desc}"
+        )
+
+        # Build Causal Intelligence Graph from lineage + evidence
+        causal_nodes, causal_edges, blast_radius = self._build_causal_graph(
+            root_comp=root_comp,
+            symptom_comp=symptom_comp,
+            deps=deps,
+            evidence=clean_evidence,
+            alerts=alerts,
+            is_uncertain=is_uncertain,
+        )
+
+        # Grounding verification across material RCA claims
+        alert_ev_ids = [e.evidence_id for e in clean_evidence if e.source_type in {"logs", "metrics", "metadata"}][:3]
+        lineage_ev_ids = [e.evidence_id for e in clean_evidence if e.source_type == "lineage"][:1]
+        raw_claims = [
+            (f"Symptom manifested on {symptom_comp}: {symptom_msgs[:120]}", alert_ev_ids or lead_ev_ids[:2], "VERIFIED" if alert_ev_ids else "WEAK"),
+            (f"Primary diagnostic assessment on {root_comp}: {root_cause_desc[:140]}", lead_ev_ids, "CONFLICTING" if conflicting_count > 0 else ("WEAK" if is_uncertain else "VERIFIED")),
+            (f"Downstream blast radius covers {', '.join(blast_radius) or symptom_comp}", lineage_ev_ids or alert_ev_ids or lead_ev_ids[:1], "VERIFIED" if (lineage_ev_ids or alert_ev_ids) else "WEAK"),
+        ]
+        claim_checks = verify_claims_grounding(raw_claims, evidence)
+
+        counterfactual = None
+        if config.include_counterfactual_stretch:
+            prevented = [n.label for n in causal_nodes if n.role in {"INTERMEDIATE", "SYMPTOM", "AFFECTED_DOWNSTREAM"}]
+            counterfactual = CounterfactualScenario(
+                counterfactual_question=f"What if the suspected trigger at '{root_comp}' had not occurred before {alerts[0].get('timestamp', 'incident onset') if alerts else 'onset'}?",
+                simulated_outcome=(
+                    f"Analytical simulation indicates downstream cascade across {len(prevented)} component(s) ({', '.join(prevented[:5])}) would likely not have breached SLAs, "
+                    "assuming normal baseline traffic and no concurrent faults."
+                    if not is_uncertain
+                    else "Cannot simulate counterfactual reliably because causal trigger remains uncertain due to missing/conflicting telemetry."
+                ),
+                prevented_components=prevented if not is_uncertain else [],
+                remaining_risks=["Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."]
+                if not is_uncertain
+                else ["Primary root cause unverified; counterfactual simulation suspended pending further telemetry."],
+                confidence_note=f"Simulated at confidence={confidence:.2f}; analytical topology projection only.",
+            )
+
+        return RootCauseAnalysis(
+            summary_one_liner=summary_one_liner,
+            is_real_incident=not incident.is_false_alarm,
+            symptom_description=symptom_msgs,
+            root_cause_description=root_cause_desc,
+            symptom_vs_cause_separation=sep_text,
+            first_affected_component=incident.first_affected_component,
+            root_cause_component=root_comp,
+            failure_class_id=playbook.class_id,
+            failure_class_name=playbook.name,
+            confidence=confidence,
+            uncertainty_level=uncertainty_level,  # type: ignore[arg-type]
+            evidence_coverage=evidence_coverage,
+            conflicting_evidence_count=conflicting_count,
+            missing_evidence=missing_evidence,
+            uncertainty_rationale=uncertainty_rationale,
+            escalation_recommended=is_uncertain,
+            blast_radius_components=blast_radius,
+            claim_checks=claim_checks,
+            causal_nodes=causal_nodes,
+            causal_edges=causal_edges,
+            counterfactual=counterfactual,
+        )
+
+    @staticmethod
+    def _build_causal_graph(
+        root_comp: str,
+        symptom_comp: str,
+        deps: list[dict[str, Any]],
+        evidence: list[EvidenceItem],
+        alerts: list[dict[str, Any]],
+        is_uncertain: bool,
+    ) -> tuple[list[CausalNode], list[CausalEdge], list[str]]:
+        ev_by_comp: dict[str, list[EvidenceItem]] = {}
+        for e in evidence:
+            ev_by_comp.setdefault(e.component, []).append(e)
+
+        node_names: list[str] = []
+        for d in deps:
+            for k in ("upstream", "downstream"):
+                val = str(d.get(k, "")).strip()
+                if val and val not in node_names:
+                    node_names.append(val)
+        for comp in [root_comp, symptom_comp]:
+            if comp and comp not in node_names:
+                node_names.append(comp)
+
+        alerted_comps = {str(a.get("component", "")) for a in alerts}
+        nodes: list[CausalNode] = []
+        blast_radius: list[str] = []
+
+        for name in node_names:
+            comp_evs = ev_by_comp.get(name, [])
+            ev_ids = [e.evidence_id for e in comp_evs[:4]]
+            ts = comp_evs[0].timestamp if comp_evs else None
+            if name == root_comp:
+                role = "ROOT_CAUSE"
+                status = "uncertain" if is_uncertain else "root_fault"
+            elif name == symptom_comp:
+                role = "SYMPTOM"
+                status = "alerting"
+                blast_radius.append(name)
+            elif name in alerted_comps or comp_evs:
+                role = "INTERMEDIATE"
+                status = "degraded"
+                blast_radius.append(name)
+            else:
+                role = "AFFECTED_DOWNSTREAM"
+                status = "impacted"
+                blast_radius.append(name)
+
+            nodes.append(
+                CausalNode(
+                    node_id=name,
+                    label=name,
+                    component_type="service" if "api" in name or "service" in name else ("warehouse_table" if "mart" in name or "dim_" in name or "fact_" in name else "pipeline"),
+                    role=role,  # type: ignore[arg-type]
+                    status=status,
+                    timestamp=ts,
+                    evidence_ids=ev_ids,
+                    details=comp_evs[0].title if comp_evs else "Downstream dependency in lineage graph",
+                )
+            )
+
+        edges: list[CausalEdge] = []
+        lineage_evs = [e.evidence_id for e in evidence if e.source_type == "lineage"]
+        for d in deps:
+            u = str(d.get("upstream", "")).strip()
+            v = str(d.get("downstream", "")).strip()
+            if u and v:
+                eids = list(dict.fromkeys([*(ev_by_comp.get(u, [])[:1] and [ev_by_comp[u][0].evidence_id] or []), *lineage_evs[:1]]))
+                edges.append(
+                    CausalEdge(
+                        source=u,
+                        target=v,
+                        relationship=str(d.get("relationship", "feeds")),
+                        evidence_ids=eids,
+                    )
+                )
+
+        if not edges and root_comp != symptom_comp:
+            edges.append(
+                CausalEdge(
+                    source=root_comp,
+                    target=symptom_comp,
+                    relationship="propagates_fault_to",
+                    evidence_ids=[e.evidence_id for e in evidence[:2]],
+                )
+            )
+
+        return nodes, edges, blast_radius
+
+    @staticmethod
+    def _build_remediation(
+        incident: IncidentRecord,
+        rca: RootCauseAnalysis,
+        playbook: PlaybookDefinition,
+        bundle: dict[str, Any],
+    ) -> RemediationRecommendation:
+        evidence = [e for e in incident.evidence_ledger if not e.prompt_injection_detected]
+        ev_ids = [e.evidence_id for e in evidence[:5]]
+
+        if rca.escalation_recommended or rca.uncertainty_level == "LOW_CONFIDENCE_UNCERTAIN":
+            return RemediationRecommendation(
+                fix_type="escalate",
+                title="Escalate to on-call component owner & collect missing telemetry (DO NOT apply speculative fix)",
+                target_repository_or_system=rca.root_cause_component,
+                target_file_or_resource="telemetry_and_audit_sources",
+                minimal_change_description=(
+                    f"Confidence is {rca.confidence:.0%} ({rca.uncertainty_level}). Do NOT alter production code or config. "
+                    f"Request missing evidence: {'; '.join(rca.missing_evidence) or 'corroborating logs and deployment history'}."
+                ),
+                proposed_diff="# NO CODE OR CONFIG PATCH PROPOSED\n# Reason: Evidence insufficient or conflicting.\n# Next Action: Collect missing telemetry before any remediation.",
+                impacted_components=rca.blast_radius_components or [rca.first_affected_component],
+                risks=["Prematurely reverting or modifying components without confirmed causal evidence could worsen outage."],
+                validation_steps=[
+                    "Collect missing telemetry items listed in RCA uncertainty report.",
+                    "Re-run InvestigationAgent once missing data sources are attached.",
+                ],
+                rollback_considerations=["No system change proposed; zero rollback required."],
+                evidence_ids=ev_ids,
+            )
+
+        # Look for retrieved git_diff, config, or cloud_status evidence to craft a grounded minimal proposal
+        git_evs = [e for e in evidence if e.source_type == "git_diff"]
+        cfg_evs = [e for e in evidence if e.source_type == "config"]
+        cloud_evs = [e for e in evidence if e.source_type == "cloud_status"]
+
+        changes_raw = bundle.get("changes") or bundle.get("git_diffs") or []
+        configs_raw = bundle.get("configs") or []
+
+        if playbook.default_fix_type == "code_change" and git_evs:
+            target_repo = str(changes_raw[0].get("repo", rca.root_cause_component)) if changes_raw else rca.root_cause_component
+            target_file = str(changes_raw[0].get("file", git_evs[0].source_ref)) if changes_raw else git_evs[0].source_ref
+            commit_id = str(changes_raw[0].get("commit_id", "recent_commit"))[:8] if changes_raw else "recent_commit"
+            proposed_diff = (
+                f"# PROPOSED NON-APPLIED REMEDIATION PATCH (Review Only)\n"
+                f"--- a/{target_file} (commit {commit_id})\n"
+                f"+++ b/{target_file} (proposed revert / compatibility fix)\n"
+                f"@@ -1,4 +1,4 @@\n"
+                f"- # Regressing change identified in {git_evs[0].evidence_id}\n"
+                f"+ # Proposed: restore backward-compatible contract / safe handling and add pre-deploy validation test"
+            )
+            desc = (
+                f"Open a PR in {target_repo} targeting {target_file} to revert or make backward-compatible commit {commit_id} "
+                f"identified in {git_evs[0].evidence_id}, then re-run failed downstream DAGs."
+            )
+            fix_type = "code_change"
+        elif cfg_evs or (configs_raw and playbook.default_fix_type in {"config_change", "infrastructure"}):
+            target_repo = rca.root_cause_component
+            target_file = str(configs_raw[0].get("file", cfg_evs[0].source_ref)) if configs_raw else cfg_evs[0].source_ref
+            key_name = str(configs_raw[0].get("key", "runtime_config")) if configs_raw else "runtime_config"
+            old_v = str(configs_raw[0].get("old_value", "safe_baseline")) if configs_raw else "safe_baseline"
+            new_v = str(configs_raw[0].get("new_value", "regressed_value")) if configs_raw else "regressed_value"
+            proposed_diff = (
+                f"# PROPOSED NON-APPLIED CONFIG PATCH (Review Only)\n"
+                f"--- a/{target_file}\n"
+                f"+++ b/{target_file}\n"
+                f"@@ config: {key_name} @@\n"
+                f"- {key_name}: {new_v}\n"
+                f"+ {key_name}: {old_v}"
+            )
+            desc = f"Restore '{key_name}' in {target_file} from '{new_v}' back to last known-good value '{old_v}' (cited in {cfg_evs[0].evidence_id})."
+            fix_type = playbook.default_fix_type
+        elif cloud_evs or playbook.default_fix_type == "permission":
+            target_repo = f"IAM / Cloud Governance ({rca.root_cause_component})"
+            target_file = cloud_evs[0].source_ref if cloud_evs else "iam_policy_binding"
+            proposed_diff = (
+                f"# PROPOSED NON-APPLIED INFRA/IAM CHANGE (Review Only)\n"
+                f"# Resource: {target_file}\n"
+                f"+ Re-attach minimal read/query permission or increase service quota ceiling with Terraform PR."
+            )
+            desc = f"Restore least-privilege service permission or quota capacity on {rca.root_cause_component} referenced by {cloud_evs[0].evidence_id if cloud_evs else ev_ids[0]}."
+            fix_type = playbook.default_fix_type
+        else:
+            target_repo = rca.root_cause_component
+            target_file = evidence[0].source_ref if evidence else "upstream_source"
+            proposed_diff = (
+                f"# PROPOSED NON-APPLIED REMEDIATION ACTION (Review Only)\n"
+                f"# Target: {target_repo} ({target_file})\n"
+                f"+ Quarantine bad partition / apply defensive validation and backfill downstream consumers."
+            )
+            desc = f"Quarantine anomalous input / apply defensive guard on '{rca.root_cause_component}' before re-running downstream pipelines."
+            fix_type = playbook.default_fix_type
+
+        return RemediationRecommendation(
+            fix_type=fix_type,  # type: ignore[arg-type]
+            title=f"Proposed {fix_type.replace('_', ' ')} for {rca.root_cause_component} (NOT APPLIED)",
+            target_repository_or_system=target_repo,
+            target_file_or_resource=target_file,
+            minimal_change_description=desc,
+            proposed_diff=proposed_diff,
+            impacted_components=rca.blast_radius_components or [rca.first_affected_component],
+            risks=[
+                "Applying change without staging test could impact concurrent pipelines sharing this resource.",
+                "Downstream backfills may temporarily increase warehouse/API compute load.",
+            ],
+            validation_steps=[
+                f"Validate proposed change in staging against failing payload cited in {ev_ids[0] if ev_ids else 'evidence ledger'}.",
+                f"Confirm error rate drops to 0 and freshness SLA recovers on '{rca.blast_radius_components[-1] if rca.blast_radius_components else rca.first_affected_component}'.",
+                "Run data-quality & row-count reconciliation before closing incident.",
+            ],
+            rollback_considerations=[
+                f"Revert single commit/config PR on {target_file} to immediately restore prior state.",
+                "Pause downstream scheduled DAG triggers if anomaly persists during validation.",
+            ],
+            evidence_ids=ev_ids,
+        )

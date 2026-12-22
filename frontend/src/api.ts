@@ -1,0 +1,84 @@
+import type {
+  ApprovalDecisionType,
+  AuditEntry,
+  ConnectorConfig,
+  DashboardSummary,
+  EvaluationResult,
+  HistoricalIncident,
+  IncidentRecord,
+  PlatformConfig,
+  PlaybookDefinition,
+  SampleBundleItem,
+} from "./types";
+
+async function req<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `Request failed (${res.status})`);
+  }
+  return (await res.json()) as T;
+}
+
+export const api = {
+  getSummary: () => req<DashboardSummary>("/api/dashboard/summary"),
+  listIncidents: () => req<IncidentRecord[]>("/api/incidents"),
+  getIncident: (id: string) => req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}`),
+  ingestBundle: (bundle: Record<string, unknown>, sourceBundleId?: string, runAsync = true) =>
+    req<IncidentRecord>("/api/incidents/ingest", {
+      method: "POST",
+      body: JSON.stringify({ bundle, source_bundle_id: sourceBundleId ?? null, run_async: runAsync }),
+    }),
+  replayIncident: (id: string, runAsync = true) =>
+    req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}/replay?run_async=${runAsync}`, {
+      method: "POST",
+    }),
+  submitDecision: (id: string, decision: ApprovalDecisionType, reviewer: string, notes: string) =>
+    req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, reviewer, notes }),
+    }),
+  listHistory: (q = "", failureClass = "") =>
+    req<HistoricalIncident[]>(
+      `/api/history?q=${encodeURIComponent(q)}&failure_class=${encodeURIComponent(failureClass)}`
+    ),
+  listConnectors: () => req<ConnectorConfig[]>("/api/connectors"),
+  testConnector: (id: string, operation = "write_table") =>
+    req<ConnectorConfig>(`/api/connectors/${encodeURIComponent(id)}/test`, {
+      method: "POST",
+      body: JSON.stringify({ operation }),
+    }),
+  listAudit: (q = "", category = "", incidentId = "") =>
+    req<AuditEntry[]>(
+      `/api/audit?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&incident_id=${encodeURIComponent(incidentId)}`
+    ),
+  getConfig: () => req<PlatformConfig>("/api/config"),
+  updateConfig: (cfg: PlatformConfig) =>
+    req<PlatformConfig>("/api/config", { method: "PUT", body: JSON.stringify(cfg) }),
+  listPlaybooks: () => req<PlaybookDefinition[]>("/api/playbooks"),
+  upsertPlaybook: (pb: PlaybookDefinition) =>
+    req<PlaybookDefinition>("/api/playbooks", { method: "POST", body: JSON.stringify(pb) }),
+  listSampleBundles: () => req<SampleBundleItem[]>("/api/testing/bundles"),
+  runEvaluation: (payload: {
+    bundle_id?: string;
+    custom_bundle?: Record<string, unknown>;
+    ground_truth?: Record<string, unknown>;
+  }) =>
+    req<{ incident: IncidentRecord; evaluation: EvaluationResult | null }>("/api/testing/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  listEvaluations: () => req<EvaluationResult[]>("/api/testing/evaluations"),
+};
+
+export function triggerDownload(url: string, filename: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
