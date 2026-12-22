@@ -32,9 +32,9 @@ import { TestingEval } from "./pages/TestingEval";
 const WORKBENCH_PAGES: OpsPageId[] = ["investigation", "remediation", "approval"];
 
 const WORKBENCH_TABS: Array<{ id: OpsPageId; label: string; icon: React.ReactNode }> = [
-  { id: "investigation", label: "Investigation", icon: <Activity className="w-3.5 h-3.5" /> },
-  { id: "remediation", label: "Remediation", icon: <Wrench className="w-3.5 h-3.5" /> },
-  { id: "approval", label: "Approval Gate", icon: <CheckSquare className="w-3.5 h-3.5" /> },
+  { id: "investigation", label: "Investigation", icon: <Activity className="w-4 h-4" /> },
+  { id: "remediation", label: "Remediation", icon: <Wrench className="w-4 h-4" /> },
+  { id: "approval", label: "Approval Gate", icon: <CheckSquare className="w-4 h-4" /> },
 ];
 
 export function App() {
@@ -194,10 +194,7 @@ export function App() {
   const pendingApprovals = incidents.filter((i) => i.status === "PENDING_APPROVAL").length;
 
   return (
-    <div className="min-h-screen bg-[#060911] text-slate-100 flex flex-col relative">
-      {/* Ambient top atmospheric highlight */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.08),transparent_65%)] z-0" />
-
+    <div className="min-h-screen bg-[#F0F0E1] text-[#162544] flex flex-col">
       <TopHeader
         mode={mode}
         setMode={setMode}
@@ -209,7 +206,7 @@ export function App() {
       />
 
       {mode === "product_overview" && (
-        <main className="flex-1 relative z-10">
+        <main className="flex-1">
           <ProductOverview
             summary={summary}
             onNavigate={(m, page) => {
@@ -222,7 +219,7 @@ export function App() {
       )}
 
       {mode === "agent_ops" && (
-        <div className="flex flex-1 min-h-0 relative z-10">
+        <div className="flex flex-1 min-h-0">
           <SidebarNav
             activePage={opsPage}
             onSelectPage={setOpsPage}
@@ -231,97 +228,99 @@ export function App() {
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
-          <main className="flex-1 min-w-0 p-4 sm:p-5 lg:p-7 overflow-y-auto space-y-5">
-            {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
-              <div className="px-4 py-3 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                    Active Incident
-                  </span>
-                  <select
-                    value={activeIncident?.incident_id ?? ""}
-                    onChange={(e) => setActiveIncidentId(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[#070B13] border border-white/10 text-slate-100 font-mono text-xs max-w-full sm:max-w-md focus:outline-none focus:border-cyan-400/50"
-                  >
-                    {incidents.map((i) => (
-                      <option key={i.incident_id} value={i.incident_id}>
-                        {i.incident_id} — {i.title.slice(0, 62)}
-                      </option>
-                    ))}
-                  </select>
-                  {activeIncident && (
-                    <div className="flex items-center gap-1.5">
-                      <SeverityBadge severity={activeIncident.severity} />
-                      <StatusBadge status={activeIncident.status} />
-                    </div>
-                  )}
-                </div>
+          <main className="flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
+            <div className="max-w-7xl mx-auto space-y-6">
+              {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
+                <div className="px-5 py-3.5 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#526580]">
+                      Incident
+                    </span>
+                    <select
+                      value={activeIncident?.incident_id ?? ""}
+                      onChange={(e) => setActiveIncidentId(e.target.value)}
+                      className="px-3 py-1.5 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono text-[13px] max-w-full sm:max-w-md focus:outline-none focus:border-[#4489BE]"
+                    >
+                      {incidents.map((i) => (
+                        <option key={i.incident_id} value={i.incident_id}>
+                          {i.incident_id} — {i.title.slice(0, 56)}
+                        </option>
+                      ))}
+                    </select>
+                    {activeIncident && (
+                      <div className="flex items-center gap-2">
+                        <SeverityBadge severity={activeIncident.severity} />
+                        <StatusBadge status={activeIncident.status} />
+                      </div>
+                    )}
+                  </div>
 
-                {/* Quick 4-stage incident workflow stepper */}
-                <div className="flex items-center gap-1 bg-[#070B13] p-1 rounded-lg border border-white/[0.07]">
-                  {WORKBENCH_TABS.map((t) => {
-                    const active = opsPage === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setOpsPage(t.id)}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                          active
-                            ? "bg-cyan-500/20 text-cyan-200 border border-cyan-400/35"
-                            : "text-slate-400 hover:text-slate-200 border border-transparent"
-                        }`}
-                      >
-                        {t.icon}
-                        <span className="hidden sm:inline">{t.label}</span>
-                      </button>
-                    );
-                  })}
+                  {/* Clean 3-stage incident workbench switcher */}
+                  <div className="flex items-center gap-1 bg-[#F0F0E1] p-1 rounded-xl border border-[#DCE5EE]">
+                    {WORKBENCH_TABS.map((t) => {
+                      const active = opsPage === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setOpsPage(t.id)}
+                          className={`px-3 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
+                            active
+                              ? "bg-white text-[#2C4A8F] border border-[#C8D8E8] shadow-xs"
+                              : "text-[#526580] hover:text-[#162544] border border-transparent"
+                          }`}
+                        >
+                          {t.icon}
+                          <span className="hidden sm:inline">{t.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {opsPage === "overview" && (
-              <OpsOverview
-                summary={summary}
-                incidents={incidents}
-                onSelectIncident={selectIncidentAndGo}
-                onOpenIngest={() => setIngestOpen(true)}
-              />
-            )}
-            {opsPage === "inbox" && (
-              <IncidentInbox
-                incidents={incidents}
-                onSelectIncident={selectIncidentAndGo}
-                onOpenIngest={() => setIngestOpen(true)}
-              />
-            )}
-            {opsPage === "investigation" && (
-              <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
-            )}
-            {opsPage === "remediation" && <Remediation incident={activeIncident} />}
-            {opsPage === "approval" && (
-              <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />
-            )}
-            {opsPage === "history" && <IncidentHistory history={history} />}
-            {opsPage === "connectors" && (
-              <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
-            )}
-            {opsPage === "audit" && <AuditLog audit={audit} />}
-            {opsPage === "configure" && (
-              <Configure
-                config={config}
-                playbooks={playbooks}
-                onSaveConfig={handleSaveConfig}
-                onAddPlaybook={handleAddPlaybook}
-              />
-            )}
+              {opsPage === "overview" && (
+                <OpsOverview
+                  summary={summary}
+                  incidents={incidents}
+                  onSelectIncident={selectIncidentAndGo}
+                  onOpenIngest={() => setIngestOpen(true)}
+                />
+              )}
+              {opsPage === "inbox" && (
+                <IncidentInbox
+                  incidents={incidents}
+                  onSelectIncident={selectIncidentAndGo}
+                  onOpenIngest={() => setIngestOpen(true)}
+                />
+              )}
+              {opsPage === "investigation" && (
+                <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
+              )}
+              {opsPage === "remediation" && <Remediation incident={activeIncident} />}
+              {opsPage === "approval" && (
+                <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />
+              )}
+              {opsPage === "history" && <IncidentHistory history={history} />}
+              {opsPage === "connectors" && (
+                <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
+              )}
+              {opsPage === "audit" && <AuditLog audit={audit} />}
+              {opsPage === "configure" && (
+                <Configure
+                  config={config}
+                  playbooks={playbooks}
+                  onSaveConfig={handleSaveConfig}
+                  onAddPlaybook={handleAddPlaybook}
+                />
+              )}
+            </div>
           </main>
         </div>
       )}
 
       {mode === "testing" && (
-        <main className="flex-1 relative z-10">
+        <main className="flex-1">
           <TestingEval
             sampleBundles={sampleBundles}
             evaluations={evaluations}

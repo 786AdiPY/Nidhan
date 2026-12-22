@@ -85,13 +85,13 @@ const AGENT_ORDER = [
 function CustomAgentNode({ data }: NodeProps & { data: AgentFlowNodeData }) {
   const icon =
     data.status === "completed" ? (
-      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
     ) : data.status === "running" ? (
-      <Loader2 className="w-3.5 h-3.5 text-cyan-300 animate-spin shrink-0" />
+      <Loader2 className="w-4 h-4 text-[#4489BE] animate-spin shrink-0" />
     ) : data.status === "loop" ? (
-      <RefreshCcw className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+      <RefreshCcw className="w-4 h-4 text-[#2C4A8F] shrink-0" />
     ) : (
-      <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+      <Clock className="w-4 h-4 text-[#64748B] shrink-0" />
     );
 
   return (
@@ -106,16 +106,16 @@ function CustomAgentNode({ data }: NodeProps & { data: AgentFlowNodeData }) {
           : ""
       } ${data.selected ? "agent-flow-node--selected" : ""}`}
     >
-      <Handle type="target" position={Position.Left} className="!bg-cyan-400 !border-[#060911] !w-2 !h-2" />
+      <Handle type="target" position={Position.Left} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {icon}
-          <span className="text-xs font-semibold text-white truncate">{data.label}</span>
+          <span className="text-[13px] font-semibold text-[#162544] truncate">{data.label}</span>
         </div>
-        {data.agentKey === "ApprovalAgent" && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
+        {data.agentKey === "ApprovalAgent" && <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />}
       </div>
-      <div className="mt-1.5 text-[10px] font-mono text-slate-400 truncate">{data.detail}</div>
-      <Handle type="source" position={Position.Right} className="!bg-cyan-400 !border-[#060911] !w-2 !h-2" />
+      <div className="mt-1.5 text-xs font-mono text-[#526580] truncate">{data.detail}</div>
+      <Handle type="source" position={Position.Right} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
     </div>
   );
 }
@@ -192,19 +192,19 @@ export function AgentWorkflowCanvas({
     const builtEdges: Edge[] = AGENT_EDGES.map(([src, tgt, tag]) => {
       const isLoopEdge = tag === "loop_if_thin";
       const loopActive = isLoopEdge && incident.current_loop > 1;
-      const activeColor = isLoopEdge ? (loopActive ? "#a855f7" : "#475569") : "#10b981";
+      const activeColor = isLoopEdge ? (loopActive ? "#2C4A8F" : "#94A3B8") : "#4489BE";
       return {
         id: `${src}-${tgt}`,
         source: src,
         target: tgt,
         animated: (isStreaming && !isLoopEdge) || loopActive,
         label: isLoopEdge ? (loopActive ? `Loop ${incident.current_loop} triggered` : "loop if thin") : undefined,
-        labelStyle: isLoopEdge ? { fill: loopActive ? "#d8b4fe" : "#64748b", fontSize: 10, fontFamily: "JetBrains Mono" } : undefined,
-        labelBgStyle: isLoopEdge ? { fill: "#090e1a", fillOpacity: 0.9 } : undefined,
+        labelStyle: isLoopEdge ? { fill: loopActive ? "#2C4A8F" : "#64748B", fontSize: 11, fontFamily: "JetBrains Mono", fontWeight: 600 } : undefined,
+        labelBgStyle: isLoopEdge ? { fill: "#FFFFFF", fillOpacity: 0.95 } : undefined,
         markerEnd: { type: MarkerType.ArrowClosed, color: activeColor, width: 15, height: 15 },
         style: {
           stroke: activeColor,
-          strokeWidth: isLoopEdge ? (loopActive ? 2.2 : 1.3) : 1.8,
+          strokeWidth: isLoopEdge ? (loopActive ? 2.2 : 1.4) : 1.8,
           strokeDasharray: isLoopEdge ? "5 4" : undefined,
         },
       };
@@ -213,7 +213,6 @@ export function AgentWorkflowCanvas({
     return { nodes: builtNodes, edges: builtEdges };
   }, [incident, isTerminal, activeIdx, isStreaming, selectedAgent]);
 
-  // Agent-specific inspector slice (inspired by Anveshi-AI's /run/[agent] view)
   const inspector = useMemo(() => {
     if (!selectedAgent) return null;
     const events = incident.events.filter((e) => e.agent === selectedAgent);
@@ -225,15 +224,16 @@ export function AgentWorkflowCanvas({
   }, [incident, selectedAgent]);
 
   return (
-    <div className="space-y-3">
-      <div className="relative h-[320px] w-full rounded-xl border border-white/[0.08] bg-[#070B13] overflow-hidden">
-        <div className="absolute top-2.5 left-3 z-10 px-2.5 py-1 rounded-lg bg-[#090E1A]/90 border border-white/10 text-[10px] font-mono text-slate-300 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-          Click any agent node to inspect its action log & tool trace
+    <div className="space-y-4">
+      <div className="relative h-[320px] w-full rounded-xl border border-[#D5E0EB] bg-[#FAFAF4] overflow-hidden shadow-2xs">
+        <div className="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-lg bg-white/95 border border-[#D5E0EB] text-xs font-medium text-[#334155] flex items-center gap-2 shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-[#4489BE]" />
+          Click any agent stage to inspect its logs and tool trace
         </div>
 
         <ReactFlowProvider>
           <ReactFlow
+            className="light"
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -246,60 +246,59 @@ export function AgentWorkflowCanvas({
             maxZoom={1.5}
             onNodeClick={(_, node) => setSelectedAgent((prev) => (prev === node.id ? null : node.id))}
           >
-            <Background gap={22} size={1} color="rgba(148,163,184,0.12)" />
+            <Background gap={22} size={1} color="rgba(68, 137, 190, 0.18)" />
           </ReactFlow>
         </ReactFlowProvider>
       </div>
 
-      {/* Inline Agent Deep-Dive Inspector (Anveshi /run/[agent] pattern) */}
       {selectedAgent && inspector && (
-        <div className="p-4 rounded-xl panel-surface border-cyan-400/35 space-y-3">
-          <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
-            <div className="flex items-center gap-2.5">
-              <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 font-mono text-xs text-cyan-200 font-semibold">
+        <div className="p-5 rounded-xl panel-surface border-[#4489BE]/40 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+            <div className="flex items-center gap-3">
+              <span className="px-2.5 py-1 rounded-md bg-[#84D8EB]/30 border border-[#4489BE]/40 font-mono text-xs text-[#2C4A8F] font-semibold">
                 {AGENT_LABELS[selectedAgent] ?? selectedAgent}
               </span>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-[#526580]">
                 {inspector.events.length} action(s) · {inspector.tools.length} tool call(s)
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSelectedAgent(null)}
-              className="p-1 rounded hover:bg-white/[0.06] text-slate-400 hover:text-white cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[#F0F0E1] text-[#526580] hover:text-[#162544] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded-lg panel-inset space-y-1.5 max-h-48 overflow-y-auto">
-              <div className="font-mono text-[10px] uppercase text-slate-400">Agent Action Log</div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-[13px]">
+            <div className="p-4 rounded-xl panel-inset space-y-2 max-h-52 overflow-y-auto">
+              <div className="font-mono text-xs uppercase font-semibold text-[#526580]">Agent Action Log</div>
               {inspector.events.length === 0 ? (
-                <div className="text-slate-500">No actions recorded yet for this stage.</div>
+                <div className="text-[#64748B]">No actions recorded yet for this stage.</div>
               ) : (
                 inspector.events.map((ev) => (
-                  <div key={ev.event_id} className="flex items-start gap-2 py-1 border-b border-white/[0.04] last:border-0">
-                    <span className="font-mono text-[10px] text-cyan-400 shrink-0">L{ev.loop_number}</span>
-                    <span className="text-slate-200">{ev.message}</span>
+                  <div key={ev.event_id} className="flex items-start gap-2.5 py-1.5 border-b border-[#E2E8F0] last:border-0">
+                    <span className="font-mono text-xs text-[#2C4A8F] font-semibold shrink-0">L{ev.loop_number}</span>
+                    <span className="text-[#162544]">{ev.message}</span>
                   </div>
                 ))
               )}
             </div>
 
-            <div className="p-3 rounded-lg panel-inset space-y-1.5 max-h-48 overflow-y-auto">
-              <div className="font-mono text-[10px] uppercase text-slate-400">
+            <div className="p-4 rounded-xl panel-inset space-y-2 max-h-52 overflow-y-auto">
+              <div className="font-mono text-xs uppercase font-semibold text-[#526580]">
                 {selectedAgent === "InvestigationAgent"
-                  ? "Read-Only Tool Calls & Evidence Produced"
+                  ? "Read-Only Tool Calls & Evidence"
                   : selectedAgent === "ChallengerAgent" || selectedAgent === "VerifierAgent"
                   ? "Hypotheses & Guardrail Checks"
                   : "Stage Artifacts & Guardrails"}
               </div>
               {selectedAgent === "InvestigationAgent" &&
                 inspector.tools.map((tc) => (
-                  <div key={tc.call_id} className="flex items-center justify-between gap-2 py-1 border-b border-white/[0.04] last:border-0">
-                    <span className="font-mono text-slate-200 flex items-center gap-1.5">
-                      <Terminal className="w-3 h-3 text-cyan-400" />
+                  <div key={tc.call_id} className="flex items-center justify-between gap-2 py-1.5 border-b border-[#E2E8F0] last:border-0">
+                    <span className="font-mono text-xs text-[#162544] flex items-center gap-1.5">
+                      <Terminal className="w-3.5 h-3.5 text-[#4489BE]" />
                       {tc.tool_name} ({tc.latency_ms}ms)
                     </span>
                     <div className="flex flex-wrap gap-1">
@@ -312,12 +311,12 @@ export function AgentWorkflowCanvas({
 
               {(selectedAgent === "ChallengerAgent" || selectedAgent === "VerifierAgent") &&
                 incident.hypotheses.map((h) => (
-                  <div key={h.hypothesis_id} className="py-1 border-b border-white/[0.04] last:border-0 space-y-0.5">
-                    <div className="flex items-center justify-between font-mono">
-                      <span className="text-cyan-300">{h.hypothesis_id} · {h.status}</span>
-                      <span className="text-slate-300">{Math.round(h.confidence * 100)}%</span>
+                  <div key={h.hypothesis_id} className="py-1.5 border-b border-[#E2E8F0] last:border-0 space-y-1">
+                    <div className="flex items-center justify-between font-mono text-xs">
+                      <span className="text-[#2C4A8F] font-semibold">{h.hypothesis_id} · {h.status}</span>
+                      <span className="text-[#334155]">{Math.round(h.confidence * 100)}%</span>
                     </div>
-                    <div className="text-slate-400 truncate">
+                    <div className="text-xs text-[#475569] truncate">
                       {(selectedAgent === "ChallengerAgent" ? h.challenger_notes[0] : h.verifier_notes[0]) ?? h.title}
                     </div>
                   </div>
@@ -326,20 +325,20 @@ export function AgentWorkflowCanvas({
               {selectedAgent !== "InvestigationAgent" &&
                 selectedAgent !== "ChallengerAgent" &&
                 selectedAgent !== "VerifierAgent" && (
-                  <div className="space-y-1.5 text-slate-300">
+                  <div className="space-y-2 text-[#334155]">
                     {incident.guardrails.prompt_injections_detected > 0 && (
-                      <div className="flex items-center gap-1.5 text-rose-300">
-                        <ShieldAlert className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-2 text-rose-700 font-medium">
+                        <ShieldAlert className="w-4 h-4" />
                         {incident.guardrails.prompt_injections_detected} prompt injection payload(s) quarantined
                       </div>
                     )}
                     {incident.guardrails.secrets_redacted_count > 0 && (
-                      <div className="flex items-center gap-1.5 text-amber-300">
-                        <AlertTriangle className="w-3.5 h-3.5" />
+                      <div className="flex items-center gap-2 text-amber-800 font-medium">
+                        <AlertTriangle className="w-4 h-4" />
                         {incident.guardrails.secrets_redacted_count} secret/PII item(s) masked
                       </div>
                     )}
-                    <div className="text-slate-400">
+                    <div className="text-[#475569]">
                       Read-only enforcement: 100% verified · Mandatory Human Gate active.
                     </div>
                   </div>

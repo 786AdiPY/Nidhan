@@ -17,40 +17,40 @@ export function AuditLog({ audit }: { audit: AuditEntry[] }) {
   }, [audit, search, category]);
 
   const catStyle: Record<string, string> = {
-    GUARDRAIL_BLOCK: "bg-rose-500/15 text-rose-300 border-rose-500/40",
-    INJECTION_FLAG: "bg-rose-500/15 text-rose-300 border-rose-500/40",
-    REDACTION: "bg-amber-500/15 text-amber-300 border-amber-500/40",
-    LOOP: "bg-violet-500/15 text-violet-300 border-violet-500/40",
-    APPROVAL_GATE: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40",
-    TOOL_CALL: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40",
+    GUARDRAIL_BLOCK: "bg-rose-50 text-rose-800 border-rose-200",
+    INJECTION_FLAG: "bg-rose-50 text-rose-800 border-rose-200",
+    REDACTION: "bg-amber-50 text-amber-800 border-amber-200",
+    LOOP: "bg-[#2C4A8F]/10 text-[#2C4A8F] border-[#2C4A8F]/25",
+    APPROVAL_GATE: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    TOOL_CALL: "bg-[#84D8EB]/30 text-[#162544] border-[#4489BE]/40",
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-          <ScrollText className="w-5 h-5 text-cyan-400" />
-          Platform Governance & Agent Audit Log
+        <h1 className="text-2xl font-bold text-[#162544] tracking-tight flex items-center gap-2.5">
+          <ScrollText className="w-5 h-5 text-[#2C4A8F]" />
+          Audit Log
         </h1>
-        <p className="text-xs text-slate-400">
-          Immutable log of agent executions, read-only tool calls, blocked write probes, redactions, injections, loops, and human decisions.
+        <p className="text-sm text-[#475569] mt-1">
+          Immutable log of agent executions, read-only tool calls, blocked writes, redactions, injections, and human approvals.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-3 p-3.5 rounded-xl bg-[#0F1623] border border-slate-800">
+      <div className="flex flex-wrap gap-3 p-4 rounded-xl panel-surface">
         <div className="relative flex-1 min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-2.5" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by incident ID, actor, action..."
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-xs text-slate-100"
+            placeholder="Filter by incident ID, actor, or action..."
+            className="w-full pl-10 pr-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[13px] text-[#162544] placeholder:text-[#64748B] focus:outline-none focus:border-[#4489BE]"
           />
         </div>
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-xs text-slate-200"
+          className="px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[13px] text-[#162544] focus:outline-none focus:border-[#4489BE]"
         >
           <option value="ALL">All Categories</option>
           <option value="AGENT_EXECUTION">Agent Execution</option>
@@ -66,37 +66,39 @@ export function AuditLog({ audit }: { audit: AuditEntry[] }) {
         </select>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-[#0F1623] overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+      <div className="rounded-xl panel-surface overflow-x-auto">
+        <table className="w-full text-left border-collapse text-[13px]">
           <thead>
-            <tr className="border-b border-slate-800 bg-[#0B111D] text-slate-400 font-mono text-[11px]">
-              <th className="py-3 px-4">Timestamp</th>
-              <th className="py-3 px-4">Incident</th>
-              <th className="py-3 px-4">Category</th>
-              <th className="py-3 px-4">Actor</th>
-              <th className="py-3 px-4">Action</th>
-              <th className="py-3 px-4">Usage</th>
+            <tr className="border-b border-[#E2E8F0] bg-[#FAFBF5] text-[#526580] font-semibold text-xs uppercase tracking-wide">
+              <th className="py-3.5 px-4">Timestamp</th>
+              <th className="py-3.5 px-4">Incident</th>
+              <th className="py-3.5 px-4">Category</th>
+              <th className="py-3.5 px-4">Actor</th>
+              <th className="py-3.5 px-4">Action</th>
+              <th className="py-3.5 px-4">Usage</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-[#EAEFF5]">
             {filtered.map((entry) => (
-              <tr key={entry.audit_id} className="hover:bg-slate-800/30">
-                <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
-                  {entry.timestamp}
+              <tr key={entry.audit_id} className="hover:bg-[#F7F8F0]">
+                <td className="py-3 px-4 font-mono text-xs text-[#64748B] whitespace-nowrap">{entry.timestamp}</td>
+                <td className="py-3 px-4 font-mono text-xs font-semibold text-[#2C4A8F] whitespace-nowrap">
+                  {entry.incident_id}
                 </td>
-                <td className="py-2.5 px-4 font-mono text-cyan-300 whitespace-nowrap">{entry.incident_id}</td>
-                <td className="py-2.5 px-4 whitespace-nowrap">
+                <td className="py-3 px-4 whitespace-nowrap">
                   <span
-                    className={`px-2 py-0.5 rounded font-mono text-[10px] border ${
-                      catStyle[entry.category] ?? "bg-slate-800 text-slate-300 border-slate-700"
+                    className={`px-2 py-0.5 rounded-md font-mono text-xs font-medium border ${
+                      catStyle[entry.category] ?? "bg-[#F7F8F0] text-[#334155] border-[#DCE5EE]"
                     }`}
                   >
                     {entry.category}
                   </span>
                 </td>
-                <td className="py-2.5 px-4 font-mono text-slate-200 whitespace-nowrap">{entry.actor}</td>
-                <td className="py-2.5 px-4 text-slate-300">{entry.action}</td>
-                <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                <td className="py-3 px-4 font-mono text-xs font-medium text-[#162544] whitespace-nowrap">
+                  {entry.actor}
+                </td>
+                <td className="py-3 px-4 text-[#334155]">{entry.action}</td>
+                <td className="py-3 px-4 font-mono text-xs text-[#526580] whitespace-nowrap">
                   {entry.tokens_used > 0 ? `${entry.tokens_used} tok` : ""}
                   {entry.latency_ms > 0 ? ` · ${entry.latency_ms} ms` : ""}
                 </td>

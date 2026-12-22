@@ -4,23 +4,23 @@ import type { EvidenceItem, TimelineEvent } from "../types";
 import { EvidencePill } from "./EvidenceBadge";
 
 const EVENT_ICON: Record<TimelineEvent["event_type"], React.ReactNode> = {
-  CHANGE: <GitCommit className="w-4 h-4 text-amber-400" />,
-  ALERT: <AlertCircle className="w-4 h-4 text-rose-400" />,
-  FAILURE: <AlertCircle className="w-4 h-4 text-rose-400" />,
-  METRIC_ANOMALY: <TrendingUp className="w-4 h-4 text-cyan-400" />,
-  EXECUTION: <PlayCircle className="w-4 h-4 text-indigo-400" />,
-  AGENT_ACTION: <Clock className="w-4 h-4 text-emerald-400" />,
-  SECURITY_FLAG: <ShieldAlert className="w-4 h-4 text-rose-400" />,
+  CHANGE: <GitCommit className="w-4 h-4 text-amber-700" />,
+  ALERT: <AlertCircle className="w-4 h-4 text-rose-700" />,
+  FAILURE: <AlertCircle className="w-4 h-4 text-rose-700" />,
+  METRIC_ANOMALY: <TrendingUp className="w-4 h-4 text-[#4489BE]" />,
+  EXECUTION: <PlayCircle className="w-4 h-4 text-[#2C4A8F]" />,
+  AGENT_ACTION: <Clock className="w-4 h-4 text-emerald-700" />,
+  SECURITY_FLAG: <ShieldAlert className="w-4 h-4 text-rose-700" />,
 };
 
 const EVENT_COLOR: Record<TimelineEvent["event_type"], string> = {
-  CHANGE: "border-amber-500/40 bg-amber-500/10 text-amber-300",
-  ALERT: "border-rose-500/40 bg-rose-500/10 text-rose-300",
-  FAILURE: "border-rose-500/40 bg-rose-500/10 text-rose-300",
-  METRIC_ANOMALY: "border-cyan-500/40 bg-cyan-500/10 text-cyan-300",
-  EXECUTION: "border-indigo-500/40 bg-indigo-500/10 text-indigo-300",
-  AGENT_ACTION: "border-emerald-500/40 bg-emerald-500/10 text-emerald-300",
-  SECURITY_FLAG: "border-rose-500/50 bg-rose-500/15 text-rose-200",
+  CHANGE: "border-amber-200 bg-amber-50 text-amber-900",
+  ALERT: "border-rose-200 bg-rose-50 text-rose-900",
+  FAILURE: "border-rose-200 bg-rose-50 text-rose-900",
+  METRIC_ANOMALY: "border-[#4489BE]/40 bg-[#84D8EB]/25 text-[#162544]",
+  EXECUTION: "border-[#2C4A8F]/30 bg-[#2C4A8F]/10 text-[#2C4A8F]",
+  AGENT_ACTION: "border-emerald-200 bg-emerald-50 text-emerald-900",
+  SECURITY_FLAG: "border-rose-300 bg-rose-50 text-rose-900",
 };
 
 export function TimeMachine({
@@ -56,7 +56,7 @@ export function TimeMachine({
 
   if (!timeline.length) {
     return (
-      <div className="p-6 text-center text-sm text-slate-400 rounded-xl panel-inset">
+      <div className="p-6 text-center text-sm text-[#526580] rounded-xl panel-inset">
         Timeline events will appear once InvestigationAgent retrieves timestamped telemetry.
       </div>
     );
@@ -65,14 +65,14 @@ export function TimeMachine({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setFilter("ALL")}
-            className={`px-2.5 py-1 rounded-lg font-mono text-[11px] cursor-pointer border ${
+            className={`px-3 py-1 rounded-lg font-mono text-xs font-medium cursor-pointer border transition-colors ${
               filter === "ALL"
-                ? "bg-cyan-500/15 text-cyan-200 border-cyan-400/40"
-                : "bg-white/[0.03] text-slate-400 border-white/[0.06] hover:text-slate-200"
+                ? "bg-[#2C4A8F] text-white border-[#2C4A8F]"
+                : "bg-[#F7F8F0] text-[#475569] border-[#D5E0EB] hover:text-[#162544]"
             }`}
           >
             ALL ({timeline.length})
@@ -82,10 +82,10 @@ export function TimeMachine({
               key={tp}
               type="button"
               onClick={() => setFilter(tp)}
-              className={`px-2.5 py-1 rounded-lg font-mono text-[11px] cursor-pointer border ${
+              className={`px-3 py-1 rounded-lg font-mono text-xs font-medium cursor-pointer border transition-colors ${
                 filter === tp
-                  ? "bg-cyan-500/15 text-cyan-200 border-cyan-400/40"
-                  : "bg-white/[0.03] text-slate-400 border-white/[0.06] hover:text-slate-200"
+                  ? "bg-[#2C4A8F] text-white border-[#2C4A8F]"
+                  : "bg-[#F7F8F0] text-[#475569] border-[#D5E0EB] hover:text-[#162544]"
               }`}
             >
               {tp}
@@ -94,8 +94,8 @@ export function TimeMachine({
         </div>
 
         {deltaSummary && (
-          <div className="px-3 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 font-mono text-[11px] text-amber-200 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-amber-400" />
+          <div className="px-3.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 font-mono text-xs text-amber-900 flex items-center gap-2">
+            <Clock className="w-3.5 h-3.5 text-amber-700" />
             <span>
               Propagation window ({deltaSummary.from} → {deltaSummary.to}):{" "}
               <strong>{deltaSummary.minutes >= 0 ? `+${deltaSummary.minutes}m` : `${deltaSummary.minutes}m`}</strong>
@@ -104,27 +104,27 @@ export function TimeMachine({
         )}
       </div>
 
-      <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-px before:bg-gradient-to-b before:from-amber-500/40 before:via-cyan-500/40 before:to-rose-500/40">
+      <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#CBD8E6]">
         {filtered.map((ev, idx) => (
           <div key={`${ev.timestamp}-${idx}`} className="relative">
-            <span className="absolute -left-[22px] top-3.5 w-4 h-4 rounded-full bg-[#060911] border border-white/20 flex items-center justify-center">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+            <span className="absolute -left-[23px] top-4 w-4 h-4 rounded-full bg-white border-2 border-[#4489BE] flex items-center justify-center">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2C4A8F]" />
             </span>
-            <div className="p-3.5 rounded-xl panel-inset hover:border-white/15 transition-colors">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+            <div className="p-4 rounded-xl panel-inset hover:border-[#4489BE] transition-colors">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {EVENT_ICON[ev.event_type]}
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${EVENT_COLOR[ev.event_type]}`}>
+                  <span className={`px-2 py-0.5 rounded-md text-xs font-mono font-medium border ${EVENT_COLOR[ev.event_type]}`}>
                     {ev.event_type}
                   </span>
-                  <span className="font-mono text-xs font-semibold text-white">{ev.component}</span>
+                  <span className="font-mono text-xs font-bold text-[#162544]">{ev.component}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {ev.evidence_id && <EvidencePill evidenceId={ev.evidence_id} evidenceMap={evidenceMap} />}
-                  <span className="font-mono text-[11px] text-slate-400">{ev.timestamp}</span>
+                  <span className="font-mono text-xs text-[#526580]">{ev.timestamp}</span>
                 </div>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">{ev.summary}</p>
+              <p className="text-[13px] text-[#334155] leading-relaxed">{ev.summary}</p>
             </div>
           </div>
         ))}

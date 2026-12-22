@@ -18,11 +18,11 @@ import type { CausalEdge, CausalNode, EvidenceItem } from "../types";
 import { EvidencePill } from "./EvidenceBadge";
 
 const ROLE_META: Record<CausalNode["role"], { color: string; label: string; cls: string }> = {
-  ROOT_CAUSE: { color: "#f43f5e", label: "ROOT CAUSE", cls: "causal-node-root" },
-  INTERMEDIATE: { color: "#f59e0b", label: "INTERMEDIATE", cls: "causal-node-intermediate" },
-  SYMPTOM: { color: "#06b6d4", label: "ALERT SYMPTOM", cls: "causal-node-symptom" },
-  AFFECTED_DOWNSTREAM: { color: "#8b5cf6", label: "BLAST RADIUS", cls: "causal-node-downstream" },
-  UPSTREAM_CONTEXT: { color: "#64748b", label: "UPSTREAM", cls: "causal-node-downstream" },
+  ROOT_CAUSE: { color: "#DC2626", label: "ROOT CAUSE", cls: "causal-node-root" },
+  INTERMEDIATE: { color: "#D97706", label: "INTERMEDIATE", cls: "causal-node-intermediate" },
+  SYMPTOM: { color: "#4489BE", label: "ALERT SYMPTOM", cls: "causal-node-symptom" },
+  AFFECTED_DOWNSTREAM: { color: "#2C4A8F", label: "BLAST RADIUS", cls: "causal-node-downstream" },
+  UPSTREAM_CONTEXT: { color: "#526580", label: "UPSTREAM", cls: "causal-node-downstream" },
 };
 
 function CausalCustomNode({
@@ -41,22 +41,22 @@ function CausalCustomNode({
 
   return (
     <div className={meta.cls}>
-      <Handle type="target" position={targetPos} className="!bg-cyan-400 !border-[#060911] !w-2 !h-2" />
+      <Handle type="target" position={targetPos} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
       <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider" style={{ color: meta.color }}>
-          {isRoot ? <AlertTriangle className="w-3 h-3" /> : <Check className="w-3 h-3" />}
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider" style={{ color: meta.color }}>
+          {isRoot ? <AlertTriangle className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
           {meta.label}
         </span>
-        <span className="px-1.5 py-0.5 rounded text-[9px] font-mono border border-white/15 bg-white/[0.05] text-slate-300 uppercase">
+        <span className="px-2 py-0.5 rounded text-[10px] font-mono border border-[#D5E0EB] bg-white text-[#475569] uppercase">
           {node.component_type}
         </span>
       </div>
-      <div className="text-xs font-semibold text-white leading-snug">{node.label}</div>
-      <div className="mt-2 flex items-center justify-between text-[10px] font-mono text-slate-400">
+      <div className="text-[13px] font-semibold text-[#162544] leading-snug">{node.label}</div>
+      <div className="mt-2 flex items-center justify-between text-xs font-mono text-[#526580]">
         <span>{node.evidence_ids.length} EV link(s)</span>
-        <span style={{ color: meta.color }}>{node.status}</span>
+        <span className="font-semibold" style={{ color: meta.color }}>{node.status}</span>
       </div>
-      <Handle type="source" position={sourcePos} className="!bg-cyan-400 !border-[#060911] !w-2 !h-2" />
+      <Handle type="source" position={sourcePos} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
     </div>
   );
 }
@@ -113,24 +113,24 @@ function CausalCanvasInner({
       target: e.target,
       label: e.relationship,
       animated: true,
-      labelStyle: { fill: "#bae6fd", fontSize: 10, fontFamily: "JetBrains Mono, monospace", fontWeight: 600 },
-      labelBgStyle: { fill: "#0a111f", fillOpacity: 0.92, rx: 4, ry: 4 },
-      labelBgPadding: [6, 3],
-      markerEnd: { type: MarkerType.ArrowClosed, color: "#38bdf8", width: 15, height: 15 },
-      style: { stroke: "#38bdf8", strokeWidth: 1.8 },
+      labelStyle: { fill: "#2C4A8F", fontSize: 11, fontFamily: "JetBrains Mono, monospace", fontWeight: 600 },
+      labelBgStyle: { fill: "#FFFFFF", fillOpacity: 0.96, stroke: "#D5E0EB", strokeWidth: 1, rx: 5, ry: 5 },
+      labelBgPadding: [8, 4],
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#4489BE", width: 16, height: 16 },
+      style: { stroke: "#4489BE", strokeWidth: 2 },
     }));
 
     return layoutDagre(rawNodes, rawEdges, direction);
   }, [causalNodes, causalEdges, direction]);
 
   return (
-    <div className="relative h-[460px] w-full rounded-xl border border-white/[0.08] bg-[#060911] overflow-hidden flex flex-col">
-      {/* Floating Anveshi-style Graph Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-white/[0.07] bg-[#0A101D]/95 z-10">
-        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
+    <div className="relative h-[460px] w-full rounded-xl border border-[#D5E0EB] bg-[#FAFAF4] overflow-hidden flex flex-col">
+      {/* Clean Graph Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-[#E2E8F0] bg-white z-10">
+        <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
           {(["ROOT_CAUSE", "INTERMEDIATE", "SYMPTOM", "AFFECTED_DOWNSTREAM"] as const).map((r) => (
-            <span key={r} className="inline-flex items-center gap-1.5 text-slate-300">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: ROLE_META[r].color }} />
+            <span key={r} className="inline-flex items-center gap-1.5 text-[#334155] font-medium">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: ROLE_META[r].color }} />
               {ROLE_META[r].label}
             </span>
           ))}
@@ -140,22 +140,22 @@ function CausalCanvasInner({
           <button
             type="button"
             onClick={() => setShowList((v) => !v)}
-            className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-slate-200 flex items-center gap-1 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-xs font-medium text-[#162544] flex items-center gap-1.5 cursor-pointer"
           >
-            <List className="w-3 h-3 text-cyan-400" />
+            <List className="w-3.5 h-3.5 text-[#4489BE]" />
             Nodes
           </button>
           <button
             type="button"
             onClick={() => setDirection((d) => (d === "LR" ? "TB" : "LR"))}
-            className="px-2 py-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-[11px] font-mono text-slate-200 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-xs font-medium text-[#162544] cursor-pointer"
           >
             Layout: {direction === "LR" ? "Horizontal (LR)" : "Vertical (TB)"}
           </button>
           <button
             type="button"
             onClick={() => zoomIn()}
-            className="p-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-[#162544] cursor-pointer"
             title="Zoom In"
           >
             <ZoomIn className="w-3.5 h-3.5" />
@@ -163,7 +163,7 @@ function CausalCanvasInner({
           <button
             type="button"
             onClick={() => zoomOut()}
-            className="p-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-[#162544] cursor-pointer"
             title="Zoom Out"
           >
             <ZoomOut className="w-3.5 h-3.5" />
@@ -171,7 +171,7 @@ function CausalCanvasInner({
           <button
             type="button"
             onClick={() => fitView({ padding: 0.22 })}
-            className="p-1 rounded-md bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-[#162544] cursor-pointer"
             title="Fit View"
           >
             <Maximize2 className="w-3.5 h-3.5" />
@@ -182,8 +182,8 @@ function CausalCanvasInner({
       {/* Main Split Body */}
       <div className="flex-1 flex min-h-0 relative">
         {showList && (
-          <aside className="hidden md:flex w-56 shrink-0 border-r border-white/[0.07] bg-[#080C16]/95 flex-col p-3 overflow-y-auto space-y-2 z-10">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500">
+          <aside className="hidden md:flex w-56 shrink-0 border-r border-[#E2E8F0] bg-white flex-col p-3.5 overflow-y-auto space-y-2 z-10">
+            <div className="text-[11px] font-mono uppercase font-semibold tracking-wider text-[#526580]">
               Causal Topology ({causalNodes.length})
             </div>
             {causalNodes.map((n) => {
@@ -194,17 +194,17 @@ function CausalCanvasInner({
                   key={n.node_id}
                   type="button"
                   onClick={() => setSelected(n)}
-                  className={`w-full text-left p-2 rounded-lg border text-xs transition-colors cursor-pointer ${
+                  className={`w-full text-left p-2.5 rounded-xl border text-xs transition-colors cursor-pointer ${
                     isSel
-                      ? "bg-cyan-500/15 border-cyan-400/40 text-white"
-                      : "bg-white/[0.02] border-white/[0.05] text-slate-300 hover:bg-white/[0.05]"
+                      ? "bg-[#84D8EB]/30 border-[#4489BE] text-[#162544]"
+                      : "bg-[#FAFBF5] border-[#DCE5EE] text-[#334155] hover:bg-[#F0F0E1]"
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 font-mono text-[9px]" style={{ color: meta.color }}>
-                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: meta.color }} />
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold" style={{ color: meta.color }}>
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} />
                     {meta.label}
                   </div>
-                  <div className="font-medium truncate mt-0.5">{n.label}</div>
+                  <div className="font-semibold truncate mt-1 text-[#162544]">{n.label}</div>
                 </button>
               );
             })}
@@ -213,6 +213,7 @@ function CausalCanvasInner({
 
         <div className="flex-1 h-full relative">
           <ReactFlow
+            className="light"
             nodes={nodes}
             edges={edges}
             nodeTypes={causalNodeTypes}
@@ -225,46 +226,46 @@ function CausalCanvasInner({
               if (found) setSelected(found);
             }}
           >
-            <Background gap={22} size={1} color="rgba(148,163,184,0.12)" />
+            <Background gap={22} size={1} color="rgba(68, 137, 190, 0.18)" />
           </ReactFlow>
         </div>
 
-        {/* Docked Evidence Inspector Panel (zero node overlap) */}
+        {/* Docked Evidence Inspector Panel */}
         {selected && (
-          <aside className="w-72 shrink-0 border-l border-white/[0.07] bg-[#090E1B]/95 p-4 flex flex-col justify-between gap-3 overflow-y-auto text-xs z-10">
+          <aside className="w-72 shrink-0 border-l border-[#E2E8F0] bg-white p-4 flex flex-col justify-between gap-3 overflow-y-auto text-[13px] z-10">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold" style={{ color: ROLE_META[selected.role]?.color }}>
+                <div className="flex items-center gap-1.5 font-mono text-xs font-bold" style={{ color: ROLE_META[selected.role]?.color }}>
                   <GitBranch className="w-3.5 h-3.5" />
                   {ROLE_META[selected.role]?.label}
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelected(null)}
-                  className="p-0.5 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-[#F0F0E1] text-[#526580] hover:text-[#162544] cursor-pointer"
                   aria-label="Close inspector"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="font-mono font-semibold text-white text-sm break-words">{selected.label}</div>
-              <div className="px-2 py-1 rounded bg-white/[0.04] border border-white/[0.06] font-mono text-[10px] text-slate-400">
+              <div className="font-mono font-bold text-[#162544] text-sm break-words">{selected.label}</div>
+              <div className="px-2.5 py-1.5 rounded-lg bg-[#F7F8F0] border border-[#DCE5EE] font-mono text-xs text-[#475569]">
                 type: {selected.component_type} · status: {selected.status}
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-[13px] text-[#334155] leading-relaxed">
                 {selected.details}
                 {selected.timestamp ? ` · @ ${selected.timestamp}` : ""}
               </p>
             </div>
-            <div className="space-y-1.5 border-t border-white/[0.07] pt-3">
-              <div className="font-mono text-[10px] uppercase text-slate-500">Linked Evidence</div>
+            <div className="space-y-2 border-t border-[#E2E8F0] pt-3">
+              <div className="font-mono text-xs uppercase font-semibold text-[#526580]">Linked Evidence</div>
               <div className="flex flex-wrap gap-1.5">
                 {selected.evidence_ids.length ? (
                   selected.evidence_ids.map((eid) => (
                     <EvidencePill key={eid} evidenceId={eid} evidenceMap={evidenceMap} />
                   ))
                 ) : (
-                  <span className="text-[10px] font-mono text-slate-500">Topology dependency node</span>
+                  <span className="text-xs font-mono text-[#64748B]">Topology dependency node</span>
                 )}
               </div>
             </div>
@@ -286,7 +287,7 @@ export function CausalGraphSvg({
 }) {
   if (!nodes.length) {
     return (
-      <div className="p-6 text-center text-sm text-slate-400 rounded-xl panel-inset">
+      <div className="p-6 text-center text-sm text-[#526580] rounded-xl panel-inset">
         No dependency topology available for this incident.
       </div>
     );

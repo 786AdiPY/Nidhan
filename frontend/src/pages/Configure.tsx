@@ -68,20 +68,20 @@ export function Configure({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Settings className="w-5 h-5 text-cyan-400" />
-            Configure Engine, Budgets, Guardrails & Playbooks
+          <h1 className="text-2xl font-bold text-[#162544] tracking-tight flex items-center gap-2.5">
+            <Settings className="w-5 h-5 text-[#2C4A8F]" />
+            Configure Engine & Playbooks
           </h1>
-          <p className="text-xs text-slate-400">
-            Reproducible run parameters, per-incident investigation budgets, redaction policies, and extensible failure-class playbooks.
+          <p className="text-sm text-[#475569] mt-1">
+            Reproducible engine parameters, investigation budgets, security policies, and runtime failure-class playbooks.
           </p>
         </div>
         <button
           type="button"
           onClick={saveCfg}
-          className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+          className="px-4 py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] text-white font-semibold text-[13px] flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
         >
           <Save className="w-4 h-4" />
           Save Configuration
@@ -89,22 +89,22 @@ export function Configure({
       </div>
 
       {savedBanner && (
-        <div className="p-3 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-xs text-emerald-200 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700" />
           {savedBanner}
         </div>
       )}
 
       {/* Engine, Budgets, Guardrails */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
-        <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">Model & Reproducibility</h2>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-[13px]">
+        <div className="p-6 rounded-xl panel-surface space-y-4">
+          <h2 className="text-base font-bold text-[#162544]">Model & Reproducibility</h2>
           <div>
-            <label className="block text-slate-400 mb-1">Reasoning Engine Mode</label>
+            <label className="block text-[#475569] font-medium mb-1">Reasoning Engine Mode</label>
             <select
               value={draft.engine_mode}
               onChange={(e) => setDraft({ ...draft, engine_mode: e.target.value as PlatformConfig["engine_mode"] })}
-              className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] focus:outline-none focus:border-[#4489BE]"
             >
               <option value="deterministic_framework">Deterministic Offline Framework (Zero-Key)</option>
               <option value="gemini_augmented">Gemini API Augmented (Sanitized Context)</option>
@@ -112,185 +112,188 @@ export function Configure({
             </select>
           </div>
           <div>
-            <label className="block text-slate-400 mb-1">LLM Model ID (when augmented)</label>
+            <label className="block text-[#475569] font-medium mb-1">LLM Model ID (when augmented)</label>
             <input
               value={draft.llm_model_id}
               onChange={(e) => setDraft({ ...draft, llm_model_id: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-slate-400 mb-1">Seed</label>
+              <label className="block text-[#475569] font-medium mb-1">Seed</label>
               <input
                 type="number"
                 value={draft.seed}
                 onChange={(e) => setDraft({ ...draft, seed: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Temperature</label>
+              <label className="block text-[#475569] font-medium mb-1">Temperature</label>
               <input
                 type="number"
                 step="0.1"
                 value={draft.temperature}
                 onChange={(e) => setDraft({ ...draft, temperature: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">Budgets & Escalation Thresholds</h2>
-          <div className="grid grid-cols-2 gap-3">
+        <div className="p-6 rounded-xl panel-surface space-y-4">
+          <h2 className="text-base font-bold text-[#162544]">Budgets & Thresholds</h2>
+          <div className="grid grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-slate-400 mb-1">Max Wall-Clock (s)</label>
+              <label className="block text-[#475569] font-medium mb-1">Max Wall-Clock (s)</label>
               <input
                 type="number"
                 value={draft.max_wall_clock_seconds}
                 onChange={(e) => setDraft({ ...draft, max_wall_clock_seconds: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Max Investigation Loops</label>
+              <label className="block text-[#475569] font-medium mb-1">Max Loops</label>
               <input
                 type="number"
                 value={draft.max_investigation_loops}
                 onChange={(e) => setDraft({ ...draft, max_investigation_loops: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Max Tool Calls</label>
+              <label className="block text-[#475569] font-medium mb-1">Max Tool Calls</label>
               <input
                 type="number"
                 value={draft.max_tool_calls_per_incident}
                 onChange={(e) => setDraft({ ...draft, max_tool_calls_per_incident: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
             <div>
-              <label className="block text-slate-400 mb-1">Confidence Escalate Threshold</label>
+              <label className="block text-[#475569] font-medium mb-1">Escalate Threshold</label>
               <input
                 type="number"
                 step="0.05"
                 value={draft.confidence_escalation_threshold}
                 onChange={(e) => setDraft({ ...draft, confidence_escalation_threshold: Number(e.target.value) })}
-                className="w-full px-3 py-2 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+                className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
               />
             </div>
           </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">Guardrails & Security Policies</h2>
+        <div className="p-6 rounded-xl panel-surface space-y-3">
+          <h2 className="text-base font-bold text-[#162544]">Security Policies</h2>
           {[
-            { key: "enable_secret_redaction", label: "Mask Secrets, Tokens & PII Before Packaging" },
-            { key: "enable_prompt_injection_detection", label: "Quarantine Prompt Injection in Untrusted Data" },
-            { key: "enforce_read_only_tools", label: "Enforce Read-Only Tool Execution Proxy" },
-            { key: "include_counterfactual_stretch", label: "Include Counterfactual Simulation (Stretch)" },
+            { key: "enable_secret_redaction", label: "Mask Secrets, Tokens & PII" },
+            { key: "enable_prompt_injection_detection", label: "Quarantine Prompt Injections" },
+            { key: "enforce_read_only_tools", label: "Enforce Read-Only Tool Proxy" },
+            { key: "include_counterfactual_stretch", label: "Include Counterfactual Simulation" },
           ].map((item) => (
-            <label key={item.key} className="flex items-center justify-between p-2.5 rounded-lg bg-[#090D16] border border-slate-800 cursor-pointer">
-              <span className="text-slate-200">{item.label}</span>
+            <label
+              key={item.key}
+              className="flex items-center justify-between p-3 rounded-xl panel-inset cursor-pointer"
+            >
+              <span className="text-[#162544] font-medium">{item.label}</span>
               <input
                 type="checkbox"
                 checked={Boolean(draft[item.key as keyof PlatformConfig])}
                 onChange={(e) => setDraft({ ...draft, [item.key]: e.target.checked })}
-                className="accent-cyan-500"
+                className="accent-[#2C4A8F] w-4 h-4"
               />
             </label>
           ))}
-          <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2 font-mono text-[11px]">
-            <Lock className="w-3.5 h-3.5" />
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-2 font-mono text-xs font-semibold">
+            <Lock className="w-4 h-4" />
             Mandatory Human Gate: LOCKED ON
           </div>
         </div>
       </div>
 
       {/* Playbooks Registry + Add New Playbook */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">
-            Failure-Class Playbooks ({playbooks.length} registered: 9 core + generic fallback + custom)
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 p-6 rounded-xl panel-surface space-y-4">
+          <h2 className="text-base font-bold text-[#162544]">
+            Failure-Class Playbooks ({playbooks.length} registered)
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[420px] overflow-y-auto pr-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 max-h-[440px] overflow-y-auto pr-1">
             {playbooks.map((pb) => (
-              <div key={pb.class_id} className="p-3.5 rounded-xl bg-[#090D16] border border-slate-800 space-y-1.5 text-xs">
+              <div key={pb.class_id} className="p-4 rounded-xl panel-inset space-y-2 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-100">
+                  <span className="font-bold text-[#162544]">
                     {pb.class_number ? `#${pb.class_number} ` : ""}
                     {pb.name}
                   </span>
-                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">
+                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded-md bg-white border border-[#DCE5EE] text-[#2C4A8F]">
                     v{pb.version}
                   </span>
                 </div>
-                <p className="text-slate-400 leading-snug">{pb.description}</p>
-                <div className="font-mono text-[10px] text-slate-500 pt-1">
+                <p className="text-[#475569] leading-snug text-xs">{pb.description}</p>
+                <div className="font-mono text-xs text-[#64748B] pt-1">
                   Tools: {pb.preferred_tools.slice(0, 4).join(", ")}
                 </div>
               </div>
             ))}
           </div>
-          <div className="p-3 rounded-lg bg-[#070B12] border border-slate-800 text-[11px] text-slate-300 space-y-1">
-            <div className="font-mono text-[10px] uppercase text-cyan-400">
-              How to Add a Failure Class Without Rewriting Agents
+          <div className="p-4 rounded-xl bg-[#FAFAF4] border border-[#DCE5EE] text-xs text-[#475569] space-y-1">
+            <div className="font-mono font-bold uppercase text-[#2C4A8F]">
+              Add a Failure Class Without Rewriting Agents
             </div>
-            <p className="text-slate-400">
-              Use the form on the right or <code className="text-cyan-300">POST /api/playbooks</code> with{" "}
-              <code className="text-slate-200">class_id</code>, <code className="text-slate-200">signal_keywords</code>,{" "}
-              <code className="text-slate-200">preferred_tools</code>, and <code className="text-slate-200">default_fix_type</code>.
-              Unmatched signals automatically route to <code className="text-amber-300">generic_fallback</code>.
+            <p className="leading-relaxed">
+              Submit the form or call <code className="text-[#2C4A8F] font-semibold">POST /api/playbooks</code> with{" "}
+              <code className="text-[#162544]">class_id</code>, <code className="text-[#162544]">signal_keywords</code>,{" "}
+              <code className="text-[#162544]">preferred_tools</code>, and <code className="text-[#162544]">default_fix_type</code>.
+              Unmatched signals route automatically to <code className="text-amber-800 font-semibold">generic_fallback</code>.
             </p>
           </div>
         </div>
 
-        <form onSubmit={submitPlaybook} className="lg:col-span-4 p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3 text-xs">
-          <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-1.5">
-            <Plus className="w-4 h-4 text-cyan-400" />
-            Add Failure Class (No Code Rewrite)
+        <form onSubmit={submitPlaybook} className="lg:col-span-4 p-6 rounded-xl panel-surface space-y-3.5 text-[13px]">
+          <h2 className="text-base font-bold text-[#162544] flex items-center gap-2">
+            <Plus className="w-4 h-4 text-[#2C4A8F]" />
+            Add Failure Class
           </h2>
-          <p className="text-slate-400">
-            Demonstrates framework extensibility: register a new failure playbook dynamically at runtime.
+          <p className="text-xs text-[#526580]">
+            Register a new failure playbook dynamically at runtime.
           </p>
           <div>
-            <label className="block text-slate-400 mb-1">Class ID</label>
+            <label className="block text-[#475569] font-medium mb-1">Class ID</label>
             <input
               required
               value={newClassId}
               onChange={(e) => setNewClassId(e.target.value)}
               placeholder="e.g. streaming_watermark_skew"
-              className="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
             />
           </div>
           <div>
-            <label className="block text-slate-400 mb-1">Display Name</label>
+            <label className="block text-[#475569] font-medium mb-1">Display Name</label>
             <input
               required
               value={newClassName}
               onChange={(e) => setNewClassName(e.target.value)}
               placeholder="e.g. Streaming Watermark Skew"
-              className="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] focus:outline-none focus:border-[#4489BE]"
             />
           </div>
           <div>
-            <label className="block text-slate-400 mb-1">Signal Keywords (comma-separated)</label>
+            <label className="block text-[#475569] font-medium mb-1">Signal Keywords (comma-separated)</label>
             <input
               value={newKeywords}
               onChange={(e) => setNewKeywords(e.target.value)}
               placeholder="watermark, late event, flink"
-              className="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100 font-mono"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
             />
           </div>
           <div>
-            <label className="block text-slate-400 mb-1">Default Fix Type</label>
+            <label className="block text-[#475569] font-medium mb-1">Default Fix Type</label>
             <select
               value={newFixType}
               onChange={(e) => setNewFixType(e.target.value as PlaybookDefinition["default_fix_type"])}
-              className="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] focus:outline-none focus:border-[#4489BE]"
             >
               <option value="config_change">config_change</option>
               <option value="code_change">code_change</option>
@@ -301,17 +304,17 @@ export function Configure({
             </select>
           </div>
           <div>
-            <label className="block text-slate-400 mb-1">Description</label>
+            <label className="block text-[#475569] font-medium mb-1">Description</label>
             <textarea
               rows={2}
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
-              className="w-full px-3 py-1.5 rounded-lg bg-[#090D16] border border-slate-700 text-slate-100"
+              className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] focus:outline-none focus:border-[#4489BE]"
             />
           </div>
           <button
             type="submit"
-            className="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold cursor-pointer"
+            className="w-full py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] text-white font-semibold cursor-pointer transition-colors"
           >
             Register Playbook Dynamically
           </button>
