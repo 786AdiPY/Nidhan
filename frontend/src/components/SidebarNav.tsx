@@ -6,7 +6,6 @@ import {
   Command,
   FileSearch,
   FlaskConical,
-  GitBranch,
   Inbox,
   LayoutDashboard,
   Lock,
@@ -27,7 +26,6 @@ export type OpsPageId =
   | "overview"
   | "inbox"
   | "investigation"
-  | "rca"
   | "remediation"
   | "approval"
   | "history"
@@ -50,7 +48,6 @@ const NAV_GROUPS: Array<{
     label: "Incident Workbench",
     items: [
       { id: "investigation", label: "Investigation", icon: <Activity className="w-4 h-4" /> },
-      { id: "rca", label: "RCA Workspace", icon: <GitBranch className="w-4 h-4" /> },
       { id: "remediation", label: "Remediation", icon: <Wrench className="w-4 h-4" /> },
       { id: "approval", label: "Approval Centre", icon: <CheckSquare className="w-4 h-4" />, badgeKey: "pending" },
     ],

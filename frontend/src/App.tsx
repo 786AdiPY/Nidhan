@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, CheckSquare, GitBranch, Wrench } from "lucide-react";
+import { Activity, CheckSquare, Wrench } from "lucide-react";
 import { api } from "./api";
 import type {
   ApprovalDecisionType,
@@ -21,7 +21,6 @@ import { ProductOverview } from "./pages/ProductOverview";
 import { OpsOverview } from "./pages/OpsOverview";
 import { IncidentInbox } from "./pages/IncidentInbox";
 import { Investigation } from "./pages/Investigation";
-import { RcaWorkspace } from "./pages/RcaWorkspace";
 import { Remediation } from "./pages/Remediation";
 import { ApprovalCentre } from "./pages/ApprovalCentre";
 import { IncidentHistory } from "./pages/IncidentHistory";
@@ -30,11 +29,10 @@ import { AuditLog } from "./pages/AuditLog";
 import { Configure } from "./pages/Configure";
 import { TestingEval } from "./pages/TestingEval";
 
-const WORKBENCH_PAGES: OpsPageId[] = ["investigation", "rca", "remediation", "approval"];
+const WORKBENCH_PAGES: OpsPageId[] = ["investigation", "remediation", "approval"];
 
 const WORKBENCH_TABS: Array<{ id: OpsPageId; label: string; icon: React.ReactNode }> = [
   { id: "investigation", label: "Investigation", icon: <Activity className="w-3.5 h-3.5" /> },
-  { id: "rca", label: "RCA Workspace", icon: <GitBranch className="w-3.5 h-3.5" /> },
   { id: "remediation", label: "Remediation", icon: <Wrench className="w-3.5 h-3.5" /> },
   { id: "approval", label: "Approval Gate", icon: <CheckSquare className="w-3.5 h-3.5" /> },
 ];
@@ -301,7 +299,6 @@ export function App() {
             {opsPage === "investigation" && (
               <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
             )}
-            {opsPage === "rca" && <RcaWorkspace incident={activeIncident} />}
             {opsPage === "remediation" && <Remediation incident={activeIncident} />}
             {opsPage === "approval" && (
               <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />

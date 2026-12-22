@@ -48,11 +48,10 @@ python -m pytest -v
 ## Core Architecture & Deliverables
 
 1. **Product Overview**: Public-facing introduction, interactive 8-agent workflow, 3D-tilt verifier card, signature capabilities, and 9 non-negotiable guardrails.
-2. **Agentic Operations Dashboard** (all 10 views):
+2. **Agentic Operations Dashboard** (all 9 views):
    - **Overview**: KPIs, circular evidence coverage ring, severity posture, active queue, recent agent events.
    - **Incident Inbox**: Correlated alerts, failure class, severity, first affected component, signal/bundle ingestion.
-   - **Investigation**: 2D `@xyflow/react` Agent Execution Workflow Graph with click-to-inspect action logs & tool traces, live SSE terminal logs, 5-tile `MetricsBar`, `Verification Breakdown` donut chart, Evidence Ledger (`EV-*`), hypotheses & loops, and chronological Incident Time Machine.
-   - **RCA Workspace**: Symptom vs. Root Cause separation, semi-circular Confidence Arc + deterministic formula breakdown, P0 Dependency Trace (`upstream -> downstream` causal paths), Dagre + ReactFlow Causal Intelligence Graph (`LR`/`TB`), Adversarial RCA claim grounding audit, and Counterfactual simulation.
+   - **Investigation**: 2D `@xyflow/react` Agent Execution Workflow Graph with click-to-inspect action logs & tool traces, live SSE terminal logs, 5-tile `MetricsBar`, `Verification Breakdown` donut chart, **Causal Graph & RCA** tab (Symptom vs. Root Cause separation, deterministic Confidence Formula breakdown, P0 Dependency Trace `upstream -> downstream` causal paths, Dagre + ReactFlow Causal Intelligence Graph `LR`/`TB`, Verifier Evidence-Grounding Audit, and Counterfactual simulation), Evidence Ledger (`EV-*`), hypotheses & loops, and chronological Incident Time Machine.
    - **Remediation**: Minimal proposed fix (`code_change`, `config_change`, `infrastructure`, `permission`, `data_correction`, `wait`, `escalate`) strictly labeled `PROPOSED_NOT_APPLIED` (`applied=false`), risks, validation checklist, and rollback plan.
    - **Approval Centre**: One-screen executive summary, machine-readable JSON export, Markdown & Reasoning Trace export, and mandatory human decision gate (`Approve` / `Reject` / `Request Further Investigation`).
    - **Incident History**: Searchable prior diagnoses and approved outcomes.

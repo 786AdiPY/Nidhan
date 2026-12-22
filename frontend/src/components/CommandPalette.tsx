@@ -5,7 +5,6 @@ import {
   ArrowRight,
   CheckSquare,
   FlaskConical,
-  GitBranch,
   Inbox,
   LayoutDashboard,
   Plug,
@@ -125,17 +124,6 @@ export function CommandPalette({
         },
       },
       {
-        id: "ops-rca",
-        group: "Agent Ops Pages",
-        label: "RCA Workspace",
-        sublabel: "Causal Intelligence Graph, Adversarial RCA & uncertainty",
-        icon: <GitBranch className="w-4 h-4 text-violet-300" />,
-        action: () => {
-          onNavigate("agent_ops", "rca");
-          onClose();
-        },
-      },
-      {
         id: "ops-rem",
         group: "Agent Ops Pages",
         label: "Remediation",
@@ -207,7 +195,7 @@ export function CommandPalette({
       icon: <Activity className="w-4 h-4 text-rose-400" />,
       badge: <SeverityBadge severity={inc.severity} />,
       action: () => {
-        onSelectIncident(inc.incident_id, "rca");
+        onSelectIncident(inc.incident_id, "investigation");
         onClose();
       },
     }));

@@ -160,13 +160,6 @@ export function IncidentInbox({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onSelectIncident(inc.incident_id, "rca")}
-                      className="px-2.5 py-1 rounded bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 cursor-pointer"
-                    >
-                      RCA
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => onSelectIncident(inc.incident_id, "approval")}
                       className="px-2.5 py-1 rounded bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 cursor-pointer"
                     >

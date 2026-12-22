@@ -3,18 +3,22 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   FileText,
+  HelpCircle,
   Lock,
   RefreshCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Terminal,
 } from "lucide-react";
 import type { IncidentRecord } from "../types";
 import { AgentWorkflowCanvas } from "../components/AgentWorkflowCanvas";
+import { CausalGraphSvg } from "../components/CausalGraphSvg";
 import { EvidencePill, SeverityBadge, StatusBadge } from "../components/EvidenceBadge";
 import { TimeMachine } from "../components/TimeMachine";
 
@@ -27,7 +31,9 @@ export function Investigation({
   onReplay: (id: string) => Promise<void>;
   isStreaming: boolean;
 }) {
-  const [subTab, setSubTab] = useState<"overview" | "tools" | "evidence" | "hypotheses" | "timeline">("overview");
+  const [subTab, setSubTab] = useState<"overview" | "causal" | "tools" | "evidence" | "hypotheses" | "timeline">(
+    "overview"
+  );
   const [showLiveLogs, setShowLiveLogs] = useState(false);
 
   const metricsData = useMemo(() => {
@@ -210,10 +216,11 @@ export function Investigation({
       {/* Lower Split Layout (Anveshi run-lower: 1.6fr main + 1fr right sidebar) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Left Main Tabbed Investigation Hub */}
-        <div className="lg:col-span-8 rounded-xl panel-surface p-5 space-y-4">
+        <div className={`${subTab === "causal" ? "lg:col-span-12" : "lg:col-span-8"} rounded-xl panel-surface p-5 space-y-4`}>
           <div className="flex flex-wrap gap-1.5 border-b border-white/[0.08] pb-3">
             {[
               { id: "overview", label: "Synthesis Overview" },
+              { id: "causal", label: "Causal Graph & RCA" },
               { id: "tools", label: `Tool Calls (${incident.tool_calls.length})` },
               { id: "evidence", label: `Evidence Ledger (${incident.evidence_ledger.length})` },
               { id: "hypotheses", label: `Hypotheses (${incident.hypotheses.length})` },
@@ -388,10 +395,253 @@ export function Investigation({
           )}
 
           {subTab === "timeline" && <TimeMachine timeline={incident.timeline} evidenceMap={evidenceMap} />}
+
+          {subTab === "causal" && (
+            <div className="space-y-5">
+              {!incident.rca ? (
+                <div className="p-8 text-center text-xs text-slate-400 rounded-xl panel-inset">
+                  Causal Graph & RCA synthesis will populate once VerifierAgent and RCAAgent complete this incident.
+                </div>
+              ) : (() => {
+                const rca = incident.rca;
+                const isUncertain = rca.uncertainty_level === "LOW_CONFIDENCE_UNCERTAIN";
+                const confPct = Math.round(rca.confidence * 100);
+                return (
+                  <div className="space-y-5">
+                    {/* Symptom vs Root Cause Separation */}
+                    <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                      <div
+                        className={`p-4 rounded-xl panel-inset border space-y-2 ${
+                          isUncertain ? "border-amber-500/40" : "border-rose-500/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider border ${
+                              isUncertain
+                                ? "bg-amber-500/15 text-amber-300 border-amber-500/35"
+                                : "bg-rose-500/15 text-rose-300 border-rose-500/35"
+                            }`}
+                          >
+                            1 · Underlying Root Cause
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-300">
+                            Origin: {rca.root_cause_component}
+                          </span>
+                        </div>
+                        <p className="text-xs text-white leading-relaxed font-medium">
+                          {rca.root_cause_description}
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-xl panel-inset border border-cyan-500/35 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2 py-0.5 rounded font-mono text-[10px] uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/35">
+                            2 · Downstream Alert Symptom
+                          </span>
+                          <span className="font-mono text-[11px] text-slate-400">
+                            First alerted: {rca.first_affected_component}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-200 leading-relaxed">{rca.symptom_description}</p>
+                      </div>
+                    </div>
+
+                    {/* Uncertainty & Explicit Confidence Formula Breakdown */}
+                    <div className="p-4 rounded-xl panel-inset space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-xs font-semibold text-white">
+                            Uncertainty-Aware Confidence & Coverage Breakdown
+                          </h3>
+                          <span
+                            className={`px-2 py-0.5 rounded-full border font-mono text-[10px] flex items-center gap-1 ${
+                              isUncertain
+                                ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+                                : "bg-emerald-500/15 border-emerald-500/40 text-emerald-200"
+                            }`}
+                          >
+                            {isUncertain ? <HelpCircle className="w-3 h-3" /> : <CheckCircle2 className="w-3 h-3" />}
+                            {rca.uncertainty_level.replaceAll("_", " ")}
+                          </span>
+                        </div>
+                        {rca.escalation_recommended && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-mono">
+                            Escalation Recommended
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1">
+                          <div className="text-slate-400">Confidence Score</div>
+                          <div className="text-lg font-bold font-mono text-white tabular-nums">{confPct}%</div>
+                          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                            <div
+                              className={`h-full ${isUncertain ? "bg-amber-400" : "bg-emerald-400"}`}
+                              style={{ width: `${confPct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1">
+                          <div className="text-slate-400">Telemetry Pillar Coverage</div>
+                          <div className="text-lg font-bold font-mono text-cyan-300 tabular-nums">
+                            {Math.round(rca.evidence_coverage * 100)}%
+                          </div>
+                          <div className="text-[11px] text-slate-500">Logs · Metrics · Exec · Change · Lineage</div>
+                        </div>
+                        <div className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.06] space-y-1">
+                          <div className="text-slate-400">Conflicting Signals</div>
+                          <div className="text-lg font-bold font-mono text-rose-300 tabular-nums">
+                            {rca.conflicting_evidence_count}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {rca.missing_evidence.length} missing evidence item(s)
+                          </div>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-300">{rca.uncertainty_rationale}</p>
+
+                      {rca.confidence_breakdown && (
+                        <div className="p-3 rounded-lg bg-[#050810] border border-white/[0.06] text-[11px] font-mono space-y-1">
+                          <div className="text-cyan-300">Formula: {rca.confidence_breakdown.formula}</div>
+                          <div className="flex flex-wrap gap-3 text-slate-300">
+                            <span>+0.45·H = {rca.confidence_breakdown.base_hypothesis_score}</span>
+                            <span>+0.45·Cov = {rca.confidence_breakdown.evidence_coverage_term}</span>
+                            <span>-0.15·Conf = -{rca.confidence_breakdown.conflict_penalty}</span>
+                            <span>-0.08·Miss = -{rca.confidence_breakdown.missing_source_penalty}</span>
+                            <span className="text-white font-semibold">
+                              = {rca.confidence_breakdown.final_confidence}
+                            </span>
+                          </div>
+                          {rca.confidence_breakdown.cap_applied && (
+                            <div className="text-amber-300">{rca.confidence_breakdown.cap_applied}</div>
+                          )}
+                        </div>
+                      )}
+
+                      {rca.missing_evidence.length > 0 && (
+                        <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+                          <div className="font-mono text-[10px] uppercase text-amber-400 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            Explicitly Declared Missing Evidence
+                          </div>
+                          {rca.missing_evidence.map((m, idx) => (
+                            <div key={idx}>• {m}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* P0 Dependency Trace & Causal Graph UI (P1) */}
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-semibold text-white">
+                            P0 Dependency Trace & Causal Intelligence Graph
+                          </h3>
+                          <p className="text-[11px] text-slate-400">
+                            Deterministic upstream/downstream P0 trace paired with interactive Dagre lineage graph.
+                          </p>
+                        </div>
+                        <div className="text-[11px] font-mono text-slate-400">
+                          Blast radius: {rca.blast_radius_components.join(", ") || rca.first_affected_component}
+                        </div>
+                      </div>
+                      {rca.dependency_trace && rca.dependency_trace.causal_paths.length > 0 && (
+                        <div className="p-3 rounded-xl panel-inset text-[11px] font-mono space-y-1">
+                          <span className="text-cyan-300 uppercase text-[10px]">P0 Traced Causal Paths:</span>
+                          <div className="flex flex-wrap gap-2">
+                            {rca.dependency_trace.causal_paths.map((path, i) => (
+                              <span
+                                key={i}
+                                className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-slate-200"
+                              >
+                                {path.join(" → ")}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <CausalGraphSvg nodes={rca.causal_nodes} edges={rca.causal_edges} evidenceMap={evidenceMap} />
+                    </div>
+
+                    {/* Verifier Evidence-Grounding Audit */}
+                    <div className="space-y-2.5">
+                      <h3 className="text-xs font-semibold text-white flex items-center gap-2">
+                        <ShieldAlert className="w-3.5 h-3.5 text-emerald-400" />
+                        Verifier Evidence-Grounding Audit
+                      </h3>
+                      <div className="space-y-2">
+                        {rca.claim_checks.map((cc, idx) => (
+                          <div
+                            key={idx}
+                            className="p-3 rounded-xl panel-inset flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs"
+                          >
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono text-[10px] border shrink-0 ${
+                                  cc.grounded
+                                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+                                    : "bg-rose-500/15 text-rose-300 border-rose-500/35"
+                                }`}
+                              >
+                                {cc.verification_status}
+                              </span>
+                              <span className="text-slate-200 font-medium leading-relaxed">{cc.claim}</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1 shrink-0">
+                              {cc.cited_evidence_ids.map((eid) => (
+                                <EvidencePill key={eid} evidenceId={eid} evidenceMap={evidenceMap} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Counterfactual Analysis */}
+                    {rca.counterfactual && (
+                      <div className="p-4 rounded-xl bg-violet-950/20 border border-violet-500/35 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-xs font-semibold text-violet-100 flex items-center gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-violet-400" />
+                            Counterfactual Analysis
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 font-mono text-[10px] text-violet-200">
+                            ANALYTICAL SIMULATION — NOT PROOF OF CAUSATION
+                          </span>
+                        </div>
+                        <div className="text-xs text-white font-medium">
+                          {rca.counterfactual.counterfactual_question}
+                        </div>
+                        <p className="text-xs text-slate-300 leading-relaxed">{rca.counterfactual.simulated_outcome}</p>
+                        {rca.counterfactual.prevented_components.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="text-violet-300 font-mono">Simulated SLA-preserved nodes:</span>
+                            {rca.counterfactual.prevented_components.map((c) => (
+                              <span
+                                key={c}
+                                className="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/30 font-mono text-violet-200"
+                              >
+                                {c}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <div className="text-[11px] font-mono text-violet-300/80">{rca.counterfactual.disclaimer}</div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
         </div>
 
         {/* Right Side Column (Anveshi run-lower__side: Sources + Claims Verification Donut) */}
-        <div className="lg:col-span-4 space-y-4">
+        <div className={subTab === "causal" ? "lg:col-span-12 grid grid-cols-1 md:grid-cols-2 gap-4 items-start" : "lg:col-span-4 space-y-4"}>
           {/* Card 1: Retrieved Evidence Sources */}
           <div className="p-5 rounded-xl panel-surface space-y-3.5">
             <div className="flex items-center justify-between">

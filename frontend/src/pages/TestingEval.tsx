@@ -207,7 +207,7 @@ export function TestingEval({
           {lastCustomIncident && (
             <button
               type="button"
-              onClick={() => onOpenIncident(lastCustomIncident.incident_id, "rca")}
+              onClick={() => onOpenIncident(lastCustomIncident.incident_id, "investigation")}
               className="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-semibold cursor-pointer"
             >
               Inspect {lastCustomIncident.incident_id} in Ops Dashboard →
@@ -251,7 +251,7 @@ export function TestingEval({
                     <div className="font-mono text-cyan-300 font-semibold">{ev.bundle_id}</div>
                     <button
                       type="button"
-                      onClick={() => onOpenIncident(ev.incident_id, "rca")}
+                      onClick={() => onOpenIncident(ev.incident_id, "investigation")}
                       className="text-slate-200 hover:text-cyan-300 text-left font-medium cursor-pointer"
                     >
                       {ev.incident_id} · {ev.bundle_title.slice(0, 34)}...
