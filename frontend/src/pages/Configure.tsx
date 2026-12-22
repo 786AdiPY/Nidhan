@@ -235,6 +235,17 @@ export function Configure({
               </div>
             ))}
           </div>
+          <div className="p-3 rounded-lg bg-[#070B12] border border-slate-800 text-[11px] text-slate-300 space-y-1">
+            <div className="font-mono text-[10px] uppercase text-cyan-400">
+              How to Add a Failure Class Without Rewriting Agents
+            </div>
+            <p className="text-slate-400">
+              Use the form on the right or <code className="text-cyan-300">POST /api/playbooks</code> with{" "}
+              <code className="text-slate-200">class_id</code>, <code className="text-slate-200">signal_keywords</code>,{" "}
+              <code className="text-slate-200">preferred_tools</code>, and <code className="text-slate-200">default_fix_type</code>.
+              Unmatched signals automatically route to <code className="text-amber-300">generic_fallback</code>.
+            </p>
+          </div>
         </div>
 
         <form onSubmit={submitPlaybook} className="lg:col-span-4 p-5 rounded-xl bg-[#0F1623] border border-slate-800 space-y-3 text-xs">

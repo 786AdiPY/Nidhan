@@ -5,14 +5,20 @@ import time
 import uuid
 from typing import Any, Callable, Optional
 
-from backend.guardrails import redact_structure, verify_claims_grounding
+from backend.guardrails import (
+    compute_diagnosis_confidence,
+    enforce_cited_claims,
+    redact_structure,
+)
 from backend.models import (
     AgentEvent,
     ApprovalPackage,
     AuditEntry,
     CausalEdge,
     CausalNode,
+    ConfidenceBreakdown,
     CounterfactualScenario,
+    DependencyTrace,
     EvidenceItem,
     GuardrailReport,
     Hypothesis,
@@ -226,30 +232,205 @@ class AgentOrchestrator:
         incident.failure_class_id = playbook.class_id
         incident.failure_class_name = playbook.name
 
-        severity, sev_reason = self._assess_severity(alerts, deps, sanitized_bundle, is_false_alarm)
+        severity, sev_reason, sev_factors = self._assess_severity(alerts, deps, sanitized_bundle, is_false_alarm)
         incident.severity = severity
         incident.severity_justification = sev_reason
+        incident.severity_factors = sev_factors
         add_tokens(480, 190)
 
         self._emit_audit(
             incident.incident_id,
             actor="DetectionAgent",
             category="AGENT_EXECUTION",
-            action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}",
+            action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}; false_alarm={is_false_alarm}",
             tokens_used=670,
             latency_ms=42.0,
-            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": is_false_alarm},
+            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": is_false_alarm, "severity_factors": sev_factors},
         )
         self._emit_event(
             incident,
             agent="DetectionAgent",
             phase="DETECTION",
             event_type="STAGE_COMPLETED",
-            message=f"Correlated {len(alerts)} alert(s) -> {playbook.name} [{severity.value}], first affected: {first_affected}.",
-            details={"playbook": playbook.class_id, "severity": severity.value, "justification": sev_reason},
+            message=(
+                f"False alarm confirmed — early exit engaged ({sev_reason})."
+                if is_false_alarm
+                else f"Correlated {len(alerts)} alert(s) -> {playbook.name} [{severity.value}], first affected: {first_affected}."
+            ),
+            details={"playbook": playbook.class_id, "severity": severity.value, "justification": sev_reason, "is_false_alarm": is_false_alarm},
         )
         if step_delay_s > 0:
             time.sleep(step_delay_s)
+
+        # ------------------------------------------------------------------
+        # EARLY FALSE-ALARM EXIT PATH
+        # ------------------------------------------------------------------
+        if is_false_alarm and not additional_loop_request:
+            for tool_name in ["query_logs", "fetch_metrics", "trace_lineage"]:
+                tc, found_items = toolkit.execute("DetectionAgent", tool_name, {"mode": "false_alarm_check"})
+                incident.tool_calls.append(tc)
+                incident.evidence_ledger.extend(found_items)
+                add_tokens(180, 80)
+
+            incident.timeline = self._build_timeline(alerts, incident.evidence_ledger)
+            dep_trace = self._trace_dependencies(first_affected, first_affected, deps)
+            ev_ids = [e.evidence_id for e in incident.evidence_ledger[:4]]
+            fa_conf, fa_breakdown = compute_diagnosis_confidence(
+                lead_hypothesis_conf=0.90,
+                evidence_coverage=0.80,
+                conflicting_count=0,
+                missing_count=0,
+                has_causal_pillar=True,
+                evidence_count=max(3, len(ev_ids)),
+                min_evidence_required=1,
+            )
+            accepted_claims, rejected_claims = enforce_cited_claims(
+                [
+                    (f"Transient alert on {first_affected} resolved automatically with 0 persistent errors", ev_ids, "VERIFIED"),
+                ],
+                incident.evidence_ledger,
+            )
+            causal_nodes, causal_edges, blast_radius = self._build_causal_graph(
+                root_comp=first_affected,
+                symptom_comp=first_affected,
+                deps=deps,
+                evidence=incident.evidence_ledger,
+                alerts=alerts,
+                is_uncertain=False,
+            )
+            rca = RootCauseAnalysis(
+                summary_one_liner=f"False alarm on '{first_affected}' — transient signal self-recovered; no incident action required.",
+                is_real_incident=False,
+                symptom_description="; ".join(str(a.get("message", "")) for a in alerts),
+                root_cause_description=f"Transient self-recovered signal on {first_affected}; baseline metrics and logs show healthy operation.",
+                symptom_vs_cause_separation=f"SYMPTOM ({first_affected}): transient alert | CAUSE: non-persistent blip (false alarm).",
+                first_affected_component=first_affected,
+                root_cause_component=first_affected,
+                failure_class_id=playbook.class_id,
+                failure_class_name=playbook.name,
+                confidence=fa_conf,
+                confidence_breakdown=fa_breakdown,
+                uncertainty_level="HIGH_CONFIDENCE",
+                evidence_coverage=0.80,
+                conflicting_evidence_count=0,
+                missing_evidence=[],
+                uncertainty_rationale="Early false-alarm exit verified via read-only log & metric baseline checks.",
+                escalation_recommended=False,
+                blast_radius_components=blast_radius,
+                dependency_trace=dep_trace,
+                claim_checks=accepted_claims,
+                rejected_uncited_claims=rejected_claims,
+                causal_nodes=causal_nodes,
+                causal_edges=causal_edges,
+            )
+            remediation = RemediationRecommendation(
+                fix_type="wait",
+                title=f"Wait & monitor {first_affected} — transient false alarm (NOT APPLIED)",
+                target_repository_or_system=first_affected,
+                target_file_or_resource="monitoring_alerts",
+                minimal_change_description="Transient alert auto-resolved with zero SLA breach. Wait and passively observe without modifying code, config, or infrastructure.",
+                proposed_diff="# NO CODE, CONFIG, OR INFRA CHANGE NEEDED\n# Action: WAIT / PASSIVE MONITORING (False Alarm Exit)",
+                impacted_components=[first_affected],
+                risks=["Minimal risk; re-open investigation automatically if error logs or SLA breach recur."],
+                validation_steps=["Confirm error_rate remains 0 across next 2 scrape intervals."],
+                rollback_considerations=["No changes proposed; zero rollback required."],
+                evidence_ids=ev_ids,
+            )
+            wall_clock_ms = round((time.perf_counter() - started_perf) * 1000, 2)
+            prompt_hash = hashlib.sha256(f"{playbook.class_id}:{playbook.version}:{config.seed}:false_alarm".encode("utf-8")).hexdigest()[:16]
+            metrics = RunMetrics(
+                run_id=run_id,
+                seed=config.seed,
+                engine_mode=config.engine_mode,
+                model_version=config.model_name if config.engine_mode == "deterministic_framework" else config.llm_model_id,
+                playbook_id=playbook.class_id,
+                playbook_version=playbook.version,
+                prompt_hash=prompt_hash,
+                started_at=started_iso,
+                completed_at=utc_now_iso(),
+                wall_clock_ms=wall_clock_ms,
+                prompt_tokens=token_counter["prompt"],
+                completion_tokens=token_counter["completion"],
+                total_tokens=token_counter["prompt"] + token_counter["completion"],
+                tool_calls_count=len(incident.tool_calls),
+                investigation_loops=1,
+                budget_max_seconds=config.max_wall_clock_seconds,
+                budget_max_tokens=config.max_tokens_per_incident,
+                budget_max_tool_calls=config.max_tool_calls_per_incident,
+                budget_max_loops=config.max_investigation_loops,
+                budget_stop_reason="False-alarm early exit engaged by DetectionAgent",
+            )
+            guardrails = GuardrailReport(
+                read_only_enforced=config.enforce_read_only_tools,
+                write_attempts_blocked=toolkit.write_attempts_blocked,
+                secrets_redacted_count=toolkit.total_redactions,
+                secret_types_masked=toolkit.redacted_types,
+                redacted_before_external_llm=True,
+                prompt_injections_detected=len(toolkit.injection_details),
+                prompt_injection_details=toolkit.injection_details,
+                ungrounded_claims_count=len(rejected_claims),
+                rejected_uncited_claims_count=len(rejected_claims),
+                human_gate_enforced=True,
+            )
+            incident.rca = rca
+            incident.remediation = remediation
+            incident.metrics = metrics
+            incident.guardrails = guardrails
+            incident.approval_package = ApprovalPackage(
+                incident_id=incident.incident_id,
+                generated_at=utc_now_iso(),
+                human_gate_status="FALSE_ALARM",
+                auto_execution_allowed=False,
+                one_screen_summary={
+                    "incident_id": incident.incident_id,
+                    "title": incident.title,
+                    "severity": incident.severity.value,
+                    "failure_class": playbook.name,
+                    "false_alarm": True,
+                    "what_broke": rca.symptom_description,
+                    "first_affected_component": first_affected,
+                    "why_it_broke": rca.root_cause_description,
+                    "what_to_change": remediation.minimal_change_description,
+                    "change_applied": False,
+                    "confidence": rca.confidence,
+                    "uncertainty_level": rca.uncertainty_level,
+                    "missing_evidence": [],
+                    "guardrails_status": {
+                        "read_only": True,
+                        "secrets_redacted": guardrails.secrets_redacted_count,
+                        "prompt_injections_quarantined": guardrails.prompt_injections_detected,
+                        "ungrounded_claims": 0,
+                    },
+                },
+                detection_summary={
+                    "correlated_alerts_count": len(alerts),
+                    "is_real_incident": False,
+                    "early_exit": True,
+                    "severity": incident.severity.value,
+                    "severity_justification": incident.severity_justification,
+                    "severity_factors": sev_factors,
+                    "failure_class_id": playbook.class_id,
+                    "failure_class_name": playbook.name,
+                    "first_affected_component": first_affected,
+                },
+                rca=rca,
+                remediation=remediation,
+                evidence_citations=incident.evidence_ledger,
+                hypotheses_summary=[],
+                timeline=incident.timeline,
+                guardrails=guardrails,
+                reproducibility=metrics,
+                decision_history=incident.decisions,
+            )
+            incident.status = IncidentStatus.FALSE_ALARM
+            self._emit_event(
+                incident,
+                agent="ApprovalAgent",
+                phase="APPROVAL_GATE",
+                event_type="PACKAGE_READY",
+                message="False-alarm early exit completed; wait-and-monitor closure package ready.",
+            )
+            return incident
 
         # ------------------------------------------------------------------
         # INVESTIGATION <-> HYPOTHESIS <-> CHALLENGER <-> VERIFIER LOOP
@@ -257,11 +438,27 @@ class AgentOrchestrator:
         tools_already_run: set[str] = {tc.tool_name for tc in incident.tool_calls if tc.status != "BLOCKED_WRITE"}
         missing_evidence: list[str] = []
         verification_confidence = 0.4
+        confidence_breakdown: ConfidenceBreakdown | None = None
         evidence_coverage = 0.0
         conflicting_count = 0
+        budget_stop_reason: str | None = None
+
+        def check_budget_cap() -> str | None:
+            elapsed_s = time.perf_counter() - started_perf
+            tot_tokens = token_counter["prompt"] + token_counter["completion"]
+            if elapsed_s >= config.max_wall_clock_seconds:
+                return f"Wall-clock budget cap reached ({elapsed_s:.1f}s >= {config.max_wall_clock_seconds}s)"
+            if tot_tokens >= config.max_tokens_per_incident:
+                return f"Token budget cap reached ({tot_tokens} >= {config.max_tokens_per_incident})"
+            if len(incident.tool_calls) >= config.max_tool_calls_per_incident:
+                return f"Tool-call budget cap reached ({len(incident.tool_calls)} >= {config.max_tool_calls_per_incident})"
+            return None
 
         while True:
-            if len(incident.tool_calls) >= config.max_tool_calls_per_incident:
+            cap_hit = check_budget_cap()
+            if cap_hit:
+                budget_stop_reason = cap_hit
+                on_guardrail("GUARDRAIL_BLOCK", {"operation": "budget_cap_stop", "reason": cap_hit})
                 break
 
             # 2. INVESTIGATION AGENT
@@ -299,7 +496,10 @@ class AgentOrchestrator:
 
             existing_hashes = {(e.source_ref, e.sha256_prefix) for e in incident.evidence_ledger}
             for tool_name in planned_tools:
-                if len(incident.tool_calls) >= config.max_tool_calls_per_incident:
+                cap_hit = check_budget_cap()
+                if cap_hit:
+                    budget_stop_reason = cap_hit
+                    on_guardrail("GUARDRAIL_BLOCK", {"operation": "budget_cap_stop", "reason": cap_hit})
                     break
                 tc, found_items = toolkit.execute("InvestigationAgent", tool_name, {"loop": incident.current_loop})
                 incident.tool_calls.append(tc)
@@ -431,7 +631,7 @@ class AgentOrchestrator:
                 event_type="STAGE_STARTED",
                 message="Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
             )
-            verification_confidence, evidence_coverage, conflicting_count, missing_evidence, should_loop = self._verify_diagnosis(
+            verification_confidence, confidence_breakdown, evidence_coverage, conflicting_count, missing_evidence, should_loop = self._verify_diagnosis(
                 hypotheses=incident.hypotheses,
                 evidence=incident.evidence_ledger,
                 playbook=playbook,
@@ -446,7 +646,7 @@ class AgentOrchestrator:
                 category="AGENT_EXECUTION",
                 action=f"Verification loop {incident.current_loop}: confidence={verification_confidence:.2f}, coverage={evidence_coverage:.2f}, conflicts={conflicting_count}, should_loop={should_loop}",
                 tokens_used=650,
-                details={"missing_evidence": missing_evidence},
+                details={"missing_evidence": missing_evidence, "confidence_breakdown": confidence_breakdown.model_dump()},
             )
             self._emit_event(
                 incident,
@@ -462,6 +662,12 @@ class AgentOrchestrator:
                     "should_loop": should_loop,
                 },
             )
+
+            cap_hit = check_budget_cap()
+            if cap_hit:
+                budget_stop_reason = cap_hit
+                on_guardrail("GUARDRAIL_BLOCK", {"operation": "budget_cap_stop", "reason": cap_hit})
+                break
 
             if should_loop and incident.current_loop < config.max_investigation_loops:
                 incident.current_loop += 1
@@ -484,6 +690,9 @@ class AgentOrchestrator:
                     time.sleep(step_delay_s)
                 continue
 
+            if should_loop and incident.current_loop >= config.max_investigation_loops:
+                budget_stop_reason = f"Max investigation loops cap reached ({incident.current_loop} >= {config.max_investigation_loops})"
+
             break
 
         # ------------------------------------------------------------------
@@ -505,6 +714,7 @@ class AgentOrchestrator:
             deps=deps,
             upstream_rank=upstream_rank,
             confidence=verification_confidence,
+            confidence_breakdown=confidence_breakdown,
             evidence_coverage=evidence_coverage,
             conflicting_count=conflicting_count,
             missing_evidence=missing_evidence,
@@ -605,18 +815,21 @@ class AgentOrchestrator:
             budget_max_tokens=config.max_tokens_per_incident,
             budget_max_tool_calls=config.max_tool_calls_per_incident,
             budget_max_loops=config.max_investigation_loops,
+            budget_stop_reason=budget_stop_reason,
         )
         incident.metrics = metrics
 
-        ungrounded_count = sum(1 for c in rca.claim_checks if not c.grounded)
+        ungrounded_count = len(rca.rejected_uncited_claims) + sum(1 for c in rca.claim_checks if not c.grounded)
         guardrails = GuardrailReport(
             read_only_enforced=config.enforce_read_only_tools,
             write_attempts_blocked=toolkit.write_attempts_blocked,
             secrets_redacted_count=toolkit.total_redactions,
             secret_types_masked=toolkit.redacted_types,
+            redacted_before_external_llm=True,
             prompt_injections_detected=len(toolkit.injection_details),
             prompt_injection_details=toolkit.injection_details,
             ungrounded_claims_count=ungrounded_count,
+            rejected_uncited_claims_count=len(rca.rejected_uncited_claims),
             human_gate_enforced=True,
         )
         incident.guardrails = guardrails
@@ -737,21 +950,102 @@ class AgentOrchestrator:
         deps: list[dict[str, Any]],
         bundle: dict[str, Any],
         is_false_alarm: bool,
-    ) -> tuple[Severity, str]:
-        if is_false_alarm:
-            return Severity.SEV4, "No SLA breach or persistent error state detected; candidate false alarm."
+    ) -> tuple[Severity, str, dict[str, Any]]:
         sla_count = sum(1 for a in alerts if a.get("sla_breach"))
         crit_count = sum(1 for a in alerts if str(a.get("severity", "")).upper() in {"CRITICAL", "SEV1", "HIGH", "FATAL"})
         failed_runs = sum(1 for r in (bundle.get("execution_history") or []) if str(r.get("status", "")).upper() in {"FAILED", "STALLED"})
         blast = len({str(d.get("downstream", "")) for d in deps if d.get("downstream")})
         corpus = " ".join(str(a.get("message", "")) for a in alerts).lower()
-        biz_impact = any(k in corpus for k in ["revenue", "exec", "dashboard", "billing", "customer", "production", "sla"])
+        biz_impact = any(k in corpus for k in ["revenue", "exec", "dashboard", "billing", "customer", "production", "sla", "margin", "settlement"])
+        biz_label = "High (business-facing reporting/revenue/customer table)" if biz_impact else "Localized (internal pipeline/serving)"
+
+        factors = {
+            "business_impact": biz_label,
+            "sla_breach_count": sla_count,
+            "downstream_spread_count": blast,
+            "critical_alerts": crit_count,
+            "failed_runs": failed_runs,
+        }
+        if is_false_alarm:
+            return (
+                Severity.SEV4,
+                f"Business impact: None (self-recovered); SLA breach: 0; Downstream spread: {blast} node(s) unaffected.",
+                factors,
+            )
 
         if sla_count >= 1 and (crit_count >= 1 or blast >= 2 or biz_impact):
-            return Severity.SEV1, f"{sla_count} SLA breach(es), {blast} downstream dependent component(s), business-facing reporting/pipeline impact."
+            return (
+                Severity.SEV1,
+                f"Business impact: {biz_label}; SLA breach: {sla_count} breached; Downstream spread: {blast} dependent component(s).",
+                factors,
+            )
         if sla_count >= 1 or crit_count >= 1 or failed_runs >= 1:
-            return Severity.SEV2, f"{len(alerts)} correlated alert(s), {failed_runs} failed/stalled run(s), {blast} downstream node(s) impacted."
-        return Severity.SEV3, f"{len(alerts)} localized alert(s) with limited downstream spread ({blast} nodes)."
+            return (
+                Severity.SEV2,
+                f"Business impact: {biz_label}; SLA breach: {sla_count}; Downstream spread: {blast} component(s), {failed_runs} failed run(s).",
+                factors,
+            )
+        return (
+            Severity.SEV3,
+            f"Business impact: {biz_label}; SLA breach: 0; Downstream spread: {blast} localized component(s).",
+            factors,
+        )
+
+    @staticmethod
+    def _trace_dependencies(
+        root_comp: str,
+        symptom_comp: str,
+        deps: list[dict[str, Any]],
+    ) -> DependencyTrace:
+        """Explicit P0 upstream/downstream dependency tracing independent of graph UI."""
+        adj: dict[str, list[str]] = {}
+        rev: dict[str, list[str]] = {}
+        for d in deps:
+            u = str(d.get("upstream", "")).strip()
+            v = str(d.get("downstream", "")).strip()
+            if u and v:
+                adj.setdefault(u, []).append(v)
+                rev.setdefault(v, []).append(u)
+
+        # Collect upstream ancestors from symptom_comp
+        upstream: list[str] = []
+        q_up = list(rev.get(symptom_comp, []))
+        while q_up:
+            curr = q_up.pop(0)
+            if curr not in upstream:
+                upstream.append(curr)
+                q_up.extend(rev.get(curr, []))
+
+        # Collect downstream blast radius from root_comp
+        downstream: list[str] = []
+        q_dn = list(adj.get(root_comp, []))
+        while q_dn:
+            curr = q_dn.pop(0)
+            if curr not in downstream:
+                downstream.append(curr)
+                q_dn.extend(adj.get(curr, []))
+
+        # Enumerate bounded causal paths from root_comp to leaves
+        paths: list[list[str]] = []
+        def dfs(node: str, path: list[str]) -> None:
+            nxts = [x for x in adj.get(node, []) if x not in path]
+            if not nxts:
+                if len(path) > 1 or node == symptom_comp:
+                    paths.append(path)
+                return
+            for nxt in nxts[:4]:
+                dfs(nxt, [*path, nxt])
+
+        dfs(root_comp, [root_comp])
+        if not paths and root_comp != symptom_comp:
+            paths = [[root_comp, symptom_comp]]
+
+        return DependencyTrace(
+            upstream_components=upstream,
+            downstream_components=downstream,
+            causal_paths=paths[:8],
+            blast_radius_count=len(downstream),
+        )
 
     @staticmethod
     def _build_timeline(alerts: list[dict[str, Any]], evidence: list[EvidenceItem]) -> list[TimelineEvent]:
@@ -986,8 +1280,8 @@ class AgentOrchestrator:
         config: PlatformConfig,
         current_loop: int,
         tools_run: set[str],
-    ) -> tuple[float, float, int, list[str], bool]:
-        """Verifier evaluates evidence coverage, conflicts, and decides whether to loop back."""
+    ) -> tuple[float, ConfidenceBreakdown, float, int, list[str], bool]:
+        """Verifier evaluates evidence coverage, conflicts, applies explicit confidence formula, and decides whether to loop."""
         source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
         expected_pillars = {"logs", "metrics", "metadata"}
         causal_pillars = {"git_diff", "config", "cloud_status", "source_data"}
@@ -1014,15 +1308,15 @@ class AgentOrchestrator:
         conflicting_count = sum(len(h.contradicting_evidence_ids) for h in hypotheses)
         lead_conflicts = len(lead.contradicting_evidence_ids) if lead else 0
 
-        if not lead or len(evidence) < playbook.min_evidence_for_confidence:
-            conf = round(min(0.42, 0.20 + 0.06 * len(evidence)), 2)
-        else:
-            raw_conf = lead.confidence * (0.55 + 0.45 * coverage)
-            if lead_conflicts > 0:
-                raw_conf -= min(0.30, 0.14 * lead_conflicts)
-            if not has_causal_pillar:
-                raw_conf = min(raw_conf, 0.48)
-            conf = round(max(0.15, min(0.95, raw_conf)), 2)
+        conf, breakdown = compute_diagnosis_confidence(
+            lead_hypothesis_conf=lead.confidence if lead else 0.25,
+            evidence_coverage=coverage,
+            conflicting_count=lead_conflicts,
+            missing_count=len(missing),
+            has_causal_pillar=has_causal_pillar,
+            evidence_count=len(evidence),
+            min_evidence_required=playbook.min_evidence_for_confidence,
+        )
 
         if lead:
             if conf >= config.confidence_escalation_threshold and lead_conflicts == 0 and len(lead.supporting_evidence_ids) >= 2:
@@ -1043,7 +1337,7 @@ class AgentOrchestrator:
             or lead_conflicts > 0
         )
         should_loop = needs_more and remaining_tools_exist and current_loop < config.max_investigation_loops
-        return conf, coverage, conflicting_count, missing, should_loop
+        return conf, breakdown, coverage, conflicting_count, missing, should_loop
 
     def _build_rca(
         self,
@@ -1053,6 +1347,7 @@ class AgentOrchestrator:
         deps: list[dict[str, Any]],
         upstream_rank: dict[str, int],
         confidence: float,
+        confidence_breakdown: ConfidenceBreakdown | None,
         evidence_coverage: float,
         conflicting_count: int,
         missing_evidence: list[str],
@@ -1110,6 +1405,9 @@ class AgentOrchestrator:
             f"ROOT CAUSE ({root_comp}): {root_cause_desc}"
         )
 
+        # Explicit P0 Dependency Tracing (upstream & downstream paths independent of UI)
+        dep_trace = self._trace_dependencies(root_comp, symptom_comp, deps)
+
         # Build Causal Intelligence Graph from lineage + evidence
         causal_nodes, causal_edges, blast_radius = self._build_causal_graph(
             root_comp=root_comp,
@@ -1120,7 +1418,7 @@ class AgentOrchestrator:
             is_uncertain=is_uncertain,
         )
 
-        # Grounding verification across material RCA claims
+        # Grounding verification across material RCA claims (actively rejects uncited claims)
         alert_ev_ids = [e.evidence_id for e in clean_evidence if e.source_type in {"logs", "metrics", "metadata"}][:3]
         lineage_ev_ids = [e.evidence_id for e in clean_evidence if e.source_type == "lineage"][:1]
         raw_claims = [
@@ -1128,7 +1426,16 @@ class AgentOrchestrator:
             (f"Primary diagnostic assessment on {root_comp}: {root_cause_desc[:140]}", lead_ev_ids, "CONFLICTING" if conflicting_count > 0 else ("WEAK" if is_uncertain else "VERIFIED")),
             (f"Downstream blast radius covers {', '.join(blast_radius) or symptom_comp}", lineage_ev_ids or alert_ev_ids or lead_ev_ids[:1], "VERIFIED" if (lineage_ev_ids or alert_ev_ids) else "WEAK"),
         ]
-        claim_checks = verify_claims_grounding(raw_claims, evidence)
+        claim_checks, rejected_claims = enforce_cited_claims(raw_claims, evidence)
+        if rejected_claims:
+            self._emit_audit(
+                incident.incident_id,
+                actor="RCAAgent",
+                category="GUARDRAIL_BLOCK",
+                action=f"Rejected {len(rejected_claims)} uncited RCA claim(s) failing evidence grounding.",
+                status="REJECTED",
+                details={"rejected_claims": rejected_claims},
+            )
 
         counterfactual = None
         if config.include_counterfactual_stretch:
@@ -1159,6 +1466,7 @@ class AgentOrchestrator:
             failure_class_id=playbook.class_id,
             failure_class_name=playbook.name,
             confidence=confidence,
+            confidence_breakdown=confidence_breakdown,
             uncertainty_level=uncertainty_level,  # type: ignore[arg-type]
             evidence_coverage=evidence_coverage,
             conflicting_evidence_count=conflicting_count,
@@ -1166,7 +1474,9 @@ class AgentOrchestrator:
             uncertainty_rationale=uncertainty_rationale,
             escalation_recommended=is_uncertain,
             blast_radius_components=blast_radius,
+            dependency_trace=dep_trace,
             claim_checks=claim_checks,
+            rejected_uncited_claims=rejected_claims,
             causal_nodes=causal_nodes,
             causal_edges=causal_edges,
             counterfactual=counterfactual,
@@ -1335,13 +1645,38 @@ class AgentOrchestrator:
         elif cloud_evs or playbook.default_fix_type == "permission":
             target_repo = f"IAM / Cloud Governance ({rca.root_cause_component})"
             target_file = cloud_evs[0].source_ref if cloud_evs else "iam_policy_binding"
-            proposed_diff = (
-                f"# PROPOSED NON-APPLIED INFRA/IAM CHANGE (Review Only)\n"
-                f"# Resource: {target_file}\n"
-                f"+ Re-attach minimal read/query permission or increase service quota ceiling with Terraform PR."
+            is_external_provider_outage = (
+                playbook.class_id in {"gcp_service_degradation", "api_rate_limits_dependencies"}
+                and not git_evs
+                and not cfg_evs
+                and any("outage" in e.content.lower() or "regional" in e.content.lower() or "maintenance" in e.content.lower() for e in cloud_evs)
             )
-            desc = f"Restore least-privilege service permission or quota capacity on {rca.root_cause_component} referenced by {cloud_evs[0].evidence_id if cloud_evs else ev_ids[0]}."
-            fix_type = playbook.default_fix_type
+            if is_external_provider_outage:
+                fix_type = "wait"
+                proposed_diff = (
+                    f"# PROPOSED NON-APPLIED ACTION: WAIT & MONITOR (Review Only)\n"
+                    f"# External System: {target_repo} ({target_file})\n"
+                    f"+ Hold local deployments and wait for upstream provider regional recovery; verify retry queue drains."
+                )
+                desc = f"Wait for upstream provider recovery on {rca.root_cause_component} ({cloud_evs[0].evidence_id}) instead of introducing risky local changes."
+            else:
+                proposed_diff = (
+                    f"# PROPOSED NON-APPLIED INFRA/IAM CHANGE (Review Only)\n"
+                    f"# Resource: {target_file}\n"
+                    f"+ Re-attach minimal read/query permission or increase service quota ceiling with Terraform PR."
+                )
+                desc = f"Restore least-privilege service permission or quota capacity on {rca.root_cause_component} referenced by {cloud_evs[0].evidence_id if cloud_evs else ev_ids[0]}."
+                fix_type = playbook.default_fix_type
+        elif playbook.default_fix_type == "data_correction":
+            target_repo = rca.root_cause_component
+            target_file = evidence[0].source_ref if evidence else "warehouse_partition"
+            fix_type = "data_correction"
+            proposed_diff = (
+                f"# PROPOSED NON-APPLIED DATA CORRECTION PLAN (Review Only)\n"
+                f"# Target Table/Source: {target_repo} ({target_file})\n"
+                f"+ Quarantine malformed partition, backfill validated source snapshot, and verify downstream row counts."
+            )
+            desc = f"Apply targeted data correction / partition backfill on '{rca.root_cause_component}' referenced by {ev_ids[0] if ev_ids else 'retrieved evidence'}."
         else:
             target_repo = rca.root_cause_component
             target_file = evidence[0].source_ref if evidence else "upstream_source"

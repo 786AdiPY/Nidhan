@@ -120,7 +120,7 @@ export function TestingEval({
 
       {/* Curated Sample Incident Library */}
       <section className="space-y-3">
-        <h2 className="text-sm font-semibold text-white">Curated Sample Incident Library (6 Diverse Failure & Security Cases)</h2>
+        <h2 className="text-sm font-semibold text-white">Curated Sample Incident Library ({sampleBundles.length} Diverse Failure & Security Cases)</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {sampleBundles.map((sb) => (
             <div key={sb.bundle_id} className="p-4 rounded-xl panel-surface flex flex-col justify-between gap-3">

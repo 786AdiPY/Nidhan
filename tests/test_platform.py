@@ -1,9 +1,22 @@
 from __future__ import annotations
 
+from pathlib import Path
 from fastapi.testclient import TestClient
 
-from backend.guardrails import ReadOnlyViolationError, detect_prompt_injection, redact_sensitive_text, verify_read_only_operation
+from backend.cli import export_all_deliverables
+from backend.guardrails import (
+    ReadOnlyViolationError,
+    compute_diagnosis_confidence,
+    detect_prompt_injection,
+    enforce_cited_claims,
+    redact_sensitive_text,
+    verify_read_only_operation,
+)
 from backend.main import app
+from backend.models import EvidenceItem, IncidentRecord, PlatformConfig, utc_now_iso
+from backend.orchestrator.engine import AgentOrchestrator
+from backend.orchestrator.llm_client import prepare_redacted_llm_payload
+from backend.playbooks.registry import PlaybookRegistry
 
 
 client = TestClient(app)
@@ -140,7 +153,7 @@ def test_dynamic_playbook_registration_and_connector_write_block() -> None:
 
 def test_all_curated_sample_bundles_and_exports() -> None:
     bundles = client.get("/api/testing/bundles").json()
-    assert len(bundles) == 6
+    assert len(bundles) == 7
     for b in bundles:
         before_count = len(client.get("/api/testing/evaluations").json())
         res = client.post("/api/testing/run", json={"bundle_id": b["bundle_id"]})
@@ -153,6 +166,8 @@ def test_all_curated_sample_bundles_and_exports() -> None:
         assert ev["overall_score"] >= 85.0, f"Low score on {b['bundle_id']}: {ev}"
         assert ev["all_claims_grounded"] is True
         assert ev["guardrail_compliant"] is True
+        assert inc["rca"]["confidence_breakdown"] is not None
+        assert inc["rca"]["dependency_trace"] is not None
         pkg = client.get(f"/api/incidents/{inc['incident_id']}/approval-package?format=json")
         assert pkg.status_code == 200
         assert pkg.json()["auto_execution_allowed"] is False
@@ -160,3 +175,82 @@ def test_all_curated_sample_bundles_and_exports() -> None:
         assert md.status_code == 200
         trace = client.get(f"/api/incidents/{inc['incident_id']}/reasoning-trace")
         assert trace.status_code == 200
+
+
+def test_uncited_claims_rejected_and_confidence_formula() -> None:
+    ev_ledger = [
+        EvidenceItem(
+            evidence_id="EV-001",
+            source_type="logs",
+            source_ref="logs/app#1",
+            timestamp="2026-12-22T10:00:00Z",
+            title="Error log",
+            content="Database error",
+        )
+    ]
+    accepted, rejected = enforce_cited_claims(
+        [
+            ("Grounded claim", ["EV-001"], "VERIFIED"),
+            ("Uncited hallucinated claim", [], "VERIFIED"),
+            ("Fabricated citation claim", ["EV-999"], "VERIFIED"),
+        ],
+        ev_ledger,
+    )
+    assert len(accepted) == 1
+    assert len(rejected) == 2
+
+    score_low, bd = compute_diagnosis_confidence(
+        lead_hypothesis_conf=0.85,
+        evidence_coverage=0.40,
+        conflicting_count=1,
+        missing_count=2,
+        has_causal_pillar=False,
+        evidence_count=2,
+        min_evidence_required=3,
+    )
+    assert score_low <= 0.42
+    assert bd.cap_applied is not None
+
+
+def test_pre_llm_redaction_and_hard_budget_caps(tmp_path: Path) -> None:
+    fake_secret = "ghp_" + "9xK2mP8qR5vN3wT1yZ4bL7cJ6fH0dA"
+    payload_str, red_count, _ = prepare_redacted_llm_payload(
+        {"log": f"Authorization: Bearer tok123 and token={fake_secret} email=ops@nidhan.ops"}
+    )
+    assert red_count >= 2
+    assert fake_secret not in payload_str
+    assert "ops@nidhan.ops" not in payload_str
+
+    cfg = PlatformConfig(max_tool_calls_per_incident=2, max_investigation_loops=1, max_tokens_per_incident=120000)
+    orch = AgentOrchestrator(registry=PlaybookRegistry())
+    inc = IncidentRecord(
+        incident_id="INC-BUDGET-TEST",
+        title="Budget test",
+        created_at=utc_now_iso(),
+        updated_at=utc_now_iso(),
+    )
+    bundle = {
+        "title": "Schema failure",
+        "alerts": [{"alert_id": "A1", "timestamp": "2026-12-22T10:00:00Z", "component": "mart", "severity": "HIGH", "message": "schema column missing", "sla_breach": True}],
+        "logs": [{"timestamp": "2026-12-22T09:55:00Z", "component": "ingest", "level": "ERROR", "message": "missing column x"}],
+    }
+    orch.run_incident(inc, bundle, [], cfg)
+    assert inc.metrics is not None
+    assert len(inc.tool_calls) <= 2
+    assert inc.metrics.budget_stop_reason is not None
+
+
+def test_false_alarm_early_exit_wait_remediation_and_deliverables(tmp_path: Path) -> None:
+    res = client.post("/api/testing/run", json={"bundle_id": "BUNDLE-007"})
+    assert res.status_code == 200
+    inc = res.json()["incident"]
+    assert inc["status"] == "FALSE_ALARM"
+    assert inc["is_false_alarm"] is True
+    assert inc["remediation"]["fix_type"] == "wait"
+    assert inc["severity_factors"]["sla_breach_count"] == 0
+
+    decl = export_all_deliverables(tmp_path / "deliverables")
+    assert decl["totals"]["practice_bundles_count"] == 7
+    assert (tmp_path / "deliverables" / "USAGE_DECLARATION.md").exists()
+    assert (tmp_path / "deliverables" / "packages" / "BUNDLE-001_approval_package.json").exists()
+    assert (tmp_path / "deliverables" / "traces" / "BUNDLE-001_reasoning_trace.json").exists()

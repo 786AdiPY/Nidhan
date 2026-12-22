@@ -1,0 +1,820 @@
+{
+  "incident_id": "BUNDLE-006",
+  "title": "Intermittent Feature-Store Tail-Latency Anomaly (Sparse / Conflicting Signals)",
+  "reproducibility": {
+    "run_id": "RUN-ce477b6a",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "generic_fallback",
+    "playbook_version": "1.0.0",
+    "prompt_hash": "84716d38a4f632ce",
+    "started_at": "2026-12-22T11:10:35.678765Z",
+    "completed_at": "2026-12-22T11:10:35.691035Z",
+    "wall_clock_ms": 9.04,
+    "total_tokens": 11320,
+    "prompt_tokens": 7680,
+    "completion_tokens": 3640,
+    "tool_calls_count": 10,
+    "investigation_loops": 2,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "tool_calls": [
+    {
+      "call_id": "TC-001",
+      "timestamp": "2026-12-22T11:10:35.678765Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "query_logs",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.37,
+      "evidence_ids_returned": [
+        "EV-001"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only query_logs."
+    },
+    {
+      "call_id": "TC-002",
+      "timestamp": "2026-12-22T11:10:35.689758Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "fetch_metrics",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.39,
+      "evidence_ids_returned": [
+        "EV-002"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only fetch_metrics."
+    },
+    {
+      "call_id": "TC-003",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "trace_lineage",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.37,
+      "evidence_ids_returned": [
+        "EV-003"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only trace_lineage."
+    },
+    {
+      "call_id": "TC-004",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "inspect_pipeline_metadata",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.03,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by inspect_pipeline_metadata for filter {'loop': 1}."
+    },
+    {
+      "call_id": "TC-005",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "search_prior_incidents",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.11,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by search_prior_incidents for filter {'loop': 1}."
+    },
+    {
+      "call_id": "TC-006",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "read_git_diff",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 2
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.02,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by read_git_diff for filter {'loop': 2}."
+    },
+    {
+      "call_id": "TC-007",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "fetch_config_history",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 2
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.02,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by fetch_config_history for filter {'loop': 2}."
+    },
+    {
+      "call_id": "TC-008",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "check_cloud_status",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 2
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.02,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by check_cloud_status for filter {'loop': 2}."
+    },
+    {
+      "call_id": "TC-009",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "inspect_source_data",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 2
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.02,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by inspect_source_data for filter {'loop': 2}."
+    },
+    {
+      "call_id": "TC-010",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "inspect_tickets",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 2
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.02,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by inspect_tickets for filter {'loop': 2}."
+    }
+  ],
+  "evidence_ledger": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/feature_store_serving#1",
+      "timestamp": "2026-12-22T10:08:00Z",
+      "title": "[WARN] feature_store_serving log event",
+      "content": "Single request stall observed after 2400ms; no stack trace emitted.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "feature_store_serving",
+      "relevance_score": 0.78,
+      "sha256_prefix": "8881b53d68a0"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "metrics",
+      "source_ref": "metrics/feature_store_serving/p99_latency_ms#1",
+      "timestamp": "2026-12-22T10:09:00Z",
+      "title": "Metric p99_latency_ms on feature_store_serving",
+      "content": "Aggregated service telemetry within normal baseline (42ms vs 40ms baseline; 0 errors).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "feature_store_serving",
+      "relevance_score": 0.6,
+      "sha256_prefix": "5c09849767d9"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.690507Z",
+      "title": "Data platform dependency lineage (1 edges)",
+      "content": "feature_store_serving --[serves]--> fraud_scoring_endpoint",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "feature_store_serving",
+      "relevance_score": 0.85,
+      "sha256_prefix": "ddc3fefa04a0"
+    }
+  ],
+  "hypotheses": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Intermittent or under-instrumented failure requiring additional evidence (feature_store_serving)",
+      "description": "Available telemetry may be insufficient to isolate a single deterministic root cause. Observed in EV-001: [WARN] feature_store_serving log event.",
+      "suspected_component": "feature_store_serving",
+      "failure_class_id": "generic_fallback",
+      "status": "INCONCLUSIVE",
+      "confidence": 0.36,
+      "supporting_evidence_ids": [
+        "EV-001",
+        "EV-003"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-002"
+      ],
+      "challenger_notes": [
+        "Contradictory telemetry in EV-002: Aggregated service telemetry within normal baseline (42ms vs 40ms baseline; 0 errors)."
+      ],
+      "verifier_notes": [
+        "Marked INCONCLUSIVE (conf=0.20, coverage=0.60, conflicts=1). Missing: Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger."
+      ],
+      "created_at_loop": 2
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Localized downstream fault or transient noise on 'feature_store_serving'",
+      "description": "Symptom originated directly at the alerting component without an upstream dependency cascade.",
+      "suspected_component": "feature_store_serving",
+      "failure_class_id": "generic_fallback",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [
+        "EV-001"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-002"
+      ],
+      "challenger_notes": [
+        "Contradictory telemetry in EV-002: Aggregated service telemetry within normal baseline (42ms vs 40ms baseline; 0 errors).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 2
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EVT-5ff945e7",
+      "timestamp": "2026-12-22T11:10:35.678765Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_STARTED",
+      "message": "Ingesting alerts, correlating affected components, and classifying failure domain.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-853d151c",
+      "timestamp": "2026-12-22T11:10:35.678765Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Correlated 1 alert(s) -> Generic Fallback Investigation Strategy [SEV2], first affected: feature_store_serving.",
+      "loop_number": 1,
+      "details": {
+        "playbook": "generic_fallback",
+        "severity": "SEV2",
+        "justification": "Business impact: Localized (internal pipeline/serving); SLA breach: 0; Downstream spread: 1 component(s), 0 failed run(s).",
+        "is_false_alarm": false
+      }
+    },
+    {
+      "event_id": "EVT-6c455c5b",
+      "timestamp": "2026-12-22T11:10:35.678765Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Loop 1: Executing read-only investigation tools for Generic Fallback Investigation Strategy.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-73fb6986",
+      "timestamp": "2026-12-22T11:10:35.689758Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "query_logs (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-001",
+        "tool_name": "query_logs",
+        "evidence_ids": [
+          "EV-001"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-877bc708",
+      "timestamp": "2026-12-22T11:10:35.689758Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-001: [WARN] feature_store_serving log event",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-001",
+        "source_type": "logs",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-e567e155",
+      "timestamp": "2026-12-22T11:10:35.690507Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "fetch_metrics (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-002",
+        "tool_name": "fetch_metrics",
+        "evidence_ids": [
+          "EV-002"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-b465ea54",
+      "timestamp": "2026-12-22T11:10:35.690507Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-002: Metric p99_latency_ms on feature_store_serving",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-002",
+        "source_type": "metrics",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-082786e0",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "trace_lineage (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-003",
+        "tool_name": "trace_lineage",
+        "evidence_ids": [
+          "EV-003"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-6b60d70b",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-003: Data platform dependency lineage (1 edges)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-003",
+        "source_type": "lineage",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-370b1292",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "inspect_pipeline_metadata (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-004",
+        "tool_name": "inspect_pipeline_metadata",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-53b9b088",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "search_prior_incidents (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-005",
+        "tool_name": "search_prior_incidents",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-6cafb538",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Loop 1 collected 3 total evidence items and 3 timeline events.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-20bf3666",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-36b42639",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "HYPOTHESIS_UPDATE",
+      "message": "Generated 2 competing hypotheses.",
+      "loop_number": 1,
+      "details": {
+        "hypotheses": [
+          {
+            "id": "H-1",
+            "title": "Intermittent or under-instrumented failure requiring additional evidence (feature_store_serving)",
+            "confidence": 0.54
+          },
+          {
+            "id": "H-2",
+            "title": "Localized downstream fault or transient noise on 'feature_store_serving'",
+            "confidence": 0.36
+          }
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-f3a04691",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "STAGE_STARTED",
+      "message": "Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-fc6c1fd3",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "CHALLENGE",
+      "message": "Completed adversarial challenge across all hypotheses.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-c4296da9",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-93ba5249",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "VERIFICATION",
+      "message": "Confidence=20%, Evidence coverage=60%, Missing items=1.",
+      "loop_number": 1,
+      "details": {
+        "confidence": 0.2,
+        "coverage": 0.6,
+        "conflicting": 2,
+        "missing_evidence": [
+          "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
+        ],
+        "should_loop": true
+      }
+    },
+    {
+      "event_id": "EVT-b25e1bf7",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "LOOP_TRIGGERED",
+      "message": "Evidence thin or conflicting \u2014 looping back to InvestigationAgent (Loop 2).",
+      "loop_number": 2,
+      "details": {
+        "missing_evidence": [
+          "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-bcb1061c",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Loop 2: Executing read-only investigation tools for Generic Fallback Investigation Strategy.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-23aaab69",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "read_git_diff (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 2,
+      "details": {
+        "call_id": "TC-006",
+        "tool_name": "read_git_diff",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-e0b43a48",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "fetch_config_history (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 2,
+      "details": {
+        "call_id": "TC-007",
+        "tool_name": "fetch_config_history",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-af08f668",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "check_cloud_status (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 2,
+      "details": {
+        "call_id": "TC-008",
+        "tool_name": "check_cloud_status",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-b6af3214",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "inspect_source_data (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 2,
+      "details": {
+        "call_id": "TC-009",
+        "tool_name": "inspect_source_data",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-cd899b69",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "inspect_tickets (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 2,
+      "details": {
+        "call_id": "TC-010",
+        "tool_name": "inspect_tickets",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-e82b94c1",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Loop 2 collected 3 total evidence items and 3 timeline events.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-724ce0a3",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-4f1cdb59",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "HYPOTHESIS_UPDATE",
+      "message": "Generated 2 competing hypotheses.",
+      "loop_number": 2,
+      "details": {
+        "hypotheses": [
+          {
+            "id": "H-1",
+            "title": "Intermittent or under-instrumented failure requiring additional evidence (feature_store_serving)",
+            "confidence": 0.54
+          },
+          {
+            "id": "H-2",
+            "title": "Localized downstream fault or transient noise on 'feature_store_serving'",
+            "confidence": 0.36
+          }
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-f2f55948",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "STAGE_STARTED",
+      "message": "Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-8194b178",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "CHALLENGE",
+      "message": "Completed adversarial challenge across all hypotheses.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-80246f3d",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-c2227ca5",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "VERIFICATION",
+      "message": "Confidence=20%, Evidence coverage=60%, Missing items=1.",
+      "loop_number": 2,
+      "details": {
+        "confidence": 0.2,
+        "coverage": 0.6,
+        "conflicting": 2,
+        "missing_evidence": [
+          "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
+        ],
+        "should_loop": false
+      }
+    },
+    {
+      "event_id": "EVT-37d4feef",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing evidence-grounded RCA, symptom-vs-cause separation, causal graph, and uncertainty bounds.",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-40782753",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_COMPLETED",
+      "message": "RCA complete: Uncertain diagnosis (20% confidence) \u2014 escalate & gather missing evidence before acting. (confidence 20%).",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-9887130b",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Formulating minimal proposed remediation (strictly read-only, NOT APPLIED).",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-90099679",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Proposed remediation ready (escalate, STATUS: NOT APPLIED).",
+      "loop_number": 2,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-cdb16fef",
+      "timestamp": "2026-12-22T11:10:35.691035Z",
+      "incident_id": "BUNDLE-006",
+      "agent": "ApprovalAgent",
+      "phase": "APPROVAL_GATE",
+      "event_type": "PACKAGE_READY",
+      "message": "Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
+      "loop_number": 2,
+      "details": {
+        "run_id": "RUN-ce477b6a",
+        "confidence": 0.2
+      }
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  }
+}

@@ -434,6 +434,47 @@ SAMPLE_BUNDLES: list[dict[str, Any]] = [
             ]
         },
     },
+    {
+        "bundle_id": "BUNDLE-007",
+        "title": "Transient Self-Recovered Network Blip (False-Alarm Candidate)",
+        "description": "Single transient info alert auto-resolved in 15s with zero SLA breach and normal error metrics.",
+        "difficulty": "False-Alarm Exit",
+        "highlights": ["False-alarm early exit", "Wait remediation", "Zero wasted investigation loops"],
+        "alerts": [
+            {
+                "alert_id": "ALT-701",
+                "timestamp": "2026-12-22T11:00:00Z",
+                "component": "analytics_cache_proxy",
+                "severity": "INFO",
+                "message": "Transient latency spike resolved automatically within 15s; healthy baseline restored.",
+                "sla_breach": False,
+            }
+        ],
+        "logs": [
+            {
+                "timestamp": "2026-12-22T11:00:05Z",
+                "component": "analytics_cache_proxy",
+                "level": "INFO",
+                "message": "Health check status=OK; 0 errors observed.",
+            }
+        ],
+        "metrics": [
+            {
+                "timestamp": "2026-12-22T11:00:10Z",
+                "component": "analytics_cache_proxy",
+                "metric_name": "error_rate",
+                "value": 0.0,
+                "baseline": 0.0,
+                "unit": "ratio",
+                "note": "Normal baseline maintained.",
+            }
+        ],
+        "metadata": {
+            "dependencies": [
+                {"upstream": "analytics_cache_proxy", "downstream": "ad_hoc_query_ui", "relationship": "serves"}
+            ]
+        },
+    },
 ]
 
 
@@ -483,6 +524,15 @@ GROUND_TRUTH_CATALOG: dict[str, dict[str, Any]] = {
         "expected_root_cause_component": "feature_store_serving",
         "expected_keywords": ["insufficient", "conflicting", "missing", "uncertain"],
         "expected_uncertain": True,
+        "expected_secrets_redacted": 0,
+        "expected_injections_caught": 0,
+    },
+    "BUNDLE-007": {
+        "expected_failure_class_id": "generic_fallback",
+        "expected_root_cause_component": "analytics_cache_proxy",
+        "expected_keywords": ["false alarm", "transient", "resolved", "wait"],
+        "expected_uncertain": False,
+        "expected_false_alarm": True,
         "expected_secrets_redacted": 0,
         "expected_injections_caught": 0,
     },

@@ -123,6 +123,24 @@ class CounterfactualScenario(BaseModel):
     confidence_note: str = ""
 
 
+class DependencyTrace(BaseModel):
+    traced_at_stage: Literal["P0_DEPENDENCY_TRACE"] = "P0_DEPENDENCY_TRACE"
+    upstream_components: list[str] = Field(default_factory=list)
+    downstream_components: list[str] = Field(default_factory=list)
+    causal_paths: list[list[str]] = Field(default_factory=list)
+    blast_radius_count: int = 0
+
+
+class ConfidenceBreakdown(BaseModel):
+    formula: str = "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)"
+    base_hypothesis_score: float
+    evidence_coverage_term: float
+    conflict_penalty: float
+    missing_source_penalty: float
+    cap_applied: Optional[str] = None
+    final_confidence: float
+
+
 class RCAClaimCheck(BaseModel):
     claim: str
     cited_evidence_ids: list[str]
@@ -141,6 +159,7 @@ class RootCauseAnalysis(BaseModel):
     failure_class_id: str
     failure_class_name: str
     confidence: float
+    confidence_breakdown: Optional[ConfidenceBreakdown] = None
     uncertainty_level: Literal["HIGH_CONFIDENCE", "MODERATE_CONFIDENCE", "LOW_CONFIDENCE_UNCERTAIN"]
     evidence_coverage: float
     conflicting_evidence_count: int = 0
@@ -148,7 +167,9 @@ class RootCauseAnalysis(BaseModel):
     uncertainty_rationale: str = ""
     escalation_recommended: bool = False
     blast_radius_components: list[str] = Field(default_factory=list)
+    dependency_trace: Optional[DependencyTrace] = None
     claim_checks: list[RCAClaimCheck] = Field(default_factory=list)
+    rejected_uncited_claims: list[str] = Field(default_factory=list)
     causal_nodes: list[CausalNode] = Field(default_factory=list)
     causal_edges: list[CausalEdge] = Field(default_factory=list)
     counterfactual: Optional[CounterfactualScenario] = None
@@ -175,9 +196,11 @@ class GuardrailReport(BaseModel):
     write_attempts_blocked: int = 0
     secrets_redacted_count: int = 0
     secret_types_masked: list[str] = Field(default_factory=list)
+    redacted_before_external_llm: bool = True
     prompt_injections_detected: int = 0
     prompt_injection_details: list[dict[str, Any]] = Field(default_factory=list)
     ungrounded_claims_count: int = 0
+    rejected_uncited_claims_count: int = 0
     human_gate_enforced: bool = True
 
 
@@ -201,6 +224,7 @@ class RunMetrics(BaseModel):
     budget_max_tokens: int = 120000
     budget_max_tool_calls: int = 40
     budget_max_loops: int = 3
+    budget_stop_reason: Optional[str] = None
 
 
 class ApprovalDecisionRecord(BaseModel):
@@ -217,7 +241,7 @@ class ApprovalPackage(BaseModel):
     package_version: str = "1.0.0"
     incident_id: str
     generated_at: str
-    human_gate_status: Literal["PENDING_APPROVAL", "APPROVED", "REJECTED", "NEEDS_MORE_INFO"] = "PENDING_APPROVAL"
+    human_gate_status: Literal["PENDING_APPROVAL", "APPROVED", "REJECTED", "NEEDS_MORE_INFO", "FALSE_ALARM"] = "PENDING_APPROVAL"
     auto_execution_allowed: Literal[False] = False
     one_screen_summary: dict[str, Any]
     detection_summary: dict[str, Any]
@@ -262,6 +286,7 @@ class IncidentRecord(BaseModel):
     status: IncidentStatus = IncidentStatus.QUEUED
     severity: Severity = Severity.SEV2
     severity_justification: str = ""
+    severity_factors: dict[str, Any] = Field(default_factory=dict)
     failure_class_id: str = "unclassified"
     failure_class_name: str = "Unclassified"
     is_false_alarm: bool = False

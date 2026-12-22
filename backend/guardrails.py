@@ -4,7 +4,7 @@ import hashlib
 import re
 from typing import Any
 
-from backend.models import EvidenceItem, RCAClaimCheck
+from backend.models import ConfidenceBreakdown, EvidenceItem, RCAClaimCheck
 
 
 class ReadOnlyViolationError(PermissionError):
@@ -166,23 +166,83 @@ def hash_snippet(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:12]
 
 
+def enforce_cited_claims(
+    claims: list[tuple[str, list[str], str]],
+    evidence_ledger: list[EvidenceItem],
+) -> tuple[list[RCAClaimCheck], list[str]]:
+    """
+    Reject any RCA claim lacking valid retrieved EvidenceItem IDs.
+    Returns (accepted_grounded_checks, rejected_uncited_claim_texts).
+    """
+    valid_ids = {item.evidence_id for item in evidence_ledger}
+    accepted: list[RCAClaimCheck] = []
+    rejected: list[str] = []
+
+    for claim_text, cited_ids, suggested_status in claims:
+        verified_ids = [eid for eid in cited_ids if eid in valid_ids]
+        if not verified_ids:
+            rejected.append(claim_text)
+            continue
+        accepted.append(
+            RCAClaimCheck(
+                claim=claim_text,
+                cited_evidence_ids=verified_ids,
+                grounded=True,
+                verification_status=suggested_status,  # type: ignore[arg-type]
+            )
+        )
+    return accepted, rejected
+
+
 def verify_claims_grounding(
     claims: list[tuple[str, list[str], str]],
     evidence_ledger: list[EvidenceItem],
 ) -> list[RCAClaimCheck]:
-    """Ensure every material RCA claim cites actually retrieved EvidenceItem IDs."""
-    valid_ids = {item.evidence_id for item in evidence_ledger}
-    results: list[RCAClaimCheck] = []
-    for claim_text, cited_ids, suggested_status in claims:
-        verified_ids = [eid for eid in cited_ids if eid in valid_ids]
-        grounded = len(verified_ids) > 0
-        status = suggested_status if grounded else "UNGROUNDED"
-        results.append(
-            RCAClaimCheck(
-                claim=claim_text,
-                cited_evidence_ids=verified_ids,
-                grounded=grounded,
-                verification_status=status,  # type: ignore[arg-type]
-            )
-        )
-    return results
+    """Verify claim citations against retrieved EvidenceItem IDs."""
+    accepted, _ = enforce_cited_claims(claims, evidence_ledger)
+    return accepted
+
+
+def compute_diagnosis_confidence(
+    lead_hypothesis_conf: float,
+    evidence_coverage: float,
+    conflicting_count: int,
+    missing_count: int,
+    has_causal_pillar: bool,
+    evidence_count: int,
+    min_evidence_required: int,
+) -> tuple[float, ConfidenceBreakdown]:
+    """
+    Explicit, deterministic confidence formula grounded in coverage, conflicts, and missing sources:
+      raw = 0.45 * lead_hypothesis_conf + 0.45 * evidence_coverage
+            - 0.15 * conflicting_count - 0.08 * missing_count
+      Capped <= 0.48 when causal evidence is missing or evidence count is below playbook minimum.
+    """
+    hyp_term = round(0.45 * max(0.0, min(1.0, lead_hypothesis_conf)), 4)
+    cov_term = round(0.45 * max(0.0, min(1.0, evidence_coverage)), 4)
+    conf_pen = round(0.15 * max(0, conflicting_count), 4)
+    miss_pen = round(0.08 * max(0, missing_count), 4)
+
+    score = hyp_term + cov_term - conf_pen - miss_pen
+    cap_reason: str | None = None
+
+    if evidence_count < min_evidence_required:
+        score = min(score, 0.42)
+        cap_reason = f"Capped <= 0.42: retrieved evidence ({evidence_count}) < minimum ({min_evidence_required})"
+    elif not has_causal_pillar:
+        score = min(score, 0.48)
+        cap_reason = "Capped <= 0.48: missing causal trigger source (git/config/cloud/source_data)"
+    elif conflicting_count > 0 and evidence_coverage < 0.80:
+        score = min(score, 0.50)
+        cap_reason = f"Capped <= 0.50: {conflicting_count} conflicting signal(s) with <80% coverage"
+
+    final_score = round(max(0.10, min(0.95, score)), 2)
+    breakdown = ConfidenceBreakdown(
+        base_hypothesis_score=hyp_term,
+        evidence_coverage_term=cov_term,
+        conflict_penalty=conf_pen,
+        missing_source_penalty=miss_pen,
+        cap_applied=cap_reason,
+        final_confidence=final_score,
+    )
+    return final_score, breakdown

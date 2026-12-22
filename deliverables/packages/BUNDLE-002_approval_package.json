@@ -1,0 +1,518 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "BUNDLE-002",
+  "generated_at": "2026-12-22T11:10:35.598292Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "BUNDLE-002",
+    "title": "Clickstream Enrichment Pipeline Executor OOM & Shuffle Collapse",
+    "severity": "SEV1",
+    "failure_class": "Data Pipeline Failures",
+    "what_broke": "[retention_cohort_table] Freshness SLA breach: retention_cohort_table missing 04:00 partition.; [clickstream_enrichment_dag] Spark job stalled after 4 executor OutOfMemoryError retries.",
+    "first_affected_component": "clickstream_enrichment_dag",
+    "why_it_broke": "Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures. Evidence EV-005 (Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)); EV-003 (Metric executor_heap_usage_pct on clickstream_enrichment_dag); EV-001 ([ERROR] clickstream_enrichment_dag log event) confirms fault originated at 'clickstream_enrichment_dag' and propagated to downstream component 'retention_cohort_table'.",
+    "what_to_change": "Restore 'batch_fetch_size' in dags/config/clickstream_spark.yaml from '2500000' back to last known-good value '50000' (cited in EV-005).",
+    "change_applied": false,
+    "confidence": 0.85,
+    "uncertainty_level": "HIGH_CONFIDENCE",
+    "missing_evidence": [],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 0
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 2,
+    "is_real_incident": true,
+    "severity": "SEV1",
+    "severity_justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 2 breached; Downstream spread: 2 dependent component(s).",
+    "failure_class_id": "data_pipeline_failures",
+    "failure_class_name": "Data Pipeline Failures",
+    "classification_confidence": 0.92,
+    "first_affected_component": "clickstream_enrichment_dag"
+  },
+  "rca": {
+    "summary_one_liner": "Data Pipeline Failures originated in 'clickstream_enrichment_dag', cascading to 'retention_cohort_table' (85% confidence).",
+    "is_real_incident": true,
+    "symptom_description": "[retention_cohort_table] Freshness SLA breach: retention_cohort_table missing 04:00 partition.; [clickstream_enrichment_dag] Spark job stalled after 4 executor OutOfMemoryError retries.",
+    "root_cause_description": "Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures. Evidence EV-005 (Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)); EV-003 (Metric executor_heap_usage_pct on clickstream_enrichment_dag); EV-001 ([ERROR] clickstream_enrichment_dag log event) confirms fault originated at 'clickstream_enrichment_dag' and propagated to downstream component 'retention_cohort_table'.",
+    "symptom_vs_cause_separation": "SYMPTOM (retention_cohort_table): [retention_cohort_table] Freshness SLA breach: retention_cohort_table missing 04:00 partition.; [clickstream_enrichment_dag] Spark job stalled after 4 executor OutOfMemoryError retries. | ROOT CAUSE (clickstream_enrichment_dag): Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures. Evidence EV-005 (Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)); EV-003 (Metric executor_heap_usage_pct on clickstream_enrichment_dag); EV-001 ([ERROR] clickstream_enrichment_dag log event) confirms fault originated at 'clickstream_enrichment_dag' and propagated to downstream component 'retention_cohort_table'.",
+    "first_affected_component": "clickstream_enrichment_dag",
+    "root_cause_component": "clickstream_enrichment_dag",
+    "failure_class_id": "data_pipeline_failures",
+    "failure_class_name": "Data Pipeline Failures",
+    "confidence": 0.85,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.405,
+      "evidence_coverage_term": 0.45,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.0,
+      "cap_applied": null,
+      "final_confidence": 0.85
+    },
+    "uncertainty_level": "HIGH_CONFIDENCE",
+    "evidence_coverage": 1.0,
+    "conflicting_evidence_count": 2,
+    "missing_evidence": [],
+    "uncertainty_rationale": "Diagnosis corroborated across 7 retrieved evidence item(s) with 100% pillar coverage.",
+    "escalation_recommended": false,
+    "blast_radius_components": [
+      "raw_clickstream_events",
+      "retention_cohort_table"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "clickstream_enrichment_dag",
+        "raw_clickstream_events"
+      ],
+      "downstream_components": [
+        "retention_cohort_table"
+      ],
+      "causal_paths": [
+        [
+          "clickstream_enrichment_dag",
+          "retention_cohort_table"
+        ]
+      ],
+      "blast_radius_count": 1
+    },
+    "claim_checks": [
+      {
+        "claim": "Symptom manifested on retention_cohort_table: [retention_cohort_table] Freshness SLA breach: retention_cohort_table missing 04:00 partition.; [clickstream_enrichment_",
+        "cited_evidence_ids": [
+          "EV-001",
+          "EV-002",
+          "EV-003"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      },
+      {
+        "claim": "Primary diagnostic assessment on clickstream_enrichment_dag: Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures. Evidence EV-005 (Config snapshot/change for clickstream_en",
+        "cited_evidence_ids": [
+          "EV-005",
+          "EV-003",
+          "EV-001",
+          "EV-002",
+          "EV-004",
+          "EV-006",
+          "EV-007"
+        ],
+        "grounded": true,
+        "verification_status": "CONFLICTING"
+      },
+      {
+        "claim": "Downstream blast radius covers raw_clickstream_events, retention_cohort_table",
+        "cited_evidence_ids": [
+          "EV-006"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      }
+    ],
+    "rejected_uncited_claims": [],
+    "causal_nodes": [
+      {
+        "node_id": "raw_clickstream_events",
+        "label": "raw_clickstream_events",
+        "component_type": "pipeline",
+        "role": "INTERMEDIATE",
+        "status": "degraded",
+        "timestamp": "2026-12-22T11:10:35.594011Z",
+        "evidence_ids": [
+          "EV-006"
+        ],
+        "details": "Data platform dependency lineage (2 edges)"
+      },
+      {
+        "node_id": "clickstream_enrichment_dag",
+        "label": "clickstream_enrichment_dag",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "root_fault",
+        "timestamp": "2026-12-22T04:18:11Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-002",
+          "EV-003",
+          "EV-004"
+        ],
+        "details": "[ERROR] clickstream_enrichment_dag log event"
+      },
+      {
+        "node_id": "retention_cohort_table",
+        "label": "retention_cohort_table",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Downstream dependency in lineage graph"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "raw_clickstream_events",
+        "target": "clickstream_enrichment_dag",
+        "relationship": "ingested_by",
+        "evidence_ids": [
+          "EV-006"
+        ]
+      },
+      {
+        "source": "clickstream_enrichment_dag",
+        "target": "retention_cohort_table",
+        "relationship": "writes_to",
+        "evidence_ids": [
+          "EV-001",
+          "EV-006"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'clickstream_enrichment_dag' had not occurred before 2026-12-22T04:40:00Z?",
+      "simulated_outcome": "Analytical simulation indicates downstream cascade across 2 component(s) (raw_clickstream_events, retention_cohort_table) would likely not have breached SLAs, assuming normal baseline traffic and no concurrent faults.",
+      "prevented_components": [
+        "raw_clickstream_events",
+        "retention_cohort_table"
+      ],
+      "remaining_risks": [
+        "Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."
+      ],
+      "confidence_note": "Simulated at confidence=0.85; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "config_change",
+    "title": "Proposed config change for clickstream_enrichment_dag (NOT APPLIED)",
+    "target_repository_or_system": "clickstream_enrichment_dag",
+    "target_file_or_resource": "dags/config/clickstream_spark.yaml",
+    "minimal_change_description": "Restore 'batch_fetch_size' in dags/config/clickstream_spark.yaml from '2500000' back to last known-good value '50000' (cited in EV-005).",
+    "proposed_diff": "# PROPOSED NON-APPLIED CONFIG PATCH (Review Only)\n--- a/dags/config/clickstream_spark.yaml\n+++ b/dags/config/clickstream_spark.yaml\n@@ config: batch_fetch_size @@\n- batch_fetch_size: 2500000\n+ batch_fetch_size: 50000",
+    "impacted_components": [
+      "raw_clickstream_events",
+      "retention_cohort_table"
+    ],
+    "risks": [
+      "Applying change without staging test could impact concurrent pipelines sharing this resource.",
+      "Downstream backfills may temporarily increase warehouse/API compute load."
+    ],
+    "validation_steps": [
+      "Validate proposed change in staging against failing payload cited in EV-001.",
+      "Confirm error rate drops to 0 and freshness SLA recovers on 'retention_cohort_table'.",
+      "Run data-quality & row-count reconciliation before closing incident."
+    ],
+    "rollback_considerations": [
+      "Revert single commit/config PR on dags/config/clickstream_spark.yaml to immediately restore prior state.",
+      "Pause downstream scheduled DAG triggers if anomaly persists during validation."
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-005"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/clickstream_enrichment_dag#1",
+      "timestamp": "2026-12-22T04:18:11Z",
+      "title": "[ERROR] clickstream_enrichment_dag log event",
+      "content": "java.lang.OutOfMemoryError: Java heap space during shuffle partition fetch (batch_fetch_size=2500000).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "clickstream_enrichment_dag",
+      "relevance_score": 0.92,
+      "sha256_prefix": "74bbb9d03e16"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "logs",
+      "source_ref": "logs/clickstream_enrichment_dag#2",
+      "timestamp": "2026-12-22T04:21:45Z",
+      "title": "[ERROR] clickstream_enrichment_dag log event",
+      "content": "Airflow task enrich_sessions failed after max retries (OOMKilled exit code 137).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "clickstream_enrichment_dag",
+      "relevance_score": 0.92,
+      "sha256_prefix": "6816ef1709f9"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "metrics",
+      "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1",
+      "timestamp": "2026-12-22T04:17:00Z",
+      "title": "Metric executor_heap_usage_pct on clickstream_enrichment_dag",
+      "content": "executor_heap_usage_pct=99.6% (baseline=64.0%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "clickstream_enrichment_dag",
+      "relevance_score": 0.88,
+      "sha256_prefix": "a6e9871cd718"
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "metadata",
+      "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412",
+      "timestamp": "2026-12-22T04:22:00Z",
+      "title": "Pipeline run clickstream_enrichment_dag (FAILED)",
+      "content": "Run airflow-cs-412 status=FAILED, duration=1340s, rows_read=42000000, rows_written=0. Executor OOMKilled (137) during shuffle",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "clickstream_enrichment_dag",
+      "relevance_score": 0.9,
+      "sha256_prefix": "b7711d9a6514"
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "config",
+      "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1",
+      "timestamp": "2026-12-22T03:50:00Z",
+      "title": "Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)",
+      "content": "dags/config/clickstream_spark.yaml: batch_fetch_size changed from '50000' -> '2500000'",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "clickstream_enrichment_dag",
+      "relevance_score": 0.89,
+      "sha256_prefix": "8f986eb5fbec"
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.594011Z",
+      "title": "Data platform dependency lineage (2 edges)",
+      "content": "raw_clickstream_events --[ingested_by]--> clickstream_enrichment_dag; clickstream_enrichment_dag --[writes_to]--> retention_cohort_table",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "raw_clickstream_events",
+      "relevance_score": 0.85,
+      "sha256_prefix": "35d5908c022c"
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=1)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.63,
+      "sha256_prefix": "b51b3aa0e439"
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-097",
+      "timestamp": "2026-12-21T16:05:00Z",
+      "title": "Similar prior incident INC-2026-097 (score=1)",
+      "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "partner_webhook_poller",
+      "relevance_score": 0.63,
+      "sha256_prefix": "59aa852ba0a3"
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures",
+      "description": "Retrieved evidence EV-005 (Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)) propagated downstream along dependency chain to cause observed failures.",
+      "suspected_component": "clickstream_enrichment_dag",
+      "failure_class_id": "data_pipeline_failures",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "supporting_evidence_ids": [
+        "EV-005",
+        "EV-003",
+        "EV-001",
+        "EV-002",
+        "EV-004",
+        "EV-006",
+        "EV-007"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [
+        "Verified with 7 grounded evidence citations and 100% source coverage."
+      ],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Upstream data volume spike or partition skew (clickstream_enrichment_dag)",
+      "description": "Skewed key distribution or sudden volume surge exhausted worker slots without recent config edits. Observed in EV-003: Metric executor_heap_usage_pct on clickstream_enrichment_dag.",
+      "suspected_component": "clickstream_enrichment_dag",
+      "failure_class_id": "data_pipeline_failures",
+      "status": "CHALLENGED",
+      "confidence": 0.5,
+      "supporting_evidence_ids": [
+        "EV-003",
+        "EV-001",
+        "EV-002",
+        "EV-006"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-006"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'clickstream_enrichment_dag' (rank 1) sits downstream of failing component 'raw_clickstream_events' (EV-006)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-3",
+      "title": "Localized downstream fault or transient noise on 'retention_cohort_table'",
+      "description": "Symptom originated directly at the alerting component without an upstream dependency cascade.",
+      "suspected_component": "retention_cohort_table",
+      "failure_class_id": "data_pipeline_failures",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+        "EV-001"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'retention_cohort_table' (rank 2) sits downstream of failing component 'clickstream_enrichment_dag' (EV-001).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2026-12-22T03:50:00Z",
+      "event_type": "CHANGE",
+      "component": "clickstream_enrichment_dag",
+      "summary": "Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml): dags/config/clickstream_spark.yaml: batch_fetch_size changed from '50000' -> '2500000'",
+      "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1",
+      "evidence_id": "EV-005",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T04:17:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "clickstream_enrichment_dag",
+      "summary": "Metric executor_heap_usage_pct on clickstream_enrichment_dag: executor_heap_usage_pct=99.6% (baseline=64.0%)",
+      "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T04:18:11Z",
+      "event_type": "FAILURE",
+      "component": "clickstream_enrichment_dag",
+      "summary": "[ERROR] clickstream_enrichment_dag log event: java.lang.OutOfMemoryError: Java heap space during shuffle partition fetch (batch_fetch_size=2500000).",
+      "source_ref": "logs/clickstream_enrichment_dag#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T04:21:45Z",
+      "event_type": "FAILURE",
+      "component": "clickstream_enrichment_dag",
+      "summary": "[ERROR] clickstream_enrichment_dag log event: Airflow task enrich_sessions failed after max retries (OOMKilled exit code 137).",
+      "source_ref": "logs/clickstream_enrichment_dag#2",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T04:22:00Z",
+      "event_type": "ALERT",
+      "component": "clickstream_enrichment_dag",
+      "summary": "Spark job stalled after 4 executor OutOfMemoryError retries.",
+      "source_ref": "alerts/ALT-202",
+      "evidence_id": null,
+      "severity": "CRITICAL"
+    },
+    {
+      "timestamp": "2026-12-22T04:22:00Z",
+      "event_type": "EXECUTION",
+      "component": "clickstream_enrichment_dag",
+      "summary": "Pipeline run clickstream_enrichment_dag (FAILED): Run airflow-cs-412 status=FAILED, duration=1340s, rows_read=42000000, rows_written=0. Executor OOMKilled (137) during shuffle",
+      "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412",
+      "evidence_id": "EV-004",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T04:40:00Z",
+      "event_type": "ALERT",
+      "component": "retention_cohort_table",
+      "summary": "Freshness SLA breach: retention_cohort_table missing 04:00 partition.",
+      "source_ref": "alerts/ALT-201",
+      "evidence_id": null,
+      "severity": "HIGH"
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-74f9f6e2",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "data_pipeline_failures",
+    "playbook_version": "1.1.0",
+    "prompt_hash": "bdd4b3170783b9d0",
+    "started_at": "2026-12-22T11:10:35.573960Z",
+    "completed_at": "2026-12-22T11:10:35.598292Z",
+    "wall_clock_ms": 12.83,
+    "total_tokens": 7810,
+    "prompt_tokens": 5300,
+    "completion_tokens": 2510,
+    "tool_calls_count": 7,
+    "investigation_loops": 1,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "decision_history": []
+}

@@ -101,6 +101,24 @@ export interface CounterfactualScenario {
   confidence_note: string;
 }
 
+export interface DependencyTrace {
+  traced_at_stage: "P0_DEPENDENCY_TRACE";
+  upstream_components: string[];
+  downstream_components: string[];
+  causal_paths: string[][];
+  blast_radius_count: number;
+}
+
+export interface ConfidenceBreakdown {
+  formula: string;
+  base_hypothesis_score: number;
+  evidence_coverage_term: number;
+  conflict_penalty: number;
+  missing_source_penalty: number;
+  cap_applied?: string | null;
+  final_confidence: number;
+}
+
 export interface RCAClaimCheck {
   claim: string;
   cited_evidence_ids: string[];
@@ -119,6 +137,7 @@ export interface RootCauseAnalysis {
   failure_class_id: string;
   failure_class_name: string;
   confidence: number;
+  confidence_breakdown?: ConfidenceBreakdown | null;
   uncertainty_level: "HIGH_CONFIDENCE" | "MODERATE_CONFIDENCE" | "LOW_CONFIDENCE_UNCERTAIN";
   evidence_coverage: number;
   conflicting_evidence_count: number;
@@ -126,7 +145,9 @@ export interface RootCauseAnalysis {
   uncertainty_rationale: string;
   escalation_recommended: boolean;
   blast_radius_components: string[];
+  dependency_trace?: DependencyTrace | null;
   claim_checks: RCAClaimCheck[];
+  rejected_uncited_claims?: string[];
   causal_nodes: CausalNode[];
   causal_edges: CausalEdge[];
   counterfactual?: CounterfactualScenario | null;
@@ -153,9 +174,11 @@ export interface GuardrailReport {
   write_attempts_blocked: number;
   secrets_redacted_count: number;
   secret_types_masked: string[];
+  redacted_before_external_llm?: boolean;
   prompt_injections_detected: number;
   prompt_injection_details: Array<Record<string, unknown>>;
   ungrounded_claims_count: number;
+  rejected_uncited_claims_count?: number;
   human_gate_enforced: boolean;
 }
 
@@ -179,6 +202,7 @@ export interface RunMetrics {
   budget_max_tokens: number;
   budget_max_tool_calls: number;
   budget_max_loops: number;
+  budget_stop_reason?: string | null;
 }
 
 export interface ApprovalDecisionRecord {

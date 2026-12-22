@@ -1,0 +1,766 @@
+{
+  "incident_id": "BUNDLE-003",
+  "title": "GCP Cloud SQL Connection Pool Saturation & Billing API 429 Cascade",
+  "reproducibility": {
+    "run_id": "RUN-8a72adf4",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "gcp_service_degradation",
+    "playbook_version": "1.1.0",
+    "prompt_hash": "daf75b2851ae39b9",
+    "started_at": "2026-12-22T11:10:35.614377Z",
+    "completed_at": "2026-12-22T11:10:35.623711Z",
+    "wall_clock_ms": 11.1,
+    "total_tokens": 7360,
+    "prompt_tokens": 4990,
+    "completion_tokens": 2370,
+    "tool_calls_count": 6,
+    "investigation_loops": 1,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "tool_calls": [
+    {
+      "call_id": "TC-001",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "check_cloud_status",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.58,
+      "evidence_ids_returned": [
+        "EV-001"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only check_cloud_status."
+    },
+    {
+      "call_id": "TC-002",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "fetch_metrics",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.27,
+      "evidence_ids_returned": [
+        "EV-002"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only fetch_metrics."
+    },
+    {
+      "call_id": "TC-003",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "query_logs",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.86,
+      "evidence_ids_returned": [
+        "EV-003",
+        "EV-004"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 2 evidence record(s) via read-only query_logs."
+    },
+    {
+      "call_id": "TC-004",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "fetch_config_history",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.54,
+      "evidence_ids_returned": [
+        "EV-005"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only fetch_config_history."
+    },
+    {
+      "call_id": "TC-005",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "trace_lineage",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.4,
+      "evidence_ids_returned": [
+        "EV-006"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only trace_lineage."
+    },
+    {
+      "call_id": "TC-006",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "search_prior_incidents",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.88,
+      "evidence_ids_returned": [
+        "EV-007",
+        "EV-008"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 2 evidence record(s) via read-only search_prior_incidents."
+    }
+  ],
+  "evidence_ledger": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "cloud_status",
+      "source_ref": "cloud/gcp_cloudsql_orders_db/projects/prod-data/instances/orders-sql-01#1",
+      "timestamp": "2026-12-22T07:01:00Z",
+      "title": "Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+      "content": "Resource projects/prod-data/instances/orders-sql-01 status=EXHAUSTED: GCP Cloud SQL max_connections=500 reached; connection pool saturated after billing_sync_worker concurrency spike.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "gcp_cloudsql_orders_db",
+      "relevance_score": 0.89,
+      "sha256_prefix": "663d9dbf58e9"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "metrics",
+      "source_ref": "metrics/gcp_cloudsql_orders_db/active_connections#1",
+      "timestamp": "2026-12-22T07:02:00Z",
+      "title": "Metric active_connections on gcp_cloudsql_orders_db",
+      "content": "active_connections=500connections (baseline=120connections)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "gcp_cloudsql_orders_db",
+      "relevance_score": 0.88,
+      "sha256_prefix": "f6816dd0e8ae"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "logs",
+      "source_ref": "logs/billing_sync_worker#1",
+      "timestamp": "2026-12-22T07:03:20Z",
+      "title": "[ERROR] billing_sync_worker log event",
+      "content": "FATAL: remaining connection slots are reserved for non-replication superuser connections on gcp_cloudsql_orders_db.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.92,
+      "sha256_prefix": "d9d6510a3ca2"
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "logs",
+      "source_ref": "logs/billing_sync_worker#2",
+      "timestamp": "2026-12-22T07:04:10Z",
+      "title": "[WARN] billing_sync_worker log event",
+      "content": "Retry storm detected against invoice API (HTTP 429 Too Many Requests).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.78,
+      "sha256_prefix": "25776ad95919"
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "config",
+      "source_ref": "config/billing_sync_worker/infra/terraform/billing_worker.tfvars#1",
+      "timestamp": "2026-12-22T06:45:00Z",
+      "title": "Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)",
+      "content": "infra/terraform/billing_worker.tfvars: max_worker_concurrency changed from '8' -> '120'",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.89,
+      "sha256_prefix": "54c8739d58af"
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "title": "Data platform dependency lineage (2 edges)",
+      "content": "billing_sync_worker --[queries]--> gcp_cloudsql_orders_db; gcp_cloudsql_orders_db --[feeds]--> settlement_ledger",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.85,
+      "sha256_prefix": "4dea0eee01e5"
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=1)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.63,
+      "sha256_prefix": "b51b3aa0e439"
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-097",
+      "timestamp": "2026-12-21T16:05:00Z",
+      "title": "Similar prior incident INC-2026-097 (score=1)",
+      "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "partner_webhook_poller",
+      "relevance_score": 0.63,
+      "sha256_prefix": "59aa852ba0a3"
+    }
+  ],
+  "hypotheses": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration",
+      "description": "Retrieved evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)) propagated downstream along dependency chain to cause observed failures.",
+      "suspected_component": "billing_sync_worker",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "supporting_evidence_ids": [
+        "EV-005",
+        "EV-002",
+        "EV-003",
+        "EV-004",
+        "EV-006",
+        "EV-007"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [
+        "Verified with 6 grounded evidence citations and 80% source coverage."
+      ],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Infrastructure pool or timeout misconfiguration (gcp_cloudsql_orders_db)",
+      "description": "Service configuration under-provisioned connection pools, slots, or concurrency limits. Observed in EV-002: Metric active_connections on gcp_cloudsql_orders_db.",
+      "suspected_component": "gcp_cloudsql_orders_db",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "CHALLENGED",
+      "confidence": 0.5,
+      "supporting_evidence_ids": [
+        "EV-002",
+        "EV-003",
+        "EV-004",
+        "EV-006"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-003"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'gcp_cloudsql_orders_db' (rank 1) sits downstream of failing component 'billing_sync_worker' (EV-003)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-3",
+      "title": "Alternative cause: Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+      "description": "Competing change/event on gcp_cloudsql_orders_db (EV-001) could independently explain downstream alerts.",
+      "suspected_component": "gcp_cloudsql_orders_db",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [
+        "EV-001"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-003"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'gcp_cloudsql_orders_db' (rank 1) sits downstream of failing component 'billing_sync_worker' (EV-003).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EVT-9148a447",
+      "timestamp": "2026-12-22T11:10:35.615746Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_STARTED",
+      "message": "Ingesting alerts, correlating affected components, and classifying failure domain.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-942d4008",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Correlated 2 alert(s) -> GCP Service Degradation or Misconfiguration [SEV1], first affected: billing_sync_worker.",
+      "loop_number": 1,
+      "details": {
+        "playbook": "gcp_service_degradation",
+        "severity": "SEV1",
+        "justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 1 breached; Downstream spread: 2 dependent component(s).",
+        "is_false_alarm": false
+      }
+    },
+    {
+      "event_id": "EVT-54c5b18c",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Loop 1: Executing read-only investigation tools for GCP Service Degradation or Misconfiguration.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-17d88cb6",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "check_cloud_status (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-001",
+        "tool_name": "check_cloud_status",
+        "evidence_ids": [
+          "EV-001"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-f8f3a70a",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-001: Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-001",
+        "source_type": "cloud_status",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-1220e4fd",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "fetch_metrics (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-002",
+        "tool_name": "fetch_metrics",
+        "evidence_ids": [
+          "EV-002"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-49b23fda",
+      "timestamp": "2026-12-22T11:10:35.618275Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-002: Metric active_connections on gcp_cloudsql_orders_db",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-002",
+        "source_type": "metrics",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-b8742258",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "query_logs (READ_ONLY) -> 2 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-003",
+        "tool_name": "query_logs",
+        "evidence_ids": [
+          "EV-003",
+          "EV-004"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-371185a7",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-003: [ERROR] billing_sync_worker log event",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-003",
+        "source_type": "logs",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-1ea3981f",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-004: [WARN] billing_sync_worker log event",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-004",
+        "source_type": "logs",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-a419fdb5",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "fetch_config_history (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-004",
+        "tool_name": "fetch_config_history",
+        "evidence_ids": [
+          "EV-005"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-6bb57037",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-005: Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-005",
+        "source_type": "config",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-a43d7a67",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "trace_lineage (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-005",
+        "tool_name": "trace_lineage",
+        "evidence_ids": [
+          "EV-006"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-503ce5c7",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-006: Data platform dependency lineage (2 edges)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-006",
+        "source_type": "lineage",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-0105e469",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "search_prior_incidents (READ_ONLY) -> 2 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-006",
+        "tool_name": "search_prior_incidents",
+        "evidence_ids": [
+          "EV-007",
+          "EV-008"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-059d1f07",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-007: Similar prior incident INC-2026-089 (score=1)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-007",
+        "source_type": "prior_incident",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-ceb1c2cb",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-008: Similar prior incident INC-2026-097 (score=1)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-008",
+        "source_type": "prior_incident",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-22358aee",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Loop 1 collected 8 total evidence items and 7 timeline events.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-efd0f4f2",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-87ece96c",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "HYPOTHESIS_UPDATE",
+      "message": "Generated 3 competing hypotheses.",
+      "loop_number": 1,
+      "details": {
+        "hypotheses": [
+          {
+            "id": "H-1",
+            "title": "Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration",
+            "confidence": 0.84
+          },
+          {
+            "id": "H-2",
+            "title": "Infrastructure pool or timeout misconfiguration (gcp_cloudsql_orders_db)",
+            "confidence": 0.68
+          },
+          {
+            "id": "H-3",
+            "title": "Alternative cause: Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+            "confidence": 0.45
+          }
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-23195ca8",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "STAGE_STARTED",
+      "message": "Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-26cde755",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "CHALLENGE",
+      "message": "Completed adversarial challenge across all hypotheses.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-ce34c225",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-04ec4a93",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "VERIFICATION",
+      "message": "Confidence=77%, Evidence coverage=80%, Missing items=0.",
+      "loop_number": 1,
+      "details": {
+        "confidence": 0.77,
+        "coverage": 0.8,
+        "conflicting": 2,
+        "missing_evidence": [],
+        "should_loop": false
+      }
+    },
+    {
+      "event_id": "EVT-511602f4",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing evidence-grounded RCA, symptom-vs-cause separation, causal graph, and uncertainty bounds.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-2ea883c3",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_COMPLETED",
+      "message": "RCA complete: GCP Service Degradation or Misconfiguration originated in 'billing_sync_worker', cascading to 'settlement_ledger' (77% confidence). (confidence 77%).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-ba3feaa9",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Formulating minimal proposed remediation (strictly read-only, NOT APPLIED).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-0e69e5cd",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Proposed remediation ready (infrastructure, STATUS: NOT APPLIED).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-c2e3aea3",
+      "timestamp": "2026-12-22T11:10:35.623711Z",
+      "incident_id": "BUNDLE-003",
+      "agent": "ApprovalAgent",
+      "phase": "APPROVAL_GATE",
+      "event_type": "PACKAGE_READY",
+      "message": "Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
+      "loop_number": 1,
+      "details": {
+        "run_id": "RUN-8a72adf4",
+        "confidence": 0.77
+      }
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  }
+}

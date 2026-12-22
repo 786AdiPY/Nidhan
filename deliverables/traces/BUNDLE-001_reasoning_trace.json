@@ -1,0 +1,828 @@
+{
+  "incident_id": "BUNDLE-001",
+  "title": "Executive Revenue Dashboard Stale After Upstream CDC Schema Change",
+  "reproducibility": {
+    "run_id": "RUN-2f77b342",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "schema_contract_changes",
+    "playbook_version": "1.1.0",
+    "prompt_hash": "e9777d1be491212d",
+    "started_at": "2026-12-22T11:10:35.544167Z",
+    "completed_at": "2026-12-22T11:10:35.573960Z",
+    "wall_clock_ms": 29.01,
+    "total_tokens": 7810,
+    "prompt_tokens": 5300,
+    "completion_tokens": 2510,
+    "tool_calls_count": 7,
+    "investigation_loops": 1,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "tool_calls": [
+    {
+      "call_id": "TC-001",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "query_logs",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.87,
+      "evidence_ids_returned": [
+        "EV-001",
+        "EV-002"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 2 evidence record(s) via read-only query_logs."
+    },
+    {
+      "call_id": "TC-002",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "read_git_diff",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.57,
+      "evidence_ids_returned": [
+        "EV-003"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only read_git_diff."
+    },
+    {
+      "call_id": "TC-003",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "inspect_pipeline_metadata",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.38,
+      "evidence_ids_returned": [
+        "EV-004"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only inspect_pipeline_metadata."
+    },
+    {
+      "call_id": "TC-004",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "trace_lineage",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.44,
+      "evidence_ids_returned": [
+        "EV-005"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 1 evidence record(s) via read-only trace_lineage."
+    },
+    {
+      "call_id": "TC-005",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "inspect_source_data",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "EMPTY",
+      "latency_ms": 8.04,
+      "evidence_ids_returned": [],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "No records returned by inspect_source_data for filter {'loop': 1}."
+    },
+    {
+      "call_id": "TC-006",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "fetch_metrics",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.5,
+      "evidence_ids_returned": [
+        "EV-006",
+        "EV-007"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 2 evidence record(s) via read-only fetch_metrics."
+    },
+    {
+      "call_id": "TC-007",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "search_prior_incidents",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1
+      },
+      "status": "SUCCESS",
+      "latency_ms": 9.32,
+      "evidence_ids_returned": [
+        "EV-008",
+        "EV-009"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 2 evidence record(s) via read-only search_prior_incidents."
+    }
+  ],
+  "evidence_ledger": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/dbt_finance_orders_mart#1",
+      "timestamp": "2026-12-22T05:51:10Z",
+      "title": "[ERROR] dbt_finance_orders_mart log event",
+      "content": "Database Error in model fct_daily_revenue: Unrecognized name: currency_code; schema contract mismatch reading orders_raw.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.92,
+      "sha256_prefix": "78edff048130"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "logs",
+      "source_ref": "logs/orders_cdc_ingest#2",
+      "timestamp": "2026-12-22T05:45:02Z",
+      "title": "[WARN] orders_cdc_ingest log event",
+      "content": "Parquet writer emitted v2 schema payload for orders_raw (renamed currency_code -> iso_currency).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.78,
+      "sha256_prefix": "285e5122406f"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "git_diff",
+      "source_ref": "git/data-ingestion-cdc/schemas/orders_v2.avsc@a94c21f8",
+      "timestamp": "2026-12-22T05:30:00Z",
+      "title": "Git change a94c21f8 in schemas/orders_v2.avsc",
+      "content": "Commit a94c21f8e7b1 by platform-eng on data-ingestion-cdc/schemas/orders_v2.avsc: Normalize orders_raw schema: rename currency_code to iso_currency\n- {\"name\": \"currency_code\", \"type\": \"string\"}\n+ {\"name\": \"iso_currency\", \"type\": \"string\"}",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.91,
+      "sha256_prefix": "906b0b26a432"
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "metadata",
+      "source_ref": "execution_history/dbt_finance_orders_mart/run-dbt-8821",
+      "timestamp": "2026-12-22T05:51:00Z",
+      "title": "Pipeline run dbt_finance_orders_mart (FAILED)",
+      "content": "Run run-dbt-8821 status=FAILED, duration=14s, rows_read=0, rows_written=0. Schema error: missing column currency_code in orders_raw",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.9,
+      "sha256_prefix": "f17395ca95e6"
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "title": "Data platform dependency lineage (3 edges)",
+      "content": "orders_cdc_ingest --[publishes_to]--> orders_raw; orders_raw --[transforms]--> dbt_finance_orders_mart; dbt_finance_orders_mart --[powers]--> exec_revenue_dashboard",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.85,
+      "sha256_prefix": "738b21b39b3b"
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "metrics",
+      "source_ref": "metrics/dbt_finance_orders_mart/model_error_rate#1",
+      "timestamp": "2026-12-22T05:55:00Z",
+      "title": "Metric model_error_rate on dbt_finance_orders_mart",
+      "content": "model_error_rate spiked to 100% (baseline 1%) following 05:35 UTC CDC deployment.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.88,
+      "sha256_prefix": "1a885c249db2"
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "metrics",
+      "source_ref": "metrics/exec_revenue_dashboard/freshness_lag_minutes#2",
+      "timestamp": "2026-12-22T06:05:00Z",
+      "title": "Metric freshness_lag_minutes on exec_revenue_dashboard",
+      "content": "freshness_lag_minutes=98min (baseline=15min)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "exec_revenue_dashboard",
+      "relevance_score": 0.88,
+      "sha256_prefix": "cd83a1db7452"
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=6)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.85,
+      "sha256_prefix": "b51b3aa0e439"
+    },
+    {
+      "evidence_id": "EV-009",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-097",
+      "timestamp": "2026-12-21T16:05:00Z",
+      "title": "Similar prior incident INC-2026-097 (score=1)",
+      "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "partner_webhook_poller",
+      "relevance_score": 0.63,
+      "sha256_prefix": "59aa852ba0a3"
+    }
+  ],
+  "hypotheses": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes",
+      "description": "Retrieved evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc) propagated downstream along dependency chain to cause observed failures.",
+      "suspected_component": "orders_cdc_ingest",
+      "failure_class_id": "schema_contract_changes",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "supporting_evidence_ids": [
+        "EV-003",
+        "EV-002",
+        "EV-004",
+        "EV-001",
+        "EV-006",
+        "EV-005",
+        "EV-008"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [
+        "Verified with 7 grounded evidence citations and 100% source coverage."
+      ],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Producer emitted malformed records violating data contract (orders_cdc_ingest)",
+      "description": "Source ingestion emitted unexpected schema payloads without an explicit DDL migration. Observed in EV-002: [WARN] orders_cdc_ingest log event.",
+      "suspected_component": "orders_cdc_ingest",
+      "failure_class_id": "schema_contract_changes",
+      "status": "SUPPORTED",
+      "confidence": 0.74,
+      "supporting_evidence_ids": [
+        "EV-002",
+        "EV-004",
+        "EV-001",
+        "EV-005"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-3",
+      "title": "Localized downstream fault or transient noise on 'exec_revenue_dashboard'",
+      "description": "Symptom originated directly at the alerting component without an upstream dependency cascade.",
+      "suspected_component": "exec_revenue_dashboard",
+      "failure_class_id": "schema_contract_changes",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [
+        "EV-007"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-001"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'exec_revenue_dashboard' (rank 3) sits downstream of failing component 'dbt_finance_orders_mart' (EV-001).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    }
+  ],
+  "events": [
+    {
+      "event_id": "EVT-7d54da4e",
+      "timestamp": "2026-12-22T11:10:35.544167Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_STARTED",
+      "message": "Ingesting alerts, correlating affected components, and classifying failure domain.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-171d29e0",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "DetectionAgent",
+      "phase": "DETECTION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Correlated 2 alert(s) -> Schema or Data-Contract Changes [SEV1], first affected: dbt_finance_orders_mart.",
+      "loop_number": 1,
+      "details": {
+        "playbook": "schema_contract_changes",
+        "severity": "SEV1",
+        "justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 2 breached; Downstream spread: 3 dependent component(s).",
+        "is_false_alarm": false
+      }
+    },
+    {
+      "event_id": "EVT-62ec05f9",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Loop 1: Executing read-only investigation tools for Schema or Data-Contract Changes.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-12ba9b6c",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "query_logs (READ_ONLY) -> 2 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-001",
+        "tool_name": "query_logs",
+        "evidence_ids": [
+          "EV-001",
+          "EV-002"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-e4f18fab",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-001: [ERROR] dbt_finance_orders_mart log event",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-001",
+        "source_type": "logs",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-9412412a",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-002: [WARN] orders_cdc_ingest log event",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-002",
+        "source_type": "logs",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-4af8a001",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "read_git_diff (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-002",
+        "tool_name": "read_git_diff",
+        "evidence_ids": [
+          "EV-003"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-3e00fbe8",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-003: Git change a94c21f8 in schemas/orders_v2.avsc",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-003",
+        "source_type": "git_diff",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-da8bfb39",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "inspect_pipeline_metadata (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-003",
+        "tool_name": "inspect_pipeline_metadata",
+        "evidence_ids": [
+          "EV-004"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-37f31e1c",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-004: Pipeline run dbt_finance_orders_mart (FAILED)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-004",
+        "source_type": "metadata",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-cda40618",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "trace_lineage (READ_ONLY) -> 1 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-004",
+        "tool_name": "trace_lineage",
+        "evidence_ids": [
+          "EV-005"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-60fba93d",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-005: Data platform dependency lineage (3 edges)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-005",
+        "source_type": "lineage",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-46c5e33e",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "inspect_source_data (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-005",
+        "tool_name": "inspect_source_data",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-f714a787",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "fetch_metrics (READ_ONLY) -> 2 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-006",
+        "tool_name": "fetch_metrics",
+        "evidence_ids": [
+          "EV-006",
+          "EV-007"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-aaf373b0",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-006: Metric model_error_rate on dbt_finance_orders_mart",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-006",
+        "source_type": "metrics",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-39679340",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-007: Metric freshness_lag_minutes on exec_revenue_dashboard",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-007",
+        "source_type": "metrics",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-704f2ed4",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "search_prior_incidents (READ_ONLY) -> 2 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-007",
+        "tool_name": "search_prior_incidents",
+        "evidence_ids": [
+          "EV-008",
+          "EV-009"
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-fec01be4",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-008: Similar prior incident INC-2026-089 (score=6)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-008",
+        "source_type": "prior_incident",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-3bef15d5",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "EVIDENCE_FOUND",
+      "message": "EV-009: Similar prior incident INC-2026-097 (score=1)",
+      "loop_number": 1,
+      "details": {
+        "evidence_id": "EV-009",
+        "source_type": "prior_incident",
+        "injection": false
+      }
+    },
+    {
+      "event_id": "EVT-9f5e74db",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Loop 1 collected 9 total evidence items and 8 timeline events.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-905ed755",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-dc434b8e",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "HypothesisGenerator",
+      "phase": "HYPOTHESIS_GENERATION",
+      "event_type": "HYPOTHESIS_UPDATE",
+      "message": "Generated 3 competing hypotheses.",
+      "loop_number": 1,
+      "details": {
+        "hypotheses": [
+          {
+            "id": "H-1",
+            "title": "Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes",
+            "confidence": 0.84
+          },
+          {
+            "id": "H-2",
+            "title": "Producer emitted malformed records violating data contract (orders_cdc_ingest)",
+            "confidence": 0.68
+          },
+          {
+            "id": "H-3",
+            "title": "Localized downstream fault or transient noise on 'exec_revenue_dashboard'",
+            "confidence": 0.36
+          }
+        ]
+      }
+    },
+    {
+      "event_id": "EVT-10853ac5",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "STAGE_STARTED",
+      "message": "Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-5518aa27",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "ChallengerAgent",
+      "phase": "ADVERSARIAL_CHALLENGE",
+      "event_type": "CHALLENGE",
+      "message": "Completed adversarial challenge across all hypotheses.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-cc1ef0ca",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Verifying evidence coverage, claim grounding, and uncertainty thresholds.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-ee60aa1e",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "VerifierAgent",
+      "phase": "VERIFICATION",
+      "event_type": "VERIFICATION",
+      "message": "Confidence=85%, Evidence coverage=100%, Missing items=0.",
+      "loop_number": 1,
+      "details": {
+        "confidence": 0.85,
+        "coverage": 1.0,
+        "conflicting": 1,
+        "missing_evidence": [],
+        "should_loop": false
+      }
+    },
+    {
+      "event_id": "EVT-91a600ab",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_STARTED",
+      "message": "Synthesizing evidence-grounded RCA, symptom-vs-cause separation, causal graph, and uncertainty bounds.",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-cb34d760",
+      "timestamp": "2026-12-22T11:10:35.573960Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "RCAAgent",
+      "phase": "RCA",
+      "event_type": "STAGE_COMPLETED",
+      "message": "RCA complete: Schema or Data-Contract Changes originated in 'orders_cdc_ingest', cascading to 'exec_revenue_dashboard' (85% confidence). (confidence 85%).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-c9682c07",
+      "timestamp": "2026-12-22T11:10:35.573960Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_STARTED",
+      "message": "Formulating minimal proposed remediation (strictly read-only, NOT APPLIED).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-c6491903",
+      "timestamp": "2026-12-22T11:10:35.573960Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "RemediationAgent",
+      "phase": "REMEDIATION",
+      "event_type": "STAGE_COMPLETED",
+      "message": "Proposed remediation ready (code_change, STATUS: NOT APPLIED).",
+      "loop_number": 1,
+      "details": {}
+    },
+    {
+      "event_id": "EVT-31b45513",
+      "timestamp": "2026-12-22T11:10:35.573960Z",
+      "incident_id": "BUNDLE-001",
+      "agent": "ApprovalAgent",
+      "phase": "APPROVAL_GATE",
+      "event_type": "PACKAGE_READY",
+      "message": "Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
+      "loop_number": 1,
+      "details": {
+        "run_id": "RUN-2f77b342",
+        "confidence": 0.85
+      }
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  }
+}

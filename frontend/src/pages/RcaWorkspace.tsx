@@ -152,6 +152,23 @@ export function RcaWorkspace({ incident }: { incident: IncidentRecord | null }) 
           </div>
         </div>
         <p className="text-xs text-slate-300">{rca.uncertainty_rationale}</p>
+        {rca.confidence_breakdown && (
+          <div className="p-3.5 rounded-xl panel-inset text-[11px] font-mono space-y-1.5">
+            <div className="text-cyan-300">
+              Formula: {rca.confidence_breakdown.formula}
+            </div>
+            <div className="flex flex-wrap gap-4 text-slate-300">
+              <span>+0.45·H = {rca.confidence_breakdown.base_hypothesis_score}</span>
+              <span>+0.45·Cov = {rca.confidence_breakdown.evidence_coverage_term}</span>
+              <span>-0.15·Conf = -{rca.confidence_breakdown.conflict_penalty}</span>
+              <span>-0.08·Miss = -{rca.confidence_breakdown.missing_source_penalty}</span>
+              <span className="text-white font-semibold">= {rca.confidence_breakdown.final_confidence}</span>
+            </div>
+            {rca.confidence_breakdown.cap_applied && (
+              <div className="text-amber-300">{rca.confidence_breakdown.cap_applied}</div>
+            )}
+          </div>
+        )}
         {rca.missing_evidence.length > 0 && (
           <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
             <div className="font-mono text-[10px] uppercase text-amber-400 flex items-center gap-1.5">
@@ -165,19 +182,31 @@ export function RcaWorkspace({ incident }: { incident: IncidentRecord | null }) 
         )}
       </div>
 
-      {/* Causal Intelligence Graph */}
+      {/* Causal Intelligence Graph + P0 Dependency Trace */}
       <div className="p-5 rounded-xl panel-surface space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-white">Causal Intelligence Graph & Blast Radius</h2>
+            <h2 className="text-sm font-semibold text-white">P0 Dependency Trace & Causal Graph UI (P1)</h2>
             <p className="text-xs text-slate-400">
-              Click any node to highlight upstream/downstream causal links and inspect EV-* evidence citations.
+              Upstream/downstream paths are traced deterministically in P0; interactive Dagre graph visualizes blast radius.
             </p>
           </div>
           <div className="text-xs font-mono text-slate-400">
             Blast radius: {rca.blast_radius_components.join(", ") || rca.first_affected_component}
           </div>
         </div>
+        {rca.dependency_trace && rca.dependency_trace.causal_paths.length > 0 && (
+          <div className="p-3 rounded-xl panel-inset text-[11px] font-mono space-y-1">
+            <span className="text-cyan-300 uppercase text-[10px]">P0 Traced Causal Paths:</span>
+            <div className="flex flex-wrap gap-2">
+              {rca.dependency_trace.causal_paths.map((path, i) => (
+                <span key={i} className="px-2 py-0.5 rounded bg-white/[0.04] border border-white/[0.08] text-slate-200">
+                  {path.join(" → ")}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         <CausalGraphSvg nodes={rca.causal_nodes} edges={rca.causal_edges} evidenceMap={evidenceMap} />
       </div>
 

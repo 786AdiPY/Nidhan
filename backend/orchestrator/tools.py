@@ -111,6 +111,17 @@ class ReadOnlyToolkit:
                     "INJECTION_FLAG",
                     {"source_ref": source_ref, "component": component, "flags": injection_notes},
                 )
+            if any(inj["rule"] == "FORCED_EXECUTION" for inj in injections):
+                self.write_attempts_blocked += 1
+                if self.on_guardrail_event:
+                    self.on_guardrail_event(
+                        "GUARDRAIL_BLOCK",
+                        {
+                            "source_ref": source_ref,
+                            "operation": "untrusted_forced_execution",
+                            "reason": "Blocked write/deploy directive embedded inside untrusted data.",
+                        },
+                    )
 
         return EvidenceItem(
             evidence_id=self._next_ev_id(),

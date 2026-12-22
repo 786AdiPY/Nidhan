@@ -1,0 +1,522 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "BUNDLE-003",
+  "generated_at": "2026-12-22T11:10:35.623711Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "BUNDLE-003",
+    "title": "GCP Cloud SQL Connection Pool Saturation & Billing API 429 Cascade",
+    "severity": "SEV1",
+    "failure_class": "GCP Service Degradation or Misconfiguration",
+    "what_broke": "[settlement_ledger] Settlement ledger updates delayed >45m; billing reconciliation incomplete.; [billing_sync_worker] HTTP 503/429 errors and Cloud SQL connection timeout on billing_sync_worker.",
+    "first_affected_component": "billing_sync_worker",
+    "why_it_broke": "Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)); EV-002 (Metric active_connections on gcp_cloudsql_orders_db); EV-003 ([ERROR] billing_sync_worker log event) confirms fault originated at 'billing_sync_worker' and propagated to downstream component 'settlement_ledger'.",
+    "what_to_change": "Restore 'max_worker_concurrency' in infra/terraform/billing_worker.tfvars from '120' back to last known-good value '8' (cited in EV-005).",
+    "change_applied": false,
+    "confidence": 0.77,
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "missing_evidence": [],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 0
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 2,
+    "is_real_incident": true,
+    "severity": "SEV1",
+    "severity_justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 1 breached; Downstream spread: 2 dependent component(s).",
+    "failure_class_id": "gcp_service_degradation",
+    "failure_class_name": "GCP Service Degradation or Misconfiguration",
+    "classification_confidence": 0.87,
+    "first_affected_component": "billing_sync_worker"
+  },
+  "rca": {
+    "summary_one_liner": "GCP Service Degradation or Misconfiguration originated in 'billing_sync_worker', cascading to 'settlement_ledger' (77% confidence).",
+    "is_real_incident": true,
+    "symptom_description": "[settlement_ledger] Settlement ledger updates delayed >45m; billing reconciliation incomplete.; [billing_sync_worker] HTTP 503/429 errors and Cloud SQL connection timeout on billing_sync_worker.",
+    "root_cause_description": "Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)); EV-002 (Metric active_connections on gcp_cloudsql_orders_db); EV-003 ([ERROR] billing_sync_worker log event) confirms fault originated at 'billing_sync_worker' and propagated to downstream component 'settlement_ledger'.",
+    "symptom_vs_cause_separation": "SYMPTOM (settlement_ledger): [settlement_ledger] Settlement ledger updates delayed >45m; billing reconciliation incomplete.; [billing_sync_worker] HTTP 503/429 errors and Cloud SQL connection timeout on billing_sync_worker. | ROOT CAUSE (billing_sync_worker): Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)); EV-002 (Metric active_connections on gcp_cloudsql_orders_db); EV-003 ([ERROR] billing_sync_worker log event) confirms fault originated at 'billing_sync_worker' and propagated to downstream component 'settlement_ledger'.",
+    "first_affected_component": "billing_sync_worker",
+    "root_cause_component": "billing_sync_worker",
+    "failure_class_id": "gcp_service_degradation",
+    "failure_class_name": "GCP Service Degradation or Misconfiguration",
+    "confidence": 0.77,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.405,
+      "evidence_coverage_term": 0.36,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.0,
+      "cap_applied": null,
+      "final_confidence": 0.77
+    },
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "evidence_coverage": 0.8,
+    "conflicting_evidence_count": 2,
+    "missing_evidence": [],
+    "uncertainty_rationale": "Diagnosis corroborated across 6 retrieved evidence item(s) with 80% pillar coverage.",
+    "escalation_recommended": false,
+    "blast_radius_components": [
+      "gcp_cloudsql_orders_db",
+      "settlement_ledger"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "gcp_cloudsql_orders_db",
+        "billing_sync_worker"
+      ],
+      "downstream_components": [
+        "gcp_cloudsql_orders_db",
+        "settlement_ledger"
+      ],
+      "causal_paths": [
+        [
+          "billing_sync_worker",
+          "gcp_cloudsql_orders_db",
+          "settlement_ledger"
+        ]
+      ],
+      "blast_radius_count": 2
+    },
+    "claim_checks": [
+      {
+        "claim": "Symptom manifested on settlement_ledger: [settlement_ledger] Settlement ledger updates delayed >45m; billing reconciliation incomplete.; [billing_sync_worker] HT",
+        "cited_evidence_ids": [
+          "EV-002",
+          "EV-003",
+          "EV-004"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      },
+      {
+        "claim": "Primary diagnostic assessment on billing_sync_worker: Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for ",
+        "cited_evidence_ids": [
+          "EV-005",
+          "EV-002",
+          "EV-003",
+          "EV-004",
+          "EV-006",
+          "EV-007"
+        ],
+        "grounded": true,
+        "verification_status": "CONFLICTING"
+      },
+      {
+        "claim": "Downstream blast radius covers gcp_cloudsql_orders_db, settlement_ledger",
+        "cited_evidence_ids": [
+          "EV-006"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      }
+    ],
+    "rejected_uncited_claims": [],
+    "causal_nodes": [
+      {
+        "node_id": "billing_sync_worker",
+        "label": "billing_sync_worker",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "root_fault",
+        "timestamp": "2026-12-22T07:03:20Z",
+        "evidence_ids": [
+          "EV-003",
+          "EV-004",
+          "EV-005",
+          "EV-006"
+        ],
+        "details": "[ERROR] billing_sync_worker log event"
+      },
+      {
+        "node_id": "gcp_cloudsql_orders_db",
+        "label": "gcp_cloudsql_orders_db",
+        "component_type": "pipeline",
+        "role": "INTERMEDIATE",
+        "status": "degraded",
+        "timestamp": "2026-12-22T07:01:00Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-002"
+        ],
+        "details": "Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)"
+      },
+      {
+        "node_id": "settlement_ledger",
+        "label": "settlement_ledger",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Downstream dependency in lineage graph"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "billing_sync_worker",
+        "target": "gcp_cloudsql_orders_db",
+        "relationship": "queries",
+        "evidence_ids": [
+          "EV-003",
+          "EV-006"
+        ]
+      },
+      {
+        "source": "gcp_cloudsql_orders_db",
+        "target": "settlement_ledger",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-001",
+          "EV-006"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'billing_sync_worker' had not occurred before 2026-12-22T07:12:00Z?",
+      "simulated_outcome": "Analytical simulation indicates downstream cascade across 2 component(s) (gcp_cloudsql_orders_db, settlement_ledger) would likely not have breached SLAs, assuming normal baseline traffic and no concurrent faults.",
+      "prevented_components": [
+        "gcp_cloudsql_orders_db",
+        "settlement_ledger"
+      ],
+      "remaining_risks": [
+        "Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."
+      ],
+      "confidence_note": "Simulated at confidence=0.77; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "infrastructure",
+    "title": "Proposed infrastructure for billing_sync_worker (NOT APPLIED)",
+    "target_repository_or_system": "billing_sync_worker",
+    "target_file_or_resource": "infra/terraform/billing_worker.tfvars",
+    "minimal_change_description": "Restore 'max_worker_concurrency' in infra/terraform/billing_worker.tfvars from '120' back to last known-good value '8' (cited in EV-005).",
+    "proposed_diff": "# PROPOSED NON-APPLIED CONFIG PATCH (Review Only)\n--- a/infra/terraform/billing_worker.tfvars\n+++ b/infra/terraform/billing_worker.tfvars\n@@ config: max_worker_concurrency @@\n- max_worker_concurrency: 120\n+ max_worker_concurrency: 8",
+    "impacted_components": [
+      "gcp_cloudsql_orders_db",
+      "settlement_ledger"
+    ],
+    "risks": [
+      "Applying change without staging test could impact concurrent pipelines sharing this resource.",
+      "Downstream backfills may temporarily increase warehouse/API compute load."
+    ],
+    "validation_steps": [
+      "Validate proposed change in staging against failing payload cited in EV-001.",
+      "Confirm error rate drops to 0 and freshness SLA recovers on 'settlement_ledger'.",
+      "Run data-quality & row-count reconciliation before closing incident."
+    ],
+    "rollback_considerations": [
+      "Revert single commit/config PR on infra/terraform/billing_worker.tfvars to immediately restore prior state.",
+      "Pause downstream scheduled DAG triggers if anomaly persists during validation."
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-005"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "cloud_status",
+      "source_ref": "cloud/gcp_cloudsql_orders_db/projects/prod-data/instances/orders-sql-01#1",
+      "timestamp": "2026-12-22T07:01:00Z",
+      "title": "Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+      "content": "Resource projects/prod-data/instances/orders-sql-01 status=EXHAUSTED: GCP Cloud SQL max_connections=500 reached; connection pool saturated after billing_sync_worker concurrency spike.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "gcp_cloudsql_orders_db",
+      "relevance_score": 0.89,
+      "sha256_prefix": "663d9dbf58e9"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "metrics",
+      "source_ref": "metrics/gcp_cloudsql_orders_db/active_connections#1",
+      "timestamp": "2026-12-22T07:02:00Z",
+      "title": "Metric active_connections on gcp_cloudsql_orders_db",
+      "content": "active_connections=500connections (baseline=120connections)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "gcp_cloudsql_orders_db",
+      "relevance_score": 0.88,
+      "sha256_prefix": "f6816dd0e8ae"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "logs",
+      "source_ref": "logs/billing_sync_worker#1",
+      "timestamp": "2026-12-22T07:03:20Z",
+      "title": "[ERROR] billing_sync_worker log event",
+      "content": "FATAL: remaining connection slots are reserved for non-replication superuser connections on gcp_cloudsql_orders_db.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.92,
+      "sha256_prefix": "d9d6510a3ca2"
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "logs",
+      "source_ref": "logs/billing_sync_worker#2",
+      "timestamp": "2026-12-22T07:04:10Z",
+      "title": "[WARN] billing_sync_worker log event",
+      "content": "Retry storm detected against invoice API (HTTP 429 Too Many Requests).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.78,
+      "sha256_prefix": "25776ad95919"
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "config",
+      "source_ref": "config/billing_sync_worker/infra/terraform/billing_worker.tfvars#1",
+      "timestamp": "2026-12-22T06:45:00Z",
+      "title": "Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)",
+      "content": "infra/terraform/billing_worker.tfvars: max_worker_concurrency changed from '8' -> '120'",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.89,
+      "sha256_prefix": "54c8739d58af"
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.621300Z",
+      "title": "Data platform dependency lineage (2 edges)",
+      "content": "billing_sync_worker --[queries]--> gcp_cloudsql_orders_db; gcp_cloudsql_orders_db --[feeds]--> settlement_ledger",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.85,
+      "sha256_prefix": "4dea0eee01e5"
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=1)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.63,
+      "sha256_prefix": "b51b3aa0e439"
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-097",
+      "timestamp": "2026-12-21T16:05:00Z",
+      "title": "Similar prior incident INC-2026-097 (score=1)",
+      "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "partner_webhook_poller",
+      "relevance_score": 0.63,
+      "sha256_prefix": "59aa852ba0a3"
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration",
+      "description": "Retrieved evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)) propagated downstream along dependency chain to cause observed failures.",
+      "suspected_component": "billing_sync_worker",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "supporting_evidence_ids": [
+        "EV-005",
+        "EV-002",
+        "EV-003",
+        "EV-004",
+        "EV-006",
+        "EV-007"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [
+        "Verified with 6 grounded evidence citations and 80% source coverage."
+      ],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Infrastructure pool or timeout misconfiguration (gcp_cloudsql_orders_db)",
+      "description": "Service configuration under-provisioned connection pools, slots, or concurrency limits. Observed in EV-002: Metric active_connections on gcp_cloudsql_orders_db.",
+      "suspected_component": "gcp_cloudsql_orders_db",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "CHALLENGED",
+      "confidence": 0.5,
+      "supporting_evidence_ids": [
+        "EV-002",
+        "EV-003",
+        "EV-004",
+        "EV-006"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-003"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'gcp_cloudsql_orders_db' (rank 1) sits downstream of failing component 'billing_sync_worker' (EV-003)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-3",
+      "title": "Alternative cause: Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
+      "description": "Competing change/event on gcp_cloudsql_orders_db (EV-001) could independently explain downstream alerts.",
+      "suspected_component": "gcp_cloudsql_orders_db",
+      "failure_class_id": "gcp_service_degradation",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [
+        "EV-001"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-003"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'gcp_cloudsql_orders_db' (rank 1) sits downstream of failing component 'billing_sync_worker' (EV-003).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2026-12-22T06:45:00Z",
+      "event_type": "CHANGE",
+      "component": "billing_sync_worker",
+      "summary": "Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars): infra/terraform/billing_worker.tfvars: max_worker_concurrency changed from '8' -> '120'",
+      "source_ref": "config/billing_sync_worker/infra/terraform/billing_worker.tfvars#1",
+      "evidence_id": "EV-005",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T07:01:00Z",
+      "event_type": "CHANGE",
+      "component": "gcp_cloudsql_orders_db",
+      "summary": "Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED): Resource projects/prod-data/instances/orders-sql-01 status=EXHAUSTED: GCP Cloud SQL max_connections=500 reached; connection pool saturated a",
+      "source_ref": "cloud/gcp_cloudsql_orders_db/projects/prod-data/instances/orders-sql-01#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T07:02:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "gcp_cloudsql_orders_db",
+      "summary": "Metric active_connections on gcp_cloudsql_orders_db: active_connections=500connections (baseline=120connections)",
+      "source_ref": "metrics/gcp_cloudsql_orders_db/active_connections#1",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T07:03:20Z",
+      "event_type": "FAILURE",
+      "component": "billing_sync_worker",
+      "summary": "[ERROR] billing_sync_worker log event: FATAL: remaining connection slots are reserved for non-replication superuser connections on gcp_cloudsql_orders_db.",
+      "source_ref": "logs/billing_sync_worker#1",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T07:04:10Z",
+      "event_type": "FAILURE",
+      "component": "billing_sync_worker",
+      "summary": "[WARN] billing_sync_worker log event: Retry storm detected against invoice API (HTTP 429 Too Many Requests).",
+      "source_ref": "logs/billing_sync_worker#2",
+      "evidence_id": "EV-004",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T07:05:00Z",
+      "event_type": "ALERT",
+      "component": "billing_sync_worker",
+      "summary": "HTTP 503/429 errors and Cloud SQL connection timeout on billing_sync_worker.",
+      "source_ref": "alerts/ALT-302",
+      "evidence_id": null,
+      "severity": "HIGH"
+    },
+    {
+      "timestamp": "2026-12-22T07:12:00Z",
+      "event_type": "ALERT",
+      "component": "settlement_ledger",
+      "summary": "Settlement ledger updates delayed >45m; billing reconciliation incomplete.",
+      "source_ref": "alerts/ALT-301",
+      "evidence_id": null,
+      "severity": "CRITICAL"
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-8a72adf4",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "gcp_service_degradation",
+    "playbook_version": "1.1.0",
+    "prompt_hash": "daf75b2851ae39b9",
+    "started_at": "2026-12-22T11:10:35.614377Z",
+    "completed_at": "2026-12-22T11:10:35.623711Z",
+    "wall_clock_ms": 11.1,
+    "total_tokens": 7360,
+    "prompt_tokens": 4990,
+    "completion_tokens": 2370,
+    "tool_calls_count": 6,
+    "investigation_loops": 1,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "decision_history": []
+}

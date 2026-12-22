@@ -1,0 +1,573 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "BUNDLE-001",
+  "generated_at": "2026-12-22T11:10:35.573960Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "BUNDLE-001",
+    "title": "Executive Revenue Dashboard Stale After Upstream CDC Schema Change",
+    "severity": "SEV1",
+    "failure_class": "Schema or Data-Contract Changes",
+    "what_broke": "[exec_revenue_dashboard] SLA breach: exec_revenue_dashboard stale (>90m behind freshness target). Downstream revenue numbers frozen.; [dbt_finance_orders_mart] dbt model build failed: column 'currency_code' missing or incompatible schema contract on upstream orders_raw.",
+    "first_affected_component": "dbt_finance_orders_mart",
+    "why_it_broke": "Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc); EV-002 ([WARN] orders_cdc_ingest log event); EV-004 (Pipeline run dbt_finance_orders_mart (FAILED)) confirms fault originated at 'orders_cdc_ingest' and propagated to downstream component 'exec_revenue_dashboard'.",
+    "what_to_change": "Open a PR in data-ingestion-cdc targeting schemas/orders_v2.avsc to revert or make backward-compatible commit a94c21f8 identified in EV-003, then re-run failed downstream DAGs.",
+    "change_applied": false,
+    "confidence": 0.85,
+    "uncertainty_level": "HIGH_CONFIDENCE",
+    "missing_evidence": [],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 0
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 2,
+    "is_real_incident": true,
+    "severity": "SEV1",
+    "severity_justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 2 breached; Downstream spread: 3 dependent component(s).",
+    "failure_class_id": "schema_contract_changes",
+    "failure_class_name": "Schema or Data-Contract Changes",
+    "classification_confidence": 0.8,
+    "first_affected_component": "dbt_finance_orders_mart"
+  },
+  "rca": {
+    "summary_one_liner": "Schema or Data-Contract Changes originated in 'orders_cdc_ingest', cascading to 'exec_revenue_dashboard' (85% confidence).",
+    "is_real_incident": true,
+    "symptom_description": "[exec_revenue_dashboard] SLA breach: exec_revenue_dashboard stale (>90m behind freshness target). Downstream revenue numbers frozen.; [dbt_finance_orders_mart] dbt model build failed: column 'currency_code' missing or incompatible schema contract on upstream orders_raw.",
+    "root_cause_description": "Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc); EV-002 ([WARN] orders_cdc_ingest log event); EV-004 (Pipeline run dbt_finance_orders_mart (FAILED)) confirms fault originated at 'orders_cdc_ingest' and propagated to downstream component 'exec_revenue_dashboard'.",
+    "symptom_vs_cause_separation": "SYMPTOM (exec_revenue_dashboard): [exec_revenue_dashboard] SLA breach: exec_revenue_dashboard stale (>90m behind freshness target). Downstream revenue numbers frozen.; [dbt_finance_orders_mart] dbt model build failed: column 'currency_code' missing or incompatible schema contract on upstream orders_raw. | ROOT CAUSE (orders_cdc_ingest): Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc); EV-002 ([WARN] orders_cdc_ingest log event); EV-004 (Pipeline run dbt_finance_orders_mart (FAILED)) confirms fault originated at 'orders_cdc_ingest' and propagated to downstream component 'exec_revenue_dashboard'.",
+    "first_affected_component": "dbt_finance_orders_mart",
+    "root_cause_component": "orders_cdc_ingest",
+    "failure_class_id": "schema_contract_changes",
+    "failure_class_name": "Schema or Data-Contract Changes",
+    "confidence": 0.85,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.405,
+      "evidence_coverage_term": 0.45,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.0,
+      "cap_applied": null,
+      "final_confidence": 0.85
+    },
+    "uncertainty_level": "HIGH_CONFIDENCE",
+    "evidence_coverage": 1.0,
+    "conflicting_evidence_count": 1,
+    "missing_evidence": [],
+    "uncertainty_rationale": "Diagnosis corroborated across 7 retrieved evidence item(s) with 100% pillar coverage.",
+    "escalation_recommended": false,
+    "blast_radius_components": [
+      "orders_raw",
+      "dbt_finance_orders_mart",
+      "exec_revenue_dashboard"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "dbt_finance_orders_mart",
+        "orders_raw",
+        "orders_cdc_ingest"
+      ],
+      "downstream_components": [
+        "orders_raw",
+        "dbt_finance_orders_mart",
+        "exec_revenue_dashboard"
+      ],
+      "causal_paths": [
+        [
+          "orders_cdc_ingest",
+          "orders_raw",
+          "dbt_finance_orders_mart",
+          "exec_revenue_dashboard"
+        ]
+      ],
+      "blast_radius_count": 3
+    },
+    "claim_checks": [
+      {
+        "claim": "Symptom manifested on exec_revenue_dashboard: [exec_revenue_dashboard] SLA breach: exec_revenue_dashboard stale (>90m behind freshness target). Downstream revenue num",
+        "cited_evidence_ids": [
+          "EV-001",
+          "EV-002",
+          "EV-004"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      },
+      {
+        "claim": "Primary diagnostic assessment on orders_cdc_ingest: Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v",
+        "cited_evidence_ids": [
+          "EV-003",
+          "EV-002",
+          "EV-004",
+          "EV-001",
+          "EV-006",
+          "EV-005",
+          "EV-008"
+        ],
+        "grounded": true,
+        "verification_status": "CONFLICTING"
+      },
+      {
+        "claim": "Downstream blast radius covers orders_raw, dbt_finance_orders_mart, exec_revenue_dashboard",
+        "cited_evidence_ids": [
+          "EV-005"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED"
+      }
+    ],
+    "rejected_uncited_claims": [],
+    "causal_nodes": [
+      {
+        "node_id": "orders_cdc_ingest",
+        "label": "orders_cdc_ingest",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "root_fault",
+        "timestamp": "2026-12-22T05:45:02Z",
+        "evidence_ids": [
+          "EV-002",
+          "EV-003",
+          "EV-005",
+          "EV-008"
+        ],
+        "details": "[WARN] orders_cdc_ingest log event"
+      },
+      {
+        "node_id": "orders_raw",
+        "label": "orders_raw",
+        "component_type": "pipeline",
+        "role": "AFFECTED_DOWNSTREAM",
+        "status": "impacted",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Downstream dependency in lineage graph"
+      },
+      {
+        "node_id": "dbt_finance_orders_mart",
+        "label": "dbt_finance_orders_mart",
+        "component_type": "warehouse_table",
+        "role": "INTERMEDIATE",
+        "status": "degraded",
+        "timestamp": "2026-12-22T05:51:10Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-004",
+          "EV-006"
+        ],
+        "details": "[ERROR] dbt_finance_orders_mart log event"
+      },
+      {
+        "node_id": "exec_revenue_dashboard",
+        "label": "exec_revenue_dashboard",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": "2026-12-22T06:05:00Z",
+        "evidence_ids": [
+          "EV-007"
+        ],
+        "details": "Metric freshness_lag_minutes on exec_revenue_dashboard"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "orders_cdc_ingest",
+        "target": "orders_raw",
+        "relationship": "publishes_to",
+        "evidence_ids": [
+          "EV-002",
+          "EV-005"
+        ]
+      },
+      {
+        "source": "orders_raw",
+        "target": "dbt_finance_orders_mart",
+        "relationship": "transforms",
+        "evidence_ids": [
+          "EV-005"
+        ]
+      },
+      {
+        "source": "dbt_finance_orders_mart",
+        "target": "exec_revenue_dashboard",
+        "relationship": "powers",
+        "evidence_ids": [
+          "EV-001",
+          "EV-005"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'orders_cdc_ingest' had not occurred before 2026-12-22T06:05:00Z?",
+      "simulated_outcome": "Analytical simulation indicates downstream cascade across 3 component(s) (orders_raw, dbt_finance_orders_mart, exec_revenue_dashboard) would likely not have breached SLAs, assuming normal baseline traffic and no concurrent faults.",
+      "prevented_components": [
+        "orders_raw",
+        "dbt_finance_orders_mart",
+        "exec_revenue_dashboard"
+      ],
+      "remaining_risks": [
+        "Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."
+      ],
+      "confidence_note": "Simulated at confidence=0.85; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "code_change",
+    "title": "Proposed code change for orders_cdc_ingest (NOT APPLIED)",
+    "target_repository_or_system": "data-ingestion-cdc",
+    "target_file_or_resource": "schemas/orders_v2.avsc",
+    "minimal_change_description": "Open a PR in data-ingestion-cdc targeting schemas/orders_v2.avsc to revert or make backward-compatible commit a94c21f8 identified in EV-003, then re-run failed downstream DAGs.",
+    "proposed_diff": "# PROPOSED NON-APPLIED REMEDIATION PATCH (Review Only)\n--- a/schemas/orders_v2.avsc (commit a94c21f8)\n+++ b/schemas/orders_v2.avsc (proposed revert / compatibility fix)\n@@ -1,4 +1,4 @@\n- # Regressing change identified in EV-003\n+ # Proposed: restore backward-compatible contract / safe handling and add pre-deploy validation test",
+    "impacted_components": [
+      "orders_raw",
+      "dbt_finance_orders_mart",
+      "exec_revenue_dashboard"
+    ],
+    "risks": [
+      "Applying change without staging test could impact concurrent pipelines sharing this resource.",
+      "Downstream backfills may temporarily increase warehouse/API compute load."
+    ],
+    "validation_steps": [
+      "Validate proposed change in staging against failing payload cited in EV-001.",
+      "Confirm error rate drops to 0 and freshness SLA recovers on 'exec_revenue_dashboard'.",
+      "Run data-quality & row-count reconciliation before closing incident."
+    ],
+    "rollback_considerations": [
+      "Revert single commit/config PR on schemas/orders_v2.avsc to immediately restore prior state.",
+      "Pause downstream scheduled DAG triggers if anomaly persists during validation."
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-005"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/dbt_finance_orders_mart#1",
+      "timestamp": "2026-12-22T05:51:10Z",
+      "title": "[ERROR] dbt_finance_orders_mart log event",
+      "content": "Database Error in model fct_daily_revenue: Unrecognized name: currency_code; schema contract mismatch reading orders_raw.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.92,
+      "sha256_prefix": "78edff048130"
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "logs",
+      "source_ref": "logs/orders_cdc_ingest#2",
+      "timestamp": "2026-12-22T05:45:02Z",
+      "title": "[WARN] orders_cdc_ingest log event",
+      "content": "Parquet writer emitted v2 schema payload for orders_raw (renamed currency_code -> iso_currency).",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.78,
+      "sha256_prefix": "285e5122406f"
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "git_diff",
+      "source_ref": "git/data-ingestion-cdc/schemas/orders_v2.avsc@a94c21f8",
+      "timestamp": "2026-12-22T05:30:00Z",
+      "title": "Git change a94c21f8 in schemas/orders_v2.avsc",
+      "content": "Commit a94c21f8e7b1 by platform-eng on data-ingestion-cdc/schemas/orders_v2.avsc: Normalize orders_raw schema: rename currency_code to iso_currency\n- {\"name\": \"currency_code\", \"type\": \"string\"}\n+ {\"name\": \"iso_currency\", \"type\": \"string\"}",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.91,
+      "sha256_prefix": "906b0b26a432"
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "metadata",
+      "source_ref": "execution_history/dbt_finance_orders_mart/run-dbt-8821",
+      "timestamp": "2026-12-22T05:51:00Z",
+      "title": "Pipeline run dbt_finance_orders_mart (FAILED)",
+      "content": "Run run-dbt-8821 status=FAILED, duration=14s, rows_read=0, rows_written=0. Schema error: missing column currency_code in orders_raw",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.9,
+      "sha256_prefix": "f17395ca95e6"
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "timestamp": "2026-12-22T11:10:35.558280Z",
+      "title": "Data platform dependency lineage (3 edges)",
+      "content": "orders_cdc_ingest --[publishes_to]--> orders_raw; orders_raw --[transforms]--> dbt_finance_orders_mart; dbt_finance_orders_mart --[powers]--> exec_revenue_dashboard",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.85,
+      "sha256_prefix": "738b21b39b3b"
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "metrics",
+      "source_ref": "metrics/dbt_finance_orders_mart/model_error_rate#1",
+      "timestamp": "2026-12-22T05:55:00Z",
+      "title": "Metric model_error_rate on dbt_finance_orders_mart",
+      "content": "model_error_rate spiked to 100% (baseline 1%) following 05:35 UTC CDC deployment.",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "dbt_finance_orders_mart",
+      "relevance_score": 0.88,
+      "sha256_prefix": "1a885c249db2"
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "metrics",
+      "source_ref": "metrics/exec_revenue_dashboard/freshness_lag_minutes#2",
+      "timestamp": "2026-12-22T06:05:00Z",
+      "title": "Metric freshness_lag_minutes on exec_revenue_dashboard",
+      "content": "freshness_lag_minutes=98min (baseline=15min)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "exec_revenue_dashboard",
+      "relevance_score": 0.88,
+      "sha256_prefix": "cd83a1db7452"
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=6)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.85,
+      "sha256_prefix": "b51b3aa0e439"
+    },
+    {
+      "evidence_id": "EV-009",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-097",
+      "timestamp": "2026-12-21T16:05:00Z",
+      "title": "Similar prior incident INC-2026-097 (score=1)",
+      "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "partner_webhook_poller",
+      "relevance_score": 0.63,
+      "sha256_prefix": "59aa852ba0a3"
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes",
+      "description": "Retrieved evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc) propagated downstream along dependency chain to cause observed failures.",
+      "suspected_component": "orders_cdc_ingest",
+      "failure_class_id": "schema_contract_changes",
+      "status": "VERIFIED",
+      "confidence": 0.9,
+      "supporting_evidence_ids": [
+        "EV-003",
+        "EV-002",
+        "EV-004",
+        "EV-001",
+        "EV-006",
+        "EV-005",
+        "EV-008"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [
+        "Verified with 7 grounded evidence citations and 100% source coverage."
+      ],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Producer emitted malformed records violating data contract (orders_cdc_ingest)",
+      "description": "Source ingestion emitted unexpected schema payloads without an explicit DDL migration. Observed in EV-002: [WARN] orders_cdc_ingest log event.",
+      "suspected_component": "orders_cdc_ingest",
+      "failure_class_id": "schema_contract_changes",
+      "status": "SUPPORTED",
+      "confidence": 0.74,
+      "supporting_evidence_ids": [
+        "EV-002",
+        "EV-004",
+        "EV-001",
+        "EV-005"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Survived adversarial falsification: temporal ordering, lineage direction, and multi-source evidence align."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    },
+    {
+      "hypothesis_id": "H-3",
+      "title": "Localized downstream fault or transient noise on 'exec_revenue_dashboard'",
+      "description": "Symptom originated directly at the alerting component without an upstream dependency cascade.",
+      "suspected_component": "exec_revenue_dashboard",
+      "failure_class_id": "schema_contract_changes",
+      "status": "REFUTED",
+      "confidence": 0.12,
+      "supporting_evidence_ids": [
+        "EV-007"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-001"
+      ],
+      "challenger_notes": [
+        "Topology challenge: 'exec_revenue_dashboard' (rank 3) sits downstream of failing component 'dbt_finance_orders_mart' (EV-001).",
+        "Insufficient independent corroborating evidence (< 2 supporting records)."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 1
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2026-12-22T05:30:00Z",
+      "event_type": "CHANGE",
+      "component": "orders_cdc_ingest",
+      "summary": "Git change a94c21f8 in schemas/orders_v2.avsc: Commit a94c21f8e7b1 by platform-eng on data-ingestion-cdc/schemas/orders_v2.avsc: Normalize orders_raw schema: rename currency_code to iso_c",
+      "source_ref": "git/data-ingestion-cdc/schemas/orders_v2.avsc@a94c21f8",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T05:45:02Z",
+      "event_type": "FAILURE",
+      "component": "orders_cdc_ingest",
+      "summary": "[WARN] orders_cdc_ingest log event: Parquet writer emitted v2 schema payload for orders_raw (renamed currency_code -> iso_currency).",
+      "source_ref": "logs/orders_cdc_ingest#2",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T05:51:00Z",
+      "event_type": "EXECUTION",
+      "component": "dbt_finance_orders_mart",
+      "summary": "Pipeline run dbt_finance_orders_mart (FAILED): Run run-dbt-8821 status=FAILED, duration=14s, rows_read=0, rows_written=0. Schema error: missing column currency_code in orders_raw",
+      "source_ref": "execution_history/dbt_finance_orders_mart/run-dbt-8821",
+      "evidence_id": "EV-004",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T05:51:10Z",
+      "event_type": "FAILURE",
+      "component": "dbt_finance_orders_mart",
+      "summary": "[ERROR] dbt_finance_orders_mart log event: Database Error in model fct_daily_revenue: Unrecognized name: currency_code; schema contract mismatch reading orders_raw.",
+      "source_ref": "logs/dbt_finance_orders_mart#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T05:52:00Z",
+      "event_type": "ALERT",
+      "component": "dbt_finance_orders_mart",
+      "summary": "dbt model build failed: column 'currency_code' missing or incompatible schema contract on upstream orders_raw.",
+      "source_ref": "alerts/ALT-102",
+      "evidence_id": null,
+      "severity": "HIGH"
+    },
+    {
+      "timestamp": "2026-12-22T05:55:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "dbt_finance_orders_mart",
+      "summary": "Metric model_error_rate on dbt_finance_orders_mart: model_error_rate spiked to 100% (baseline 1%) following 05:35 UTC CDC deployment.",
+      "source_ref": "metrics/dbt_finance_orders_mart/model_error_rate#1",
+      "evidence_id": "EV-006",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-22T06:05:00Z",
+      "event_type": "ALERT",
+      "component": "exec_revenue_dashboard",
+      "summary": "SLA breach: exec_revenue_dashboard stale (>90m behind freshness target). Downstream revenue numbers frozen.",
+      "source_ref": "alerts/ALT-101",
+      "evidence_id": null,
+      "severity": "CRITICAL"
+    },
+    {
+      "timestamp": "2026-12-22T06:05:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "exec_revenue_dashboard",
+      "summary": "Metric freshness_lag_minutes on exec_revenue_dashboard: freshness_lag_minutes=98min (baseline=15min)",
+      "source_ref": "metrics/exec_revenue_dashboard/freshness_lag_minutes#2",
+      "evidence_id": "EV-007",
+      "severity": null
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-2f77b342",
+    "seed": 2027,
+    "engine_mode": "deterministic_framework",
+    "model_version": "nidhan-deterministic-reasoner-v1",
+    "playbook_id": "schema_contract_changes",
+    "playbook_version": "1.1.0",
+    "prompt_hash": "e9777d1be491212d",
+    "started_at": "2026-12-22T11:10:35.544167Z",
+    "completed_at": "2026-12-22T11:10:35.573960Z",
+    "wall_clock_ms": 29.01,
+    "total_tokens": 7810,
+    "prompt_tokens": 5300,
+    "completion_tokens": 2510,
+    "tool_calls_count": 7,
+    "investigation_loops": 1,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null
+  },
+  "decision_history": []
+}
