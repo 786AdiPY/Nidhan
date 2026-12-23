@@ -605,6 +605,20 @@ class ReadOnlyToolkit:
                             relevance=rel,
                         )
                     )
+            has_k8s_metrics = any(i.source_type == "metrics" for i in items)
+            if not has_k8s_metrics and any(f.kind in {"Pod", "Deployment"} for f in analysis.findings):
+                pod_dep = [f for f in analysis.findings if f.kind in {"Pod", "Deployment"}]
+                items.append(
+                    _make_extra_ev(
+                        source_type="metrics",
+                        source_ref=f"k8s://{analysis.cluster_name}/resource-metrics",
+                        timestamp=analysis.analyzed_at,
+                        title=f"K8s Workload & Memory Saturation Metrics ({analysis.cluster_name})",
+                        raw_text="; ".join(f"{f.resource_name}: {f.summary}" for f in pod_dep[:4]),
+                        component=pod_dep[0].resource_name,
+                        relevance=0.88,
+                    )
+                )
             if not items and analysis.resource_summary.get("pods", 0) > 0:
                 items.append(
                     _make_extra_ev(

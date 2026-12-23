@@ -690,3 +690,134 @@ def test_extensibility_hooks_permissions_policies_and_approval_gate() -> None:
     finally:
         client.delete("/api/hooks/hook-test-deny-git")
         client.delete("/api/hooks/hook-test-require-note")
+
+
+def test_eval_center_k8s_classification_no_memory_poisoning_and_persistence() -> None:
+    from pathlib import Path
+    from backend.persistence import ArtifactPersistence
+
+    # Seed an inconclusive prior memory containing the word "conflicting" to verify Challenger ignores prior_incident recalls
+    prior_uncertain = {
+        "title": "Checkout API OOMKilled With Conflicting Baseline",
+        "alerts": [
+            {
+                "timestamp": "2026-12-22T09:00:00Z",
+                "component": "checkout-api",
+                "severity": "MEDIUM",
+                "message": "transient OOM check",
+                "sla_breach": False,
+            }
+        ],
+        "metrics": [
+            {"timestamp": "2026-12-22T09:00:00Z", "component": "checkout-api", "metric": "mem", "value": "conflicting within baseline"}
+        ],
+    }
+    r_seed = client.post("/api/incidents/ingest", json={"bundle": prior_uncertain, "run_async": False})
+    assert r_seed.status_code == 200
+
+    # Now evaluate a real EKS OOMKilled + 502 alert case with held-out ground truth
+    eks_eval = client.post(
+        "/api/testing/run",
+        json={
+            "custom_bundle": {
+                "title": "Checkout API EKS OOMKilled",
+                "alerts": [
+                    {
+                        "timestamp": "2026-12-23T05:00:00Z",
+                        "component": "checkout-api",
+                        "severity": "CRITICAL",
+                        "message": "502 Bad Gateway OOMKilled",
+                        "sla_breach": True,
+                    }
+                ],
+                "kubernetes": {
+                    "cluster": "eks-prod-reg",
+                    "provider": "aws_eks",
+                    "pods": [
+                        {
+                            "name": "checkout-api-pod-99",
+                            "namespace": "prod",
+                            "deployment": "checkout-api",
+                            "status": "OOMKilled",
+                            "exit_code": 137,
+                            "restarts": 5,
+                        }
+                    ],
+                    "deployments": [
+                        {
+                            "name": "checkout-api",
+                            "namespace": "prod",
+                            "desired_replicas": 3,
+                            "ready_replicas": 1,
+                            "memory_limit": "256Mi",
+                            "previous_memory_limit": "512Mi",
+                        }
+                    ],
+                },
+            },
+            "ground_truth": {
+                "expected_failure_class_id": "infrastructure_config_changes",
+                "expected_root_cause_component": "checkout-api",
+                "expected_keywords": ["oomkilled", "checkout-api", "256mi"],
+            },
+        },
+    )
+    assert eks_eval.status_code == 200
+    payload = eks_eval.json()
+    ev = payload["evaluation"]
+    inc = payload["incident"]
+    assert ev["overall_score"] == 100.0
+    assert ev["failure_class_match"] is True
+    assert ev["component_match"] is True
+    assert ev["uncertainty_calibrated"] is True
+    assert inc["rca"]["confidence"] >= 0.7
+    for h in inc["hypotheses"]:
+        assert not any(eid in h["contradicting_evidence_ids"] for eid in [e["evidence_id"] for e in inc["evidence_ledger"] if e["source_type"] == "prior_incident"])
+
+    # Verify Eval Center persisted evaluation into SQLite
+    persisted_ids = {e.eval_id for e in ArtifactPersistence(Path(".platform_data")).load_evaluations()}
+    assert ev["eval_id"] in persisted_ids
+
+
+def test_azure_aks_generic_fallback_classification_and_empty_bundle() -> None:
+    r_az = client.post(
+        "/api/testing/run",
+        json={
+            "custom_bundle": {
+                "title": "Intermittent Azure AKS Payment Latency With Healthy DB Baseline",
+                "alerts": [
+                    {
+                        "timestamp": "2026-12-23T03:00:00Z",
+                        "component": "aks-payments",
+                        "severity": "MEDIUM",
+                        "message": "Brief p99 latency spike 1400ms",
+                        "sla_breach": False,
+                    }
+                ],
+                "metrics": [
+                    {
+                        "timestamp": "2026-12-23T03:00:00Z",
+                        "component": "aks-payments",
+                        "metric": "cpu",
+                        "value": "within baseline normal 0 errors",
+                    }
+                ],
+            },
+            "ground_truth": {
+                "expected_failure_class_id": "generic_fallback",
+                "expected_root_cause_component": "aks-payments",
+                "expected_keywords": ["latency", "uncertain"],
+                "expected_uncertain": True,
+            },
+        },
+    )
+    assert r_az.status_code == 200
+    ev_az = r_az.json()["evaluation"]
+    assert ev_az["failure_class_predicted"] == "generic_fallback"
+    assert ev_az["failure_class_match"] is True
+    assert ev_az["uncertainty_calibrated"] is True
+
+    # Empty custom bundle dict must still execute safely instead of returning HTTP 400
+    r_empty = client.post("/api/testing/run", json={"custom_bundle": {}})
+    assert r_empty.status_code == 200
+    assert r_empty.json()["incident"]["remediation"]["applied"] is False

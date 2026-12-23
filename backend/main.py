@@ -452,7 +452,7 @@ def run_evaluation(req: EvalRunRequest) -> dict[str, Any]:
             raise HTTPException(status_code=404, detail=f"Sample bundle {req.bundle_id} not found")
         gt = req.ground_truth or GROUND_TRUTH_CATALOG.get(req.bundle_id)
         bundle_id = req.bundle_id
-    elif req.custom_bundle:
+    elif req.custom_bundle is not None:
         bundle = req.custom_bundle
         bundle_id = str(bundle.get("bundle_id") or f"CUSTOM-{uuid.uuid4().hex[:6].upper()}")
         gt = req.ground_truth
@@ -469,6 +469,7 @@ def run_evaluation(req: EvalRunRequest) -> dict[str, Any]:
     if gt:
         eval_result = evaluate_against_ground_truth(inc, bundle_id, inc.title, gt)
         store.evaluations.insert(0, eval_result)
+        store.persistence.save_evaluation(eval_result)
 
     return {
         "incident": inc.model_dump(),

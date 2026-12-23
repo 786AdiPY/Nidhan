@@ -95,8 +95,8 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="GCP Service Degradation or Misconfiguration",
         description="BigQuery slot starvation, Cloud SQL connection exhaustion, Pub/Sub backlog, GCS outage, or Dataflow quota limits.",
         version="1.1.0",
-        signal_keywords=["gcp", "bigquery", "cloud sql", "pubsub", "pub/sub", "dataflow", "gcs", "cloud run", "quota", "slot", "region", "service unavailable", "connection pool", "503", "aws", "cloudwatch", "rds", "eks", "lambda", "dynamodb", "azure", "azure monitor", "aks"],
-        preferred_tools=["check_cloud_status", "fetch_metrics", "query_logs", "fetch_config_history", "inspect_k8s_telemetry", "trace_lineage"],
+        signal_keywords=["gcp", "bigquery", "cloud sql", "pubsub", "pub/sub", "dataflow", "gcs", "cloud run", "cloud monitoring", "quota", "slot", "region", "service unavailable", "connection pool", "503"],
+        preferred_tools=["check_cloud_status", "fetch_metrics", "query_logs", "fetch_config_history", "trace_lineage"],
         diagnostic_checks=[
             "Check cloud service status, quota saturation, and regional incidents",
             "Correlate connection/slot metrics with downstream timeouts",
@@ -149,7 +149,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Infrastructure or Configuration Changes",
         description="Terraform/Helm drift, environment variable overrides, memory limits, concurrency flags, or routing misconfigurations.",
         version="1.1.0",
-        signal_keywords=["terraform", "helm", "config", "env", "flag", "yaml", "memory limit", "cpu limit", "concurrency", "timeout", "rollback", "deployment", "k8s", "kubernetes", "pod", "crashloopbackoff", "oomkilled", "imagepullbackoff", "hpa", "configmap", "kubelet", "ingress"],
+        signal_keywords=["terraform", "helm", "config", "env", "flag", "yaml", "memory limit", "memory_limit", "previous_memory_limit", "cpu limit", "concurrency", "timeout", "rollback", "deployment", "k8s", "kubernetes", "eks", "aks", "gke", "pod", "pods", "crashloopbackoff", "oomkilled", "imagepullbackoff", "hpa", "configmap", "kubelet", "ingress", "ready_replicas", "exit_code"],
         preferred_tools=["fetch_config_history", "read_git_diff", "query_logs", "fetch_metrics", "inspect_k8s_telemetry", "analyze_k8s_config", "trace_lineage"],
         diagnostic_checks=[
             "Inspect recent infrastructure/configuration diffs prior to failure onset",
@@ -293,7 +293,8 @@ class PlaybookRegistry:
                 raw = json.loads(self._persist_path.read_text(encoding="utf-8"))
                 for item in raw:
                     pb = PlaybookDefinition(**item)
-                    self._playbooks[pb.class_id] = pb
+                    if pb.class_id not in self._playbooks:
+                        self._playbooks[pb.class_id] = pb
             except Exception:
                 pass
 

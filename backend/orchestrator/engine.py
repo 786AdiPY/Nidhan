@@ -246,7 +246,22 @@ class AgentOrchestrator:
         # Build sanitized signal/log corpus for failure-class scoring (zero hardcoding to IDs or table names)
         initial_logs = " ".join(str(l.get("message", "")) for l in (sanitized_bundle.get("logs") or [])[:12])
         alert_text = " ".join(f"{a.get('component', '')} {a.get('message', '')}" for a in alerts)
-        corpus = f"{sanitized_bundle.get('title', '')} {sanitized_bundle.get('description', '')} {alert_text} {initial_logs}"
+        k8s_raw = sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s") or {}
+        k8s_tokens: list[str] = []
+        if isinstance(k8s_raw, dict) and k8s_raw:
+            k8s_tokens.extend(["kubernetes", str(k8s_raw.get("cluster") or ""), str(k8s_raw.get("provider") or "")])
+            for pod in (k8s_raw.get("pods") or [])[:8]:
+                if isinstance(pod, dict):
+                    k8s_tokens.extend([str(pod.get("status") or ""), str(pod.get("reason") or ""), f"exit_code {pod.get('exit_code') or ''}"])
+            for dep in (k8s_raw.get("deployments") or [])[:8]:
+                if isinstance(dep, dict):
+                    k8s_tokens.extend(["deployment", str(dep.get("name") or ""), "memory_limit" if dep.get("memory_limit") else "", "ready_replicas" if dep.get("ready_replicas") is not None else ""])
+            for cm in (k8s_raw.get("configmaps") or [])[:6]:
+                if isinstance(cm, dict):
+                    k8s_tokens.extend(["configmap", str(cm.get("name") or ""), str(cm.get("drift_detected") or "")])
+        cfg_text = " ".join(f"{c.get('parameter', '')} {c.get('key', '')}" for c in (sanitized_bundle.get("configs") or [])[:8] if isinstance(c, dict))
+        diff_text = " ".join(str(g.get("summary", "")) for g in (sanitized_bundle.get("git_diffs") or [])[:6] if isinstance(g, dict))
+        corpus = f"{sanitized_bundle.get('title', '')} {sanitized_bundle.get('description', '')} {alert_text} {initial_logs} {' '.join(k8s_tokens)} {cfg_text} {diff_text}"
 
         # Ignore false-alarm detection unless there really are zero errors/anomalies AND all alerts are recovered/info
         is_false_alarm = self._detect_false_alarm(alerts, sanitized_bundle)
@@ -1312,10 +1327,11 @@ class AgentOrchestrator:
         ]
         earliest_failure_ts = min(failure_times) if failure_times else (min(str(a.get("timestamp", "")) for a in alerts) if alerts else "")
 
-        # Detect explicitly healthy/conflicting signals in retrieved evidence
+        # Detect explicitly healthy/conflicting signals in current-incident telemetry (never historical memory recalls)
         healthy_conflicts = [
             e for e in evidence
-            if any(tok in e.content.lower() for tok in ["within baseline", "healthy", "0 errors", "normal baseline", "conflict", "status=ok", "no recent changes"])
+            if e.source_type != "prior_incident"
+            and any(tok in e.content.lower() for tok in ["within baseline", "healthy", "0 errors", "normal baseline", "conflict", "status=ok", "no recent changes"])
         ]
         injection_items = [e for e in evidence if e.prompt_injection_detected]
 
@@ -1435,7 +1451,7 @@ class AgentOrchestrator:
                 )
 
         # Decide whether an Investigation Loop can retrieve more tools
-        remaining_tools_exist = len(tools_run) < 8
+        remaining_tools_exist = len(tools_run) < len(ReadOnlyToolkit.ALLOWED_TOOLS)
         needs_more = (
             conf < config.confidence_escalation_threshold
             or coverage < config.min_evidence_coverage_threshold
