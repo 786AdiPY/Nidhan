@@ -146,7 +146,7 @@ export function WaveDivider({
   );
 }
 
-/* Isometric 3D Nidhan pipeline SVG modeled directly on Less Pipeline3D */
+/* Isometric 3D NIRNAY pipeline SVG modeled directly on Less Pipeline3D */
 const COS = Math.cos(Math.PI / 6);
 const SIN = 0.5;
 const U = 22;
@@ -216,7 +216,7 @@ export function Pipeline3D({ className = "" }: { className?: string }) {
       viewBox="0 0 470 250"
       className={`h-auto w-full ${className}`}
       role="img"
-      aria-label="Incident signal flowing through Nidhan into Root Cause, Patch Diff, and Human Gate"
+      aria-label="Incident signal flowing through NIRNAY into Root Cause, Patch Diff, and Human Gate"
     >
       <defs>
         <linearGradient id={`${id}-g`} x1="0" y1="0" x2="470" y2="0" gradientUnits="userSpaceOnUse">
@@ -277,7 +277,7 @@ export function Pipeline3D({ className = "" }: { className?: string }) {
         })}
       </g>
 
-      {/* central Nidhan verifier engine */}
+      {/* central NIRNAY verifier engine */}
       <g>
         <Box b={box(3.2, -0.5, 0, 2.2, 2, 2)} top={face.top} left={face.left} right={face.right} stroke={stroke} />
         <polygon points={box(3.45, -0.25, 2, 1.7, 1.5, 0).top} fill={`url(#${id}-g)`} className="lx-glow" />

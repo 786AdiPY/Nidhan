@@ -1,1 +1,1 @@
-"""Nidhan — Self-Healing Incident Intelligence Platform backend package."""
+"""NIRNAY — Self-Healing Incident Intelligence Platform backend package."""

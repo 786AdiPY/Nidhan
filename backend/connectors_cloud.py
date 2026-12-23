@@ -30,7 +30,7 @@ def probe_connector_status(conn: ConnectorConfig, test_live_network: bool = Fals
             try:
                 req = urllib.request.Request(
                     "https://api.github.com/rate_limit",
-                    headers={"Authorization": f"Bearer {tok.strip()}", "User-Agent": "Nidhan-ReadOnly"},
+                    headers={"Authorization": f"Bearer {tok.strip()}", "User-Agent": "NIRNAY-ReadOnly"},
                 )
                 with urllib.request.urlopen(req, timeout=3) as resp:
                     if resp.status == 200:

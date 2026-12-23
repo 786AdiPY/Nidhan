@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-Write-Host "=== Nidhan: One-Command Setup ===" -ForegroundColor Cyan
+Write-Host "=== NIRNAY: One-Command Setup ===" -ForegroundColor Cyan
 
 python -m pip install -r requirements.txt
 Set-Location frontend

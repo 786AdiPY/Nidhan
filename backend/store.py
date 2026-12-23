@@ -90,7 +90,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.91,
         "created_at": "2026-12-18T11:20:00Z",
-        "approved_by": "r.sharma@nidhan.ops",
+        "approved_by": "r.sharma@nirnay.ops",
     },
     {
         "incident_id": "INC-2026-094",
@@ -104,7 +104,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.87,
         "created_at": "2026-12-20T02:40:00Z",
-        "approved_by": "k.patel@nidhan.ops",
+        "approved_by": "k.patel@nirnay.ops",
     },
     {
         "incident_id": "INC-2026-097",
@@ -118,7 +118,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
         "outcome": "APPROVED",
         "confidence": 0.89,
         "created_at": "2026-12-21T16:05:00Z",
-        "approved_by": "a.menon@nidhan.ops",
+        "approved_by": "a.menon@nirnay.ops",
     },
 ]
 

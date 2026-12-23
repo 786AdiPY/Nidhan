@@ -174,7 +174,7 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
         )
 
     declaration = {
-        "platform": "Nidhan — Self-Healing Incident Intelligence Platform",
+        "platform": "NIRNAY — Self-Healing Incident Intelligence Platform",
         "generated_at": utc_now_iso(),
         "default_engine_mode": config.engine_mode,
         "model_version": config.model_name,
@@ -197,7 +197,7 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
     (target / "usage_declaration.json").write_text(json.dumps(declaration, indent=2), encoding="utf-8")
 
     md_lines = [
-        "# Nidhan — Usage Declaration",
+        "# NIRNAY — Usage Declaration",
         "",
         f"- **Default Engine Mode:** `{config.engine_mode}`",
         f"- **Model Version:** `{config.model_name}`",
@@ -217,10 +217,10 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Nidhan Incident Intelligence CLI")
+    parser = argparse.ArgumentParser(description="NIRNAY Incident Intelligence CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    run_p = sub.add_parser("run", help="Run Nidhan on any incident bundle JSON file")
+    run_p = sub.add_parser("run", help="Run NIRNAY on any incident bundle JSON file")
     run_p.add_argument("bundle", type=Path, help="Path to incident bundle JSON file")
     run_p.add_argument("--out", type=Path, default=Path("deliverables/custom"), help="Output directory for approval package & trace")
 

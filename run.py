@@ -22,7 +22,7 @@ def main() -> None:
 
     host = os.getenv("HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
-    print(f"Starting Nidhan Incident Intelligence Platform at http://{host}:{port}")
+    print(f"Starting NIRNAY Incident Intelligence Platform at http://{host}:{port}")
     uvicorn.run("backend.main:app", host=host, port=port, reload=False)
 
 

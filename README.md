@@ -1,4 +1,4 @@
-# Nidhan — Self-Healing Incident Intelligence Platform
+# NIRNAY — Self-Healing Incident Intelligence Platform
 
 An evidence-grounded, read-only agentic incident intelligence framework that ingests abnormal signals from data platforms, investigates across logs, metrics, pipeline metadata, Git diffs, config history, cloud/IAM events, source data, and prior incidents, challenges its own hypotheses, and stops at a mandatory human approval gate.
 
@@ -28,7 +28,7 @@ python run.py
 ```
 Open `http://127.0.0.1:8000` in your browser.
 
-### Run Nidhan CLI on Any Incident Bundle JSON
+### Run NIRNAY CLI on Any Incident Bundle JSON
 ```bash
 python -m backend.cli run path/to/incident_bundle.json --out deliverables/custom
 ```

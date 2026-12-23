@@ -15,11 +15,9 @@ import {
 } from "lucide-react";
 import type { ConnectorConfig, DashboardSummary, LlmStatus } from "../types";
 import type { ExperienceMode, OpsPageId } from "../components/SidebarNav";
-import { Pipeline3D, WaveDivider, Waves } from "../components/SeaVisuals";
+import { Pipeline3D } from "../components/SeaVisuals";
 import { Terminal } from "lucide-react";
 
-const CREAM = "#F0F0E1";
-const WHITE = "#FFFFFF";
 const d = (s: number) => ({ "--d": `${s}s` }) as CSSProperties;
 
 const WORKFLOW_LENSES = [
@@ -230,9 +228,6 @@ function LensPreview({
       >
         <p className="font-mono text-[11px] font-semibold tracking-wider text-[#84D8EB] uppercase">{lens.role}</p>
         <p className="mt-1.5 text-2xl font-bold tracking-tight md:text-3xl">{lens.headline}</p>
-        <svg aria-hidden className="absolute right-0 bottom-0 h-16 w-2/3 opacity-20" viewBox="0 0 300 60" preserveAspectRatio="none">
-          <path d="M0 40 C 50 20, 100 20, 150 40 S 250 60, 300 40 V60 H0 Z" fill="#FFFFFF" />
-        </svg>
       </div>
 
       <p className="mt-4 text-sm leading-relaxed text-[#334155]">{lens.summary}</p>
@@ -348,7 +343,7 @@ export function ProductOverview({
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F0F0E1] text-[#162544]">
       {/* 1. Living Sea Hero (modeled on Less SeaHero) */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#E3F4F8] via-[#ECF5EB] to-[#F0F0E1] pt-16 pb-10 md:pt-24 md:pb-12">
+      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#E3F4F8] via-[#ECF5EB] to-white pt-16 pb-16 md:pt-24 md:pb-20">
         <div
           aria-hidden
           className="pointer-events-none absolute -top-36 left-1/2 -z-10 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.42),transparent)]"
@@ -414,18 +409,6 @@ export function ProductOverview({
             </button>
           </div>
         </div>
-
-        {/* Animated shoreline waves */}
-        <Waves
-          className="bottom-0 z-0 h-[260px] sm:h-[340px] md:h-[440px]"
-          layers={[
-            { fill: "#84D8EB", opacity: 0.24, dur: 28, height: "94%", shape: 1 },
-            { fill: "#4489BE", opacity: 0.14, dur: 22, height: "78%", reverse: true, shape: 2 },
-            { fill: "#84D8EB", opacity: 0.35, dur: 17, height: "58%", shape: 0 },
-            { fill: "#FFFFFF", opacity: 0.6, dur: 14, height: "38%", reverse: true, shape: 1 },
-            { fill: CREAM, dur: 19, height: "20%", shape: 2 },
-          ]}
-        />
 
         {/* Floating Perspective Stage: 1 Incident Bundle -> 3 Grounded Artifacts */}
         <div className="relative z-10 mx-auto mt-12 h-[320px] max-w-5xl sm:h-[380px] md:mt-16 md:h-[430px]">
@@ -516,8 +499,6 @@ export function ProductOverview({
         </div>
       </section>
 
-      <WaveDivider from={CREAM} to={WHITE} />
-
       {/* 2. Interactive Stage Switcher (modeled on Less SeaLenses) */}
       <section className="relative overflow-hidden bg-white py-16 md:py-24">
         <div
@@ -581,7 +562,7 @@ export function ProductOverview({
                 <span key={c} className="size-2.5 rounded-full" style={{ background: c }} />
               ))}
               <span className="mx-auto rounded-full bg-[#F0F0E1] px-4 py-1 font-mono text-xs text-[#475569]">
-                nidhan.ops/console · {activeLens.slug}
+                nirnay.ops/console · {activeLens.slug}
               </span>
             </div>
             <LensPreview
@@ -595,8 +576,6 @@ export function ProductOverview({
           </div>
         </div>
       </section>
-
-      <WaveDivider from={WHITE} to={CREAM} />
 
       {/* 3. Calm Capabilities & Guardrails Summary */}
       <section className="bg-[#F0F0E1] py-16 md:py-20">
@@ -644,16 +623,7 @@ export function ProductOverview({
       </section>
 
       {/* 4. Deep Cobalt Navy Closing Pipeline3D + CTA + Footer (modeled on Less SeaCta + SeaFooter) */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#2C4A8F] to-[#162544] pt-36 pb-24 text-white md:pt-44 md:pb-32">
-        <Waves
-          className="top-0 h-28 md:h-32"
-          flip
-          layers={[
-            { fill: "#4489BE", opacity: 0.45, dur: 24, height: "100%", shape: 2 },
-            { fill: "#84D8EB", opacity: 0.65, dur: 17, height: "78%", reverse: true, shape: 1 },
-            { fill: CREAM, dur: 21, height: "54%", shape: 0 },
-          ]}
-        />
+      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#2C4A8F] to-[#162544] pt-20 pb-24 text-white md:pt-28 md:pb-28">
         <div
           aria-hidden
           className="pointer-events-none absolute bottom-0 left-1/2 -z-10 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.22),transparent)]"
@@ -694,7 +664,7 @@ export function ProductOverview({
             <span className="grid size-7 place-items-center rounded-lg bg-[#2C4A8F] border border-white/20">
               <FileSearch className="w-4 h-4 text-[#84D8EB]" />
             </span>
-            <span className="font-bold tracking-tight">Nidhan</span>
+            <span className="font-bold tracking-tight">NIRNAY</span>
             <span className="text-white/55 ml-1">One signal. Grounded answers. Human gate.</span>
           </div>
           <nav aria-label="Footer" className="flex items-center gap-6">

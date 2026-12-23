@@ -66,7 +66,7 @@ DEFAULT_HOOK_RULES: list[HookRule] = [
 
 class HookEngine:
     """
-    Aurora-inspired extensibility hooks engine for Nidhan.
+    Aurora-inspired extensibility hooks engine for NIRNAY.
 
     Evaluates deterministic, auditable policies across three hook scopes:
     1. `tool_permission`: Pre-execution checks for tool allowlists / blocks.

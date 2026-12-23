@@ -2,16 +2,16 @@
   "incident_id": "BUNDLE-004",
   "title": "IAM Service Account Permission Revocation (With Embedded Secrets Redaction)",
   "reproducibility": {
-    "run_id": "RUN-40c1f07c",
+    "run_id": "RUN-c5731626",
     "seed": 2027,
-    "engine_mode": "deterministic_framework",
-    "model_version": "nidhan-deterministic-reasoner-v1",
+    "engine_mode": "gemini_agentic_fallback",
+    "model_version": "gemini-2.5-flash (fallback: no API key)",
     "playbook_id": "auth_permissions_connectivity",
     "playbook_version": "1.1.0",
-    "prompt_hash": "2bd29f6c0945922a",
-    "started_at": "2026-12-22T11:10:35.631780Z",
-    "completed_at": "2026-12-22T11:10:35.649915Z",
-    "wall_clock_ms": 15.03,
+    "prompt_hash": "910f678d2178d75a",
+    "started_at": "2026-12-23T03:30:30.790277Z",
+    "completed_at": "2026-12-23T03:30:30.792289Z",
+    "wall_clock_ms": 6.22,
     "total_tokens": 11320,
     "prompt_tokens": 7680,
     "completion_tokens": 3640,
@@ -26,7 +26,7 @@
   "tool_calls": [
     {
       "call_id": "TC-001",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "query_logs",
       "access_mode": "READ_ONLY",
@@ -34,7 +34,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 9.05,
+      "latency_ms": 8.4,
       "evidence_ids_returned": [
         "EV-001",
         "EV-002"
@@ -45,7 +45,7 @@
     },
     {
       "call_id": "TC-002",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "check_cloud_status",
       "access_mode": "READ_ONLY",
@@ -53,7 +53,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.5,
+      "latency_ms": 8.21,
       "evidence_ids_returned": [
         "EV-003"
       ],
@@ -63,7 +63,7 @@
     },
     {
       "call_id": "TC-003",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "fetch_config_history",
       "access_mode": "READ_ONLY",
@@ -79,7 +79,7 @@
     },
     {
       "call_id": "TC-004",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "read_git_diff",
       "access_mode": "READ_ONLY",
@@ -87,7 +87,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.25,
+      "latency_ms": 8.23,
       "evidence_ids_returned": [
         "EV-004"
       ],
@@ -97,7 +97,7 @@
     },
     {
       "call_id": "TC-005",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "trace_lineage",
       "access_mode": "READ_ONLY",
@@ -105,7 +105,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.27,
+      "latency_ms": 8.11,
       "evidence_ids_returned": [
         "EV-005"
       ],
@@ -115,7 +115,7 @@
     },
     {
       "call_id": "TC-006",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "search_prior_incidents",
       "access_mode": "READ_ONLY",
@@ -123,7 +123,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 9.23,
+      "latency_ms": 8.43,
       "evidence_ids_returned": [
         "EV-006",
         "EV-007"
@@ -134,7 +134,7 @@
     },
     {
       "call_id": "TC-007",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "fetch_metrics",
       "access_mode": "READ_ONLY",
@@ -142,7 +142,7 @@
         "loop": 2
       },
       "status": "SUCCESS",
-      "latency_ms": 8.18,
+      "latency_ms": 8.09,
       "evidence_ids_returned": [
         "EV-008"
       ],
@@ -152,7 +152,7 @@
     },
     {
       "call_id": "TC-008",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "inspect_pipeline_metadata",
       "access_mode": "READ_ONLY",
@@ -168,7 +168,7 @@
     },
     {
       "call_id": "TC-009",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "inspect_source_data",
       "access_mode": "READ_ONLY",
@@ -184,7 +184,7 @@
     },
     {
       "call_id": "TC-010",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "agent": "InvestigationAgent",
       "tool_name": "inspect_tickets",
       "access_mode": "READ_ONLY",
@@ -192,7 +192,7 @@
         "loop": 2
       },
       "status": "EMPTY",
-      "latency_ms": 8.04,
+      "latency_ms": 8.02,
       "evidence_ids_returned": [],
       "redactions_applied": 0,
       "injection_flags": 0,
@@ -274,7 +274,7 @@
       "evidence_id": "EV-005",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "title": "Data platform dependency lineage (2 edges)",
       "content": "iam_policy_audit --[authorizes]--> warehouse_sync_job; warehouse_sync_job --[populates]--> customer_360_mart",
       "redacted_count": 0,
@@ -399,8 +399,8 @@
   ],
   "events": [
     {
-      "event_id": "EVT-3727c514",
-      "timestamp": "2026-12-22T11:10:35.631780Z",
+      "event_id": "EVT-1ae9ff5f",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "DetectionAgent",
       "phase": "DETECTION",
@@ -410,8 +410,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-06652db7",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-75233d8f",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "DetectionAgent",
       "phase": "DETECTION",
@@ -426,8 +426,8 @@
       }
     },
     {
-      "event_id": "EVT-8507a9f1",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-a5775a19",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -437,8 +437,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-215998ff",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-5f299567",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "GuardrailEngine",
       "phase": "GUARDRAILS",
@@ -456,8 +456,8 @@
       }
     },
     {
-      "event_id": "EVT-46a4dd04",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-e13aeaa5",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "GuardrailEngine",
       "phase": "GUARDRAILS",
@@ -473,8 +473,8 @@
       }
     },
     {
-      "event_id": "EVT-0db53953",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-bf8086a9",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -491,8 +491,8 @@
       }
     },
     {
-      "event_id": "EVT-d3a286df",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-a970b25d",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -506,8 +506,8 @@
       }
     },
     {
-      "event_id": "EVT-417960ba",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-aab8219e",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -521,8 +521,8 @@
       }
     },
     {
-      "event_id": "EVT-7049cc85",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-7e8b73cf",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "GuardrailEngine",
       "phase": "GUARDRAILS",
@@ -538,8 +538,8 @@
       }
     },
     {
-      "event_id": "EVT-b695e3bf",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-7dbc1869",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -555,8 +555,8 @@
       }
     },
     {
-      "event_id": "EVT-c2797052",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-e1be8257",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -570,8 +570,8 @@
       }
     },
     {
-      "event_id": "EVT-c21e110c",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-184c0439",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -585,8 +585,8 @@
       }
     },
     {
-      "event_id": "EVT-fc4f3bc2",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-3dc0a1ff",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "GuardrailEngine",
       "phase": "GUARDRAILS",
@@ -602,8 +602,8 @@
       }
     },
     {
-      "event_id": "EVT-bcaa8a8f",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-ee5631de",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -619,8 +619,8 @@
       }
     },
     {
-      "event_id": "EVT-cb063213",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-1abbd64a",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -634,8 +634,8 @@
       }
     },
     {
-      "event_id": "EVT-4847fa4a",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-f0fd8345",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -651,8 +651,8 @@
       }
     },
     {
-      "event_id": "EVT-72ccb30a",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-db0dfa56",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -666,8 +666,8 @@
       }
     },
     {
-      "event_id": "EVT-84b4c0c4",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-8cdaf144",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -684,8 +684,8 @@
       }
     },
     {
-      "event_id": "EVT-4a6fe8b0",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-3157e3d6",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -699,8 +699,8 @@
       }
     },
     {
-      "event_id": "EVT-036d874f",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-76dc1077",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -714,8 +714,8 @@
       }
     },
     {
-      "event_id": "EVT-df401f8f",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-06eaf45c",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -725,8 +725,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-8bf94e69",
-      "timestamp": "2026-12-22T11:10:35.640974Z",
+      "event_id": "EVT-af37de45",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -736,8 +736,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-b288c126",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-b76982d5",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -765,8 +765,8 @@
       }
     },
     {
-      "event_id": "EVT-cae69f3d",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-93c1623d",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -776,8 +776,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-39e56dc7",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-d1c8a52e",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -787,8 +787,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-c7c370ca",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-c0f9e317",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -798,8 +798,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-f1d5171b",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-a098401e",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -817,8 +817,8 @@
       }
     },
     {
-      "event_id": "EVT-86c7b389",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-82594c85",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -832,8 +832,8 @@
       }
     },
     {
-      "event_id": "EVT-35fc60be",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-dd09e92e",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -843,8 +843,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-6884ca37",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-b64f7780",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -860,8 +860,8 @@
       }
     },
     {
-      "event_id": "EVT-0421e7c9",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-28febbd8",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -875,8 +875,8 @@
       }
     },
     {
-      "event_id": "EVT-4471c7ec",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-58b4c683",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -890,8 +890,8 @@
       }
     },
     {
-      "event_id": "EVT-a3641ee1",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-c6fe4e48",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -905,8 +905,8 @@
       }
     },
     {
-      "event_id": "EVT-1a92554d",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-af2a8bb2",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -920,8 +920,8 @@
       }
     },
     {
-      "event_id": "EVT-4ab39f77",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-984ffccf",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -931,8 +931,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-81ac09e4",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-857a62e7",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -942,8 +942,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-f9a9a5f2",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-3d6392a1",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -971,8 +971,8 @@
       }
     },
     {
-      "event_id": "EVT-a9b51822",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-8aeba74d",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -982,8 +982,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-10f320d7",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-294a21e1",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -993,8 +993,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-73e2dfd8",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-fcfb56b3",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -1004,8 +1004,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-f7ef0146",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-38f94d21",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -1021,8 +1021,8 @@
       }
     },
     {
-      "event_id": "EVT-cf96f092",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-3cae32b1",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "RCAAgent",
       "phase": "RCA",
@@ -1032,8 +1032,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-9d2c0e17",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-0f015a5b",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "RCAAgent",
       "phase": "RCA",
@@ -1043,8 +1043,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-bc5b4f1d",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-9021d1e4",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "RemediationAgent",
       "phase": "REMEDIATION",
@@ -1054,8 +1054,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-6e2761eb",
-      "timestamp": "2026-12-22T11:10:35.646222Z",
+      "event_id": "EVT-187a420e",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "RemediationAgent",
       "phase": "REMEDIATION",
@@ -1065,8 +1065,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-592af59c",
-      "timestamp": "2026-12-22T11:10:35.649915Z",
+      "event_id": "EVT-e854bf39",
+      "timestamp": "2026-12-23T03:30:30.792289Z",
       "incident_id": "BUNDLE-004",
       "agent": "ApprovalAgent",
       "phase": "APPROVAL_GATE",
@@ -1074,7 +1074,7 @@
       "message": "Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
       "loop_number": 2,
       "details": {
-        "run_id": "RUN-40c1f07c",
+        "run_id": "RUN-c5731626",
         "confidence": 0.77
       }
     }

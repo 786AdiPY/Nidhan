@@ -234,6 +234,7 @@ export function App() {
           <SidebarNav
             activePage={opsPage}
             onSelectPage={setOpsPage}
+            onSwitchMode={setMode}
             totalIncidents={incidents.length}
             pendingApprovals={pendingApprovals}
             mobileOpen={mobileMenuOpen}
@@ -339,6 +340,7 @@ export function App() {
             evaluations={evaluations}
             onRunEval={handleRunEval}
             onOpenIncident={selectIncidentAndGo}
+            onNavigateMode={setMode}
           />
         </main>
       )}

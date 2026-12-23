@@ -37,7 +37,7 @@ def generate_incident_report(
     """
     Generate an Aurora-style Incident Report / Postmortem Markdown + JSON artifact.
 
-    Strictly redacts sensitive fields before storage and preserves Nidhan's
+    Strictly redacts sensitive fields before storage and preserves NIRNAY's
     non-applied remediation invariant.
     """
     rca = incident.rca
@@ -229,7 +229,7 @@ def create_remediation_ticket(
         "READY_FOR_HANDOFF" if incident.status.value == "APPROVED" else "DRAFTED_PENDING_APPROVAL"
     )
     labels = [
-        "nidhan-rca",
+        "nirnay-rca",
         incident.severity.value.lower(),
         incident.failure_class_id,
         fix_type,

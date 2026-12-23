@@ -43,7 +43,7 @@ class ArtifactPersistence:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.artifacts_dir = self.data_dir / "artifacts"
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
-        self.db_path = self.data_dir / "nidhan.db"
+        self.db_path = self.data_dir / "nirnay.db"
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row

@@ -1,8 +1,8 @@
-# Nidhan — Self-Healing Incident Intelligence Platform (Design Document)
+# NIRNAY — Self-Healing Incident Intelligence Platform (Design Document)
 
 ## 1. Purpose, Scope & Priority Architecture
 
-Modern data platforms compose ingestion workers, streaming/batch pipelines, transformation SQL, schema contracts, cloud-managed services, and IAM policies. When an upstream fault happens, downstream alerts usually fire on stale BI dashboards or consumer SLA breaches several hops away. **Nidhan** automates autonomous incident triage and root-cause diagnosis **without modifying production code, configuration, data, or infrastructure**.
+Modern data platforms compose ingestion workers, streaming/batch pipelines, transformation SQL, schema contracts, cloud-managed services, and IAM policies. When an upstream fault happens, downstream alerts usually fire on stale BI dashboards or consumer SLA breaches several hops away. **NIRNAY** automates autonomous incident triage and root-cause diagnosis **without modifying production code, configuration, data, or infrastructure**.
 
 ### Delivery Priority Boundary (P0 Core vs P1 Experience)
 - **P0 (Core Agentic Engine & Safety Guarantees):**

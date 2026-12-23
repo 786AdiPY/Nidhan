@@ -216,7 +216,7 @@ def llm_detection_agent(
     playbooks: list[dict[str, Any]],
 ) -> tuple[Optional[dict[str, Any]], int, int]:
     prompt = (
-        "You are DetectionAgent in Nidhan, an incident intelligence platform.\n"
+        "You are DetectionAgent in NIRNAY, an incident intelligence platform.\n"
         "Analyze the alerts, initial telemetry, and available failure-class playbooks.\n"
         "Return JSON with:\n"
         '  "failure_class_id": matching class_id from playbooks or "generic_fallback",\n'
@@ -260,7 +260,7 @@ def llm_rca_and_remediation_agent(
     context: dict[str, Any],
 ) -> tuple[Optional[dict[str, Any]], int, int]:
     prompt = (
-        "You are RCAAgent + RemediationAgent in Nidhan (strictly READ-ONLY advisor).\n"
+        "You are RCAAgent + RemediationAgent in NIRNAY (strictly READ-ONLY advisor).\n"
         "Synthesize an evidence-grounded Root Cause Analysis and minimal proposed remediation.\n"
         "Every claim MUST cite valid EV-* IDs present in evidence_ledger. Never fabricate EV IDs.\n"
         "Return JSON with:\n"

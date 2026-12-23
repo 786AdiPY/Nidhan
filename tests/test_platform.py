@@ -95,7 +95,7 @@ def test_unseen_bundle_investigation_and_mandatory_human_gate() -> None:
     # Approve at human gate — must record approval without applying any change
     dec = client.post(
         f"/api/incidents/{data['incident_id']}/decision",
-        json={"decision": "APPROVE", "reviewer": "judge@nidhan.ops", "notes": "Verified patch"},
+        json={"decision": "APPROVE", "reviewer": "judge@nirnay.ops", "notes": "Verified patch"},
     )
     assert dec.status_code == 200
     assert dec.json()["status"] == "APPROVED"
@@ -215,11 +215,11 @@ def test_uncited_claims_rejected_and_confidence_formula() -> None:
 def test_pre_llm_redaction_and_hard_budget_caps(tmp_path: Path) -> None:
     fake_secret = "ghp_" + "9xK2mP8qR5vN3wT1yZ4bL7cJ6fH0dA"
     payload_str, red_count, _ = prepare_redacted_llm_payload(
-        {"log": f"Authorization: Bearer tok123 and token={fake_secret} email=ops@nidhan.ops"}
+        {"log": f"Authorization: Bearer tok123 and token={fake_secret} email=ops@nirnay.ops"}
     )
     assert red_count >= 2
     assert fake_secret not in payload_str
-    assert "ops@nidhan.ops" not in payload_str
+    assert "ops@nirnay.ops" not in payload_str
 
     cfg = PlatformConfig(max_tool_calls_per_incident=2, max_investigation_loops=1, max_tokens_per_incident=120000)
     orch = AgentOrchestrator(registry=PlaybookRegistry())
@@ -260,7 +260,7 @@ def test_persistent_artifacts_and_cross_restart_memory(tmp_path: Path) -> None:
     from backend.models import ApprovalDecisionType
     from backend.store import PlatformStore
 
-    store_dir = tmp_path / "persisted_nidhan"
+    store_dir = tmp_path / "persisted_nirnay"
     store1 = PlatformStore(data_dir=store_dir)
 
     inc = store1.create_and_run_incident(

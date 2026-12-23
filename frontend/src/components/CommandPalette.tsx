@@ -297,7 +297,7 @@ export function CommandPalette({
 
         <div className="px-5 py-2.5 border-t border-[#E2E8F0] bg-[#FAFBF5] flex items-center justify-between text-xs font-mono text-[#526580]">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
-          <span>Nidhan Command Palette</span>
+          <span>NIRNAY Command Palette</span>
         </div>
       </div>
     </div>

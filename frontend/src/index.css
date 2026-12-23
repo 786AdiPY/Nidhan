@@ -2,11 +2,11 @@
 
 :root {
   color-scheme: light;
-  --nidhan-cream: #F0F0E1;
-  --nidhan-sky: #84D8EB;
-  --nidhan-steel: #4489BE;
-  --nidhan-navy: #2C4A8F;
-  --nidhan-ink: #162544;
+  --nirnay-cream: #F0F0E1;
+  --nirnay-sky: #84D8EB;
+  --nirnay-steel: #4489BE;
+  --nirnay-navy: #2C4A8F;
+  --nirnay-ink: #162544;
 }
 
 @layer base {

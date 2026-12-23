@@ -241,7 +241,7 @@ def _parse_gcp_monitoring(payload: dict[str, Any], received_at: str) -> CloudAle
 
 
 def build_bundle_from_cloud_alert(ev: CloudAlertEvent, raw_payload: dict[str, Any]) -> dict[str, Any]:
-    """Convert normalized cloud alert + optional payload hints into a Nidhan incident bundle."""
+    """Convert normalized cloud alert + optional payload hints into a NIRNAY incident bundle."""
     detail = str(
         ev.metadata.get("reason")
         or ev.metadata.get("description")

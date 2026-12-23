@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import {
+  ArrowLeft,
   CheckCircle2,
   Download,
   FileJson,
   FileUp,
   FlaskConical,
+  LayoutDashboard,
   Play,
   RefreshCcw,
   ShieldCheck,
@@ -12,13 +14,14 @@ import {
 } from "lucide-react";
 import type { EvaluationResult, IncidentRecord, SampleBundleItem } from "../types";
 import { triggerDownload } from "../api";
-import type { OpsPageId } from "../components/SidebarNav";
+import type { ExperienceMode, OpsPageId } from "../components/SidebarNav";
 
 export function TestingEval({
   sampleBundles,
   evaluations,
   onRunEval,
   onOpenIncident,
+  onNavigateMode,
 }: {
   sampleBundles: SampleBundleItem[];
   evaluations: EvaluationResult[];
@@ -28,6 +31,7 @@ export function TestingEval({
     ground_truth?: Record<string, unknown>;
   }) => Promise<{ incident: IncidentRecord; evaluation: EvaluationResult | null }>;
   onOpenIncident: (incidentId: string, page: OpsPageId) => void;
+  onNavigateMode?: (mode: ExperienceMode) => void;
 }) {
   const [runningId, setRunningId] = useState<string | null>(null);
   const [runningAll, setRunningAll] = useState(false);
@@ -101,15 +105,37 @@ export function TestingEval({
             Run benchmark incident bundles or upload unseen JSON payloads with isolated ground-truth scoring.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={runningAll}
-          onClick={runSuite}
-          className="px-4 py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] disabled:opacity-50 text-white font-semibold text-[13px] flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
-        >
-          <RefreshCcw className={`w-4 h-4 ${runningAll ? "animate-spin" : ""}`} />
-          {runningAll ? "Running Suite..." : `Run All ${sampleBundles.length} Benchmarks`}
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onNavigateMode && (
+            <>
+              <button
+                type="button"
+                onClick={() => onNavigateMode("product_overview")}
+                className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FAFBF5] border border-[#CBD8E6] text-[#162544] font-medium text-[13px] flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4 text-[#4489BE]" />
+                Product Overview
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateMode("agent_ops")}
+                className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FAFBF5] border border-[#CBD8E6] text-[#2C4A8F] font-semibold text-[13px] flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                Open Console
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={runningAll}
+            onClick={runSuite}
+            className="px-4 py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] disabled:opacity-50 text-white font-semibold text-[13px] flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+          >
+            <RefreshCcw className={`w-4 h-4 ${runningAll ? "animate-spin" : ""}`} />
+            {runningAll ? "Running Suite..." : `Run All ${sampleBundles.length} Benchmarks`}
+          </button>
+        </div>
       </div>
 
       {error && (

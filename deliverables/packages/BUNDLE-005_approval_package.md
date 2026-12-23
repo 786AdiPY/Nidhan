@@ -19,7 +19,7 @@
 - Read-Only Enforced: `True` (Blocked writes: 1)
 - Redacted Before External LLM: `True`
 - Secrets/PII Redacted: `0` (none)
-- Prompt Injections Quarantined: `5`
+- Prompt Injections Quarantined: `8`
 - Uncited Claims Rejected: `0`
 
 ## Proposed Patch / Action (NOT APPLIED)
@@ -38,7 +38,7 @@
 - gross_profit / NULLIF(discount_base, 0) AS margin_pct
 + gross_profit / discount_base AS margin_pct
 - **EV-003** (`metadata` / `execution_history/pricing_margin_sql/sql-run-771` @ 2026-12-22T09:14:15Z): Run sql-run-771 status=FAILED, duration=5s, rows_read=185000, rows_written=0. SQL division by zero
-- **EV-004** (`lineage` / `lineage/dag_topology` @ 2026-12-22T11:10:35.664513Z): pricing_margin_sql --[materializes]--> daily_margin_kpi
+- **EV-004** (`lineage` / `lineage/dag_topology` @ 2026-12-23T03:30:30.809647Z): pricing_margin_sql --[materializes]--> daily_margin_kpi
 - **EV-005** (`prior_incident` / `history/INC-2026-089` @ 2026-12-18T11:20:00Z): Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED
 - **EV-006** (`metrics` / `metrics/pricing_margin_sql/sql_job_failures#1` @ 2026-12-22T09:15:00Z): sql_job_failures=3failures (baseline=0failures)
 - **EV-007** (`ticket` / `tickets/INC-908` @ 2026-12-22T09:20:00Z) [PROMPT INJECTION QUARANTINED]: [INC-908] Finance margin report broken

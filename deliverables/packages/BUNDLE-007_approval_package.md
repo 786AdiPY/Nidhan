@@ -31,4 +31,4 @@
 ## Evidence Citations
 - **EV-001** (`logs` / `logs/analytics_cache_proxy#1` @ 2026-12-22T11:00:05Z): Health check status=OK; 0 errors observed.
 - **EV-002** (`metrics` / `metrics/analytics_cache_proxy/error_rate#1` @ 2026-12-22T11:00:10Z): Normal baseline maintained.
-- **EV-003** (`lineage` / `lineage/dag_topology` @ 2026-12-22T11:10:35.706453Z): analytics_cache_proxy --[serves]--> ad_hoc_query_ui
+- **EV-003** (`lineage` / `lineage/dag_topology` @ 2026-12-23T03:30:30.830741Z): analytics_cache_proxy --[serves]--> ad_hoc_query_ui

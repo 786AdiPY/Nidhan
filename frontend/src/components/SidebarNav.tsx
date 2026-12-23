@@ -66,7 +66,6 @@ const NAV_GROUPS: Array<{
 export function TopHeader({
   mode,
   setMode,
-  pendingApprovals,
   onOpenIngest,
   onOpenCommand,
   mobileMenuOpen,
@@ -74,7 +73,7 @@ export function TopHeader({
 }: {
   mode: ExperienceMode;
   setMode: (m: ExperienceMode) => void;
-  pendingApprovals: number;
+  pendingApprovals?: number;
   onOpenIngest: () => void;
   onOpenCommand: () => void;
   mobileMenuOpen: boolean;
@@ -93,44 +92,21 @@ export function TopHeader({
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
         )}
-        <div className="w-9 h-9 rounded-xl bg-[#2C4A8F] flex items-center justify-center shadow-xs shrink-0">
-          <FileSearch className="w-4.5 h-4.5 text-white" />
-        </div>
-        <div className="whitespace-nowrap">
-          <div className="font-bold text-base tracking-tight text-[#162544]">Nidhan</div>
-          <p className="text-xs text-[#526580] hidden xl:block">Incident Intelligence</p>
-        </div>
+        <button
+          type="button"
+          onClick={() => setMode("product_overview")}
+          className="flex items-center gap-3 text-left cursor-pointer hover:opacity-85 transition-opacity"
+          title="Back to Product Overview"
+        >
+          <div className="w-9 h-9 rounded-xl bg-[#2C4A8F] flex items-center justify-center shadow-xs shrink-0">
+            <FileSearch className="w-4.5 h-4.5 text-white" />
+          </div>
+          <div className="whitespace-nowrap">
+            <div className="font-bold text-base tracking-tight text-[#162544]">NIRNAY</div>
+            <p className="text-xs text-[#526580] hidden xl:block">Incident Intelligence</p>
+          </div>
+        </button>
       </div>
-
-      <nav className="flex items-center gap-1 bg-[#F0F0E1] p-1 rounded-xl border border-[#DCE5EE] shrink-0">
-        {[
-          { id: "product_overview", label: "Product Overview", icon: <ShieldCheck className="w-4 h-4" /> },
-          { id: "agent_ops", label: "Agent Ops Dashboard", icon: <LayoutDashboard className="w-4 h-4" />, count: pendingApprovals },
-          { id: "testing", label: "Testing & Eval", icon: <FlaskConical className="w-4 h-4" /> },
-        ].map((tab) => {
-          const active = mode === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setMode(tab.id as ExperienceMode)}
-              className={`px-3.5 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap ${
-                active
-                  ? "bg-white text-[#2C4A8F] border border-[#C8D8E8] shadow-xs"
-                  : "text-[#526580] hover:text-[#162544] border border-transparent"
-              }`}
-            >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {typeof tab.count === "number" && tab.count > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                  {tab.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
 
       <div className="flex items-center gap-2.5 shrink-0">
         <button
@@ -161,6 +137,7 @@ export function TopHeader({
 export function SidebarNav({
   activePage,
   onSelectPage,
+  onSwitchMode,
   totalIncidents,
   pendingApprovals,
   mobileOpen,
@@ -168,6 +145,7 @@ export function SidebarNav({
 }: {
   activePage: OpsPageId;
   onSelectPage: (page: OpsPageId) => void;
+  onSwitchMode?: (mode: ExperienceMode) => void;
   totalIncidents: number;
   pendingApprovals: number;
   mobileOpen: boolean;
@@ -177,7 +155,7 @@ export function SidebarNav({
 
   useEffect(() => {
     try {
-      if (localStorage.getItem("nidhan_sidebar_collapsed") === "true") {
+      if (localStorage.getItem("nirnay_sidebar_collapsed") === "true") {
         setCollapsed(true);
       }
     } catch {
@@ -189,7 +167,7 @@ export function SidebarNav({
     setCollapsed((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem("nidhan_sidebar_collapsed", String(next));
+        localStorage.setItem("nirnay_sidebar_collapsed", String(next));
       } catch {
         // ignore
       }
@@ -272,6 +250,46 @@ export function SidebarNav({
             </div>
           </div>
         ))}
+
+        {onSwitchMode && (
+          <div>
+            {!isCollapsed && (
+              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                Validation
+              </div>
+            )}
+            <div className="space-y-1">
+              <button
+                type="button"
+                title={isCollapsed ? "Test & Eval" : undefined}
+                onClick={() => {
+                  onSwitchMode("testing");
+                  onCloseMobile();
+                }}
+                className={`w-full flex items-center ${
+                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
+                } py-2.5 rounded-xl text-[13px] font-medium text-[#475569] hover:text-[#162544] hover:bg-[#F0F0E1] transition-all cursor-pointer`}
+              >
+                <FlaskConical className="w-4 h-4 text-[#4489BE]" />
+                {!isCollapsed && <span>Test &amp; Eval</span>}
+              </button>
+              <button
+                type="button"
+                title={isCollapsed ? "Product Overview" : undefined}
+                onClick={() => {
+                  onSwitchMode("product_overview");
+                  onCloseMobile();
+                }}
+                className={`w-full flex items-center ${
+                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
+                } py-2.5 rounded-xl text-[13px] font-medium text-[#475569] hover:text-[#162544] hover:bg-[#F0F0E1] transition-all cursor-pointer`}
+              >
+                <ShieldCheck className="w-4 h-4 text-[#64748B]" />
+                {!isCollapsed && <span>Product Overview</span>}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {!isCollapsed ? (
