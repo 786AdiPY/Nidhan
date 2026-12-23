@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Archive,
@@ -19,6 +19,7 @@ import {
 import type { IncidentRecord } from "../types";
 import type { ExperienceMode, OpsPageId } from "./SidebarNav";
 import { SeverityBadge } from "./EvidenceBadge";
+import { useFocusReturn, usePresence } from "../hooks/motion";
 
 interface CommandItem {
   id: string;
@@ -47,6 +48,9 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
+  const { mounted, state } = usePresence(open, 180);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useFocusReturn(open && mounted, inputRef);
 
   useEffect(() => {
     if (open) {
@@ -230,21 +234,23 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, items, activeIdx, onClose]);
 
-  if (!open) return null;
+  if (!mounted) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-[#162544]/35 backdrop-blur-xs p-4"
+      className="overlay-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 bg-[#162544]/35 backdrop-blur-xs p-4"
+      data-state={state}
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl rounded-2xl bg-white border border-[#D5E0EB] shadow-2xl overflow-hidden"
+        className="modal-panel w-full max-w-2xl rounded-2xl bg-white border border-[#D5E0EB] shadow-2xl overflow-hidden"
+        data-state={state}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-5 py-3.5 border-b border-[#E2E8F0] bg-[#FAFBF5]">
           <Search className="w-4 h-4 text-[#4489BE] shrink-0" />
           <input
-            autoFocus
+            ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search incident, view, or quick action..."

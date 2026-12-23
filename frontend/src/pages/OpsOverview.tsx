@@ -15,6 +15,8 @@ import type { DashboardSummary, IncidentRecord } from "../types";
 import type { OpsPageId } from "../components/SidebarNav";
 import { SeverityBadge, StatusBadge } from "../components/EvidenceBadge";
 import { IncidentDrawer, IncidentPipelineMini } from "../components/IncidentDrawer";
+import { CountUp } from "../components/Skeleton";
+import { useCountUp } from "../hooks/motion";
 
 function CoverageRing({ pct }: { pct: number }) {
   const r = 22;
@@ -32,7 +34,6 @@ function CoverageRing({ pct }: { pct: number }) {
         strokeWidth="5"
         strokeLinecap="round"
         strokeDasharray={`${dash} ${c}`}
-        className="transition-all duration-500"
       />
     </svg>
   );
@@ -57,7 +58,7 @@ export function OpsOverview({
   const sevEntries = Object.entries(summary?.severity_distribution ?? { SEV1: 0, SEV2: 0, SEV3: 0, SEV4: 0 });
   const totalSev = Math.max(1, sevEntries.reduce((acc, [, v]) => acc + v, 0));
   const statusEntries = Object.entries(summary?.status_distribution ?? {});
-  const covPct = Math.round((summary?.mean_evidence_coverage ?? 0) * 100);
+  const covPct = useCountUp(Math.round((summary?.mean_evidence_coverage ?? 0) * 100));
 
   const sevColors: Record<string, string> = {
     SEV1: "bg-rose-600",
@@ -121,14 +122,14 @@ export function OpsOverview({
       </div>
 
       {/* 4 Crisp KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="stat-tile stat-tile--cyan p-5 rounded-xl panel-surface space-y-2">
           <div className="flex items-center justify-between text-[13px] font-medium text-[#526580]">
             <span>Tracked Incidents</span>
             <Activity className="w-4 h-4 text-[#4489BE]" />
           </div>
           <div className="text-3xl font-bold font-mono text-[#162544] tabular-nums">
-            {summary?.total_incidents ?? incidents.length}
+            <CountUp value={summary?.total_incidents ?? incidents.length} />
           </div>
           <div className="text-xs text-[#64748B]">
             {summary?.active_investigations ?? 0} running now · {summary?.mean_latency_ms ?? 0} ms avg
@@ -145,7 +146,7 @@ export function OpsOverview({
             <CheckSquare className="w-4 h-4 text-amber-600" />
           </div>
           <div className="text-3xl font-bold font-mono text-amber-700 tabular-nums">
-            {summary?.pending_approval ?? 0}
+            <CountUp value={summary?.pending_approval ?? 0} />
           </div>
           <div className="text-xs text-[#64748B]">
             {queueTab === "PENDING" ? "Showing pending only (click to clear)" : "Click to filter queue"}
@@ -171,9 +172,9 @@ export function OpsOverview({
             <ShieldAlert className="w-4 h-4 text-rose-600" />
           </div>
           <div className="text-3xl font-bold font-mono text-[#162544] tabular-nums">
-            {summary?.secrets_redacted_total ?? 0}{" "}
+            <CountUp value={summary?.secrets_redacted_total ?? 0} />{" "}
             <span className="text-[#94A3B8] text-xl">/</span>{" "}
-            <span className="text-rose-700">{summary?.prompt_injections_quarantined ?? 0}</span>
+            <span className="text-rose-700"><CountUp value={summary?.prompt_injections_quarantined ?? 0} /></span>
           </div>
           <div className="text-xs text-[#64748B]">
             {queueTab === "GUARDRAIL" ? "Filtered by guardrails" : "Secrets masked / Injections blocked"}
@@ -182,7 +183,7 @@ export function OpsOverview({
       </div>
 
       {/* Interactive Cross-Filter Analytics Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="stagger grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Severity Posture (clickable filter) */}
         <div className="p-5 rounded-xl panel-surface space-y-4">
           <div className="flex items-center justify-between">
@@ -315,7 +316,7 @@ export function OpsOverview({
       </div>
 
       {/* Active Incidents Queue & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="stagger grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 p-6 rounded-xl panel-surface space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-[#162544] flex items-center gap-2">
@@ -368,7 +369,7 @@ export function OpsOverview({
             </div>
           )}
 
-          <div className="space-y-3">
+          <div className="stagger space-y-3">
             {filteredQueue.slice(0, 7).map((inc) => {
               const conf = inc.rca ? Math.round(inc.rca.confidence * 100) : null;
               return (

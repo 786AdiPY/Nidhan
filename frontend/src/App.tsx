@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Activity, CheckSquare, Wrench } from "lucide-react";
 import { api } from "./api";
 import type {
@@ -18,17 +18,43 @@ import { SidebarNav, TopHeader, type ExperienceMode, type OpsPageId } from "./co
 import { CommandPalette } from "./components/CommandPalette";
 import { IngestModal } from "./components/IngestModal";
 import { SeverityBadge, StatusBadge } from "./components/EvidenceBadge";
+import { OpsOverviewSkeleton, PageSkeleton, TopProgress } from "./components/Skeleton";
 import { ProductOverview } from "./pages/ProductOverview";
-import { OpsOverview } from "./pages/OpsOverview";
-import { IncidentInbox } from "./pages/IncidentInbox";
-import { Investigation } from "./pages/Investigation";
-import { Remediation } from "./pages/Remediation";
-import { ApprovalCentre } from "./pages/ApprovalCentre";
-import { IncidentHistory } from "./pages/IncidentHistory";
-import { Connectors } from "./pages/Connectors";
-import { AuditLog } from "./pages/AuditLog";
-import { Configure } from "./pages/Configure";
-import { TestingEval } from "./pages/TestingEval";
+
+// The landing page stays in the main bundle (critical path). Everything else is
+// split out and warmed up in the background once the first data has rendered.
+const pageLoaders = {
+  overview: () => import("./pages/OpsOverview").then((m) => ({ default: m.OpsOverview })),
+  inbox: () => import("./pages/IncidentInbox").then((m) => ({ default: m.IncidentInbox })),
+  investigation: () => import("./pages/Investigation").then((m) => ({ default: m.Investigation })),
+  remediation: () => import("./pages/Remediation").then((m) => ({ default: m.Remediation })),
+  approval: () => import("./pages/ApprovalCentre").then((m) => ({ default: m.ApprovalCentre })),
+  history: () => import("./pages/IncidentHistory").then((m) => ({ default: m.IncidentHistory })),
+  connectors: () => import("./pages/Connectors").then((m) => ({ default: m.Connectors })),
+  audit: () => import("./pages/AuditLog").then((m) => ({ default: m.AuditLog })),
+  configure: () => import("./pages/Configure").then((m) => ({ default: m.Configure })),
+  testing: () => import("./pages/TestingEval").then((m) => ({ default: m.TestingEval })),
+};
+
+const OpsOverview = lazy(pageLoaders.overview);
+const IncidentInbox = lazy(pageLoaders.inbox);
+const Investigation = lazy(pageLoaders.investigation);
+const Remediation = lazy(pageLoaders.remediation);
+const ApprovalCentre = lazy(pageLoaders.approval);
+const IncidentHistory = lazy(pageLoaders.history);
+const Connectors = lazy(pageLoaders.connectors);
+const AuditLog = lazy(pageLoaders.audit);
+const Configure = lazy(pageLoaders.configure);
+const TestingEval = lazy(pageLoaders.testing);
+
+function preloadPages(): void {
+  Object.values(pageLoaders).forEach((load) => void load().catch(() => undefined));
+}
+
+function errorMessage(reason: unknown): string {
+  const raw = reason instanceof Error ? reason.message : String(reason ?? "");
+  return raw.length > 160 ? `${raw.slice(0, 157)}…` : raw;
+}
 
 const WORKBENCH_PAGES: OpsPageId[] = ["investigation", "remediation", "approval"];
 
@@ -56,33 +82,56 @@ export function App() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [booting, setBooting] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [inflight, setInflight] = useState(0);
+  const [isNavPending, startNav] = useTransition();
 
   const sseRef = useRef<EventSource | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  // Navigation runs as a transition so the current screen stays put (no flash)
+  // while a lazy page chunk is fetched.
+  const goMode = useCallback((m: ExperienceMode) => startNav(() => setMode(m)), []);
+  const goPage = useCallback((p: OpsPageId) => startNav(() => setOpsPage(p)), []);
+  const goTo = useCallback((m: ExperienceMode, page?: OpsPageId) => {
+    startNav(() => {
+      setMode(m);
+      if (page) setOpsPage(page);
+    });
+  }, []);
 
   const refreshAll = useCallback(async () => {
-    const [sum, incs, hist, conns, aud, cfg, llmStat, pbs, bundles, evals] = await Promise.all([
-      api.getSummary(),
-      api.listIncidents(),
-      api.listHistory(),
-      api.listConnectors(),
-      api.listAudit(),
-      api.getConfig(),
-      api.getLlmStatus(),
-      api.listPlaybooks(),
-      api.listSampleBundles(),
-      api.listEvaluations(),
-    ]);
-    setSummary(sum);
-    setIncidents(incs);
-    setHistory(hist);
-    setConnectors(conns);
-    setAudit(aud);
-    setConfig(cfg);
-    setLlmStatus(llmStat);
-    setPlaybooks(pbs);
-    setSampleBundles(bundles);
-    setEvaluations(evals);
-    setActiveIncidentId((prev) => (prev && incs.some((i) => i.incident_id === prev) ? prev : incs[0]?.incident_id ?? ""));
+    setInflight((n) => n + 1);
+    try {
+      // Each resource lands as soon as it arrives, and one failing endpoint no
+      // longer blanks the whole app. The first paint only waits on the two
+      // resources the overview actually needs.
+      const summaryTask = api.getSummary().then(setSummary);
+      const incidentsTask = api.listIncidents().then((incs) => {
+        setIncidents(incs);
+        setActiveIncidentId((prev) =>
+          prev && incs.some((i) => i.incident_id === prev) ? prev : incs[0]?.incident_id ?? ""
+        );
+      });
+      const rest = [
+        api.listHistory().then(setHistory),
+        api.listConnectors().then(setConnectors),
+        api.listAudit().then(setAudit),
+        api.getConfig().then(setConfig),
+        api.getLlmStatus().then(setLlmStatus),
+        api.listPlaybooks().then(setPlaybooks),
+        api.listSampleBundles().then(setSampleBundles),
+        api.listEvaluations().then(setEvaluations),
+      ];
+      void Promise.allSettled([summaryTask, incidentsTask]).then(() => setBooting(false));
+      const results = await Promise.allSettled([summaryTask, incidentsTask, ...rest]);
+      const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      setLoadError(failed ? errorMessage(failed.reason) || "Request failed" : null);
+    } finally {
+      setBooting(false);
+      setInflight((n) => Math.max(0, n - 1));
+    }
   }, []);
 
   useEffect(() => {
@@ -91,6 +140,21 @@ export function App() {
       if (sseRef.current) sseRef.current.close();
     };
   }, [refreshAll]);
+
+  useEffect(() => {
+    if (booting) return;
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preloadPages);
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preloadPages, 400);
+    return () => window.clearTimeout(id);
+  }, [booting]);
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [mode, opsPage]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -146,15 +210,14 @@ export function App() {
     const inc = await api.ingestBundle(bundle, sourceBundleId, true);
     setIncidents((prev) => [inc, ...prev]);
     setActiveIncidentId(inc.incident_id);
-    setMode("agent_ops");
-    setOpsPage("investigation");
+    goTo("agent_ops", "investigation");
     subscribeLive(inc.incident_id);
   };
 
   const handleReplay = async (id: string) => {
     await api.replayIncident(id, true);
     setActiveIncidentId(id);
-    setOpsPage("investigation");
+    goPage("investigation");
     subscribeLive(id);
   };
 
@@ -194,9 +257,11 @@ export function App() {
   };
 
   const selectIncidentAndGo = (id: string, page: OpsPageId) => {
-    setActiveIncidentId(id);
-    setMode("agent_ops");
-    setOpsPage(page);
+    startNav(() => {
+      setActiveIncidentId(id);
+      setMode("agent_ops");
+      setOpsPage(page);
+    });
   };
 
   const activeIncident = incidents.find((i) => i.incident_id === activeIncidentId) ?? incidents[0] ?? null;
@@ -204,9 +269,10 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#F0F0E1] text-[#162544] flex flex-col">
+      <TopProgress active={booting || inflight > 0 || isStreaming || isNavPending} />
       <TopHeader
         mode={mode}
-        setMode={setMode}
+        setMode={goMode}
         pendingApprovals={pendingApprovals}
         onOpenIngest={() => setIngestOpen(true)}
         onOpenCommand={() => setCommandOpen(true)}
@@ -214,33 +280,50 @@ export function App() {
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
       />
 
+      {loadError && (
+        <div
+          role="alert"
+          className="page-enter mx-auto mt-4 w-full max-w-7xl px-5 sm:px-7 lg:px-9"
+        >
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-800">
+            <span className="font-semibold">Couldn’t load everything from the API.</span>
+            <span className="min-w-0 truncate text-rose-700/80">{loadError}</span>
+            <button
+              type="button"
+              onClick={() => void refreshAll()}
+              disabled={inflight > 0}
+              className="ml-auto rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+            >
+              {inflight > 0 ? "Retrying…" : "Retry"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {mode === "product_overview" && (
         <main className="flex-1">
           <ProductOverview
             summary={summary}
             llmStatus={llmStatus}
             connectors={connectors}
-            onNavigate={(m, page) => {
-              setMode(m);
-              if (page) setOpsPage(page);
-            }}
+            onNavigate={goTo}
             onOpenIngest={() => setIngestOpen(true)}
           />
         </main>
       )}
 
       {mode === "agent_ops" && (
-        <div className="flex flex-1 min-h-0">
+        <div className="page-enter flex flex-1 min-h-0">
           <SidebarNav
             activePage={opsPage}
-            onSelectPage={setOpsPage}
-            onSwitchMode={setMode}
+            onSelectPage={goPage}
+            onSwitchMode={goMode}
             totalIncidents={incidents.length}
             pendingApprovals={pendingApprovals}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
-          <main className="flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
+          <main ref={mainRef} className="flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
             <div className="max-w-7xl mx-auto space-y-6">
               {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
                 <div className="px-5 py-3.5 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-4">
@@ -275,7 +358,7 @@ export function App() {
                         <button
                           key={t.id}
                           type="button"
-                          onClick={() => setOpsPage(t.id)}
+                          onClick={() => goPage(t.id)}
                           className={`px-3 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
                             active
                               ? "bg-white text-[#2C4A8F] border border-[#C8D8E8] shadow-xs"
@@ -291,57 +374,76 @@ export function App() {
                 </div>
               )}
 
-              {opsPage === "overview" && (
-                <OpsOverview
-                  summary={summary}
-                  incidents={incidents}
-                  onSelectIncident={selectIncidentAndGo}
-                  onOpenIngest={() => setIngestOpen(true)}
-                />
-              )}
-              {opsPage === "inbox" && (
-                <IncidentInbox
-                  incidents={incidents}
-                  onSelectIncident={selectIncidentAndGo}
-                  onOpenIngest={() => setIngestOpen(true)}
-                />
-              )}
-              {opsPage === "investigation" && (
-                <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
-              )}
-              {opsPage === "remediation" && <Remediation incident={activeIncident} />}
-              {opsPage === "approval" && (
-                <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />
-              )}
-              {opsPage === "history" && <IncidentHistory history={history} />}
-              {opsPage === "connectors" && (
-                <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
-              )}
-              {opsPage === "audit" && <AuditLog audit={audit} />}
-              {opsPage === "configure" && (
-                <Configure
-                  config={config}
-                  llmStatus={llmStatus}
-                  playbooks={playbooks}
-                  onSaveConfig={handleSaveConfig}
-                  onSaveApiKey={handleSaveApiKey}
-                  onAddPlaybook={handleAddPlaybook}
-                />
-              )}
+              {/* Keyed so each page (and the skeleton → content swap) plays its own entrance. */}
+              <div key={`${opsPage}:${booting ? "boot" : "ready"}`} className="page-enter">
+                <Suspense fallback={<PageSkeleton />}>
+                  {booting ? (
+                    opsPage === "overview" ? <OpsOverviewSkeleton /> : <PageSkeleton />
+                  ) : (
+                    <>
+                    {opsPage === "overview" && (
+                      <OpsOverview
+                        summary={summary}
+                        incidents={incidents}
+                        onSelectIncident={selectIncidentAndGo}
+                        onOpenIngest={() => setIngestOpen(true)}
+                      />
+                    )}
+                    {opsPage === "inbox" && (
+                      <IncidentInbox
+                        incidents={incidents}
+                        onSelectIncident={selectIncidentAndGo}
+                        onOpenIngest={() => setIngestOpen(true)}
+                      />
+                    )}
+                    {opsPage === "investigation" && (
+                      <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
+                    )}
+                    {opsPage === "remediation" && <Remediation incident={activeIncident} />}
+                    {opsPage === "approval" && (
+                      <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />
+                    )}
+                    {opsPage === "history" && <IncidentHistory history={history} />}
+                    {opsPage === "connectors" && (
+                      <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
+                    )}
+                    {opsPage === "audit" && <AuditLog audit={audit} />}
+                    {opsPage === "configure" && (
+                      <Configure
+                        config={config}
+                        llmStatus={llmStatus}
+                        playbooks={playbooks}
+                        onSaveConfig={handleSaveConfig}
+                        onSaveApiKey={handleSaveApiKey}
+                        onAddPlaybook={handleAddPlaybook}
+                      />
+                    )}
+                    </>
+                  )}
+                </Suspense>
+              </div>
             </div>
           </main>
         </div>
       )}
 
       {mode === "testing" && (
-        <main className="flex-1">
-          <TestingEval
-            sampleBundles={sampleBundles}
-            evaluations={evaluations}
-            onRunEval={handleRunEval}
-            onOpenIncident={selectIncidentAndGo}
-            onNavigateMode={setMode}
-          />
+        <main className="page-enter flex-1">
+          <Suspense
+            fallback={
+              <div className="mx-auto max-w-7xl p-5 sm:p-7 lg:p-9">
+                <PageSkeleton />
+              </div>
+            }
+          >
+            <TestingEval
+              sampleBundles={sampleBundles}
+              evaluations={evaluations}
+              onRunEval={handleRunEval}
+              onOpenIncident={selectIncidentAndGo}
+              onNavigateMode={goMode}
+            />
+          </Suspense>
         </main>
       )}
 
@@ -349,10 +451,7 @@ export function App() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         incidents={incidents}
-        onNavigate={(m, page) => {
-          setMode(m);
-          if (page) setOpsPage(page);
-        }}
+        onNavigate={goTo}
         onSelectIncident={selectIncidentAndGo}
         onOpenIngest={() => setIngestOpen(true)}
       />

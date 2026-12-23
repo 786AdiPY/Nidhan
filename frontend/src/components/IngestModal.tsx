@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FileUp, Play, Sparkles, X } from "lucide-react";
 import type { SampleBundleItem } from "../types";
+import { useFocusReturn, usePresence } from "../hooks/motion";
 
 export function IngestModal({
   open,
@@ -23,8 +24,20 @@ export function IngestModal({
   const [jsonText, setJsonText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { mounted, state } = usePresence(open, 180);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useFocusReturn(open, closeRef);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, submitting, onClose]);
+
+  if (!mounted) return null;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -107,11 +120,16 @@ export function IngestModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#162544]/35 backdrop-blur-xs p-4"
+      className="overlay-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[#162544]/35 backdrop-blur-xs p-4"
+      data-state={state}
       onClick={onClose}
     >
       <div
-        className="bg-white border border-[#D5E0EB] rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Ingest signal or incident bundle"
+        className="modal-panel bg-white border border-[#D5E0EB] rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden"
+        data-state={state}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E2E8F0] bg-[#FAFBF5]">
@@ -122,8 +140,10 @@ export function IngestModal({
             </p>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-1.5 rounded-lg text-[#526580] hover:text-[#162544] hover:bg-[#EAEAD8] cursor-pointer"
           >
             <X className="w-4 h-4" />

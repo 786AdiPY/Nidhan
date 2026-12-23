@@ -302,14 +302,92 @@
   animation: lx-glow 2.4s ease-in-out infinite;
 }
 
-@keyframes drawerIn {
-  from { transform: translateX(100%); opacity: 0.6; }
-  to { transform: translateX(0); opacity: 1; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .sea-in, .sea-float, .sea-flow, .sea-scan, .sea-grow, .sea-swap, .sea-pulse, .lx-flow, .lx-hover, .lx-glow {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Motion system
+   Shared easing + enter/exit pairs. Overlays are driven by data-state
+   (see usePresence) so they animate out before unmounting. Fill-mode is
+   `backwards` for entrances so hover transforms still work afterwards.
+------------------------------------------------------------------- */
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  :focus-visible { outline: 2px solid #4489BE; outline-offset: 2px; }
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.page-enter { animation: page-enter 0.38s var(--ease-out) backwards; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.stagger > * { animation: rise 0.45s var(--ease-out) backwards; }
+.stagger > *:nth-child(2) { animation-delay: 0.04s; }
+.stagger > *:nth-child(3) { animation-delay: 0.08s; }
+.stagger > *:nth-child(4) { animation-delay: 0.12s; }
+.stagger > *:nth-child(5) { animation-delay: 0.16s; }
+.stagger > *:nth-child(6) { animation-delay: 0.2s; }
+.stagger > *:nth-child(n+7) { animation-delay: 0.24s; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modal-in {
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes modal-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, -6px, 0) scale(0.985); }
+}
+@keyframes drawer-in {
+  from { transform: translate3d(100%, 0, 0); }
+  to { transform: none; }
+}
+@keyframes drawer-out {
+  from { transform: none; }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+[data-state="closed"] { pointer-events: none; }
+.overlay-backdrop[data-state="open"] { animation: fade-in 0.2s ease-out both; }
+.overlay-backdrop[data-state="closed"] { animation: fade-out 0.18s ease-in both; }
+.modal-panel[data-state="open"] { animation: modal-in 0.26s var(--ease-out) both; }
+.modal-panel[data-state="closed"] { animation: modal-out 0.18s var(--ease-in) both; }
+.drawer-panel[data-state="open"] { animation: drawer-in 0.32s var(--ease-out) both; will-change: transform; }
+.drawer-panel[data-state="closed"] { animation: drawer-out 0.2s var(--ease-in) both; }
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+.skeleton {
+  border-radius: 0.5rem;
+  background: linear-gradient(90deg, #E6E8D6 25%, #F4F5E9 50%, #E6E8D6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+@keyframes top-progress {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(400%); }
+}
+.top-progress-bar { animation: top-progress 1.1s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .page-enter, .stagger > *, .skeleton, .top-progress-bar,
+  .overlay-backdrop, .modal-panel, .drawer-panel {
+    animation: none !important;
   }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
 import type { IncidentRecord } from "../types";
 import type { OpsPageId } from "./SidebarNav";
 import { SeverityBadge, StatusBadge } from "./EvidenceBadge";
+import { useFocusReturn, usePresence, useRetained } from "../hooks/motion";
 
 const STAGE_STEPS = [
   { key: "detect", label: "Detect" },
@@ -79,7 +80,7 @@ export function IncidentPipelineMini({ status }: { status: string }) {
 }
 
 export function IncidentDrawer({
-  incident,
+  incident: incidentProp,
   onClose,
   onNavigate,
 }: {
@@ -87,27 +88,44 @@ export function IncidentDrawer({
   onClose: () => void;
   onNavigate: (id: string, page: OpsPageId) => void;
 }) {
+  const open = incidentProp !== null;
+  // Keep rendering the last incident while the exit animation plays.
+  const incident = useRetained(incidentProp);
+  const { mounted, state } = usePresence(open, 200);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useFocusReturn(open, closeRef);
+
   useEffect(() => {
-    if (!incident) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [incident, onClose]);
+  }, [open, onClose]);
 
-  if (!incident) return null;
+  if (!mounted || !incident) return null;
 
   const conf = incident.rca ? Math.round(incident.rca.confidence * 100) : null;
   const stageIdx = getStageIndex(incident.status);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Incident quick view">
+    <div
+      className="fixed inset-0 z-50 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Incident quick view"
+      data-state={state}
+    >
       <div
-        className="fixed inset-0 bg-[#162544]/30 backdrop-blur-[2px] transition-opacity"
+        className="overlay-backdrop fixed inset-0 bg-[#162544]/30 backdrop-blur-[2px]"
+        data-state={state}
         onClick={onClose}
       />
-      <aside className="relative z-10 w-full max-w-lg bg-white border-l border-[#D5E0EB] shadow-2xl flex flex-col h-full animate-[drawerIn_0.18s_ease-out]">
+      <aside
+        className="drawer-panel relative z-10 w-full max-w-lg bg-white border-l border-[#D5E0EB] shadow-2xl flex flex-col h-full"
+        data-state={state}
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E2E8F0] bg-[#FAFBF5] flex items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
@@ -119,6 +137,7 @@ export function IncidentDrawer({
             <h2 className="text-base font-bold text-[#162544] leading-snug">{incident.title}</h2>
           </div>
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#526580] hover:text-[#162544] hover:bg-[#EAEAD8] cursor-pointer transition-colors shrink-0"
