@@ -4,7 +4,6 @@ import {
   Archive,
   CheckSquare,
   Command,
-  FileSearch,
   FlaskConical,
   Inbox,
   LayoutDashboard,
@@ -19,6 +18,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import nirnayLogo from "../assets/nirnay-logo.png";
 
 export type ExperienceMode = "product_overview" | "agent_ops" | "testing";
 
@@ -98,12 +98,14 @@ export function TopHeader({
           className="flex items-center gap-3 text-left cursor-pointer hover:opacity-85 transition-opacity"
           title="Back to Product Overview"
         >
-          <div className="w-9 h-9 rounded-xl bg-[#2C4A8F] flex items-center justify-center shadow-xs shrink-0">
-            <FileSearch className="w-4.5 h-4.5 text-white" />
-          </div>
+          <img
+            src={nirnayLogo}
+            alt="NIRNAY"
+            className="w-9 h-9 object-contain shrink-0 drop-shadow-2xs"
+          />
           <div className="whitespace-nowrap">
             <div className="font-bold text-base tracking-tight text-[#162544]">NIRNAY</div>
-            <p className="text-xs text-[#526580] hidden xl:block">Incident Intelligence</p>
+            <p className="text-xs italic text-[#526580] hidden xl:block">Agentic Incident Intelligence</p>
           </div>
         </button>
       </div>

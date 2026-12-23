@@ -1000,3 +1000,23 @@ def test_llm_multi_agent_pipeline_and_guardrail_enforcements(monkeypatch) -> Non
     assert inc.remediation is not None
     assert inc.remediation.applied is False
     assert inc.remediation.status == "PROPOSED_NOT_APPLIED"
+
+
+def test_vercel_cors_preflight_and_health_headers() -> None:
+    origin = "https://frontend-sigma-eight-44.vercel.app"
+    pre = client.options(
+        "/api/incidents/ingest",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert pre.status_code == 200
+    assert pre.headers.get("access-control-allow-origin") == origin
+
+    res = client.get("/api/health", headers={"Origin": origin})
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") == origin
+    assert res.json()["status"] == "ok"
+

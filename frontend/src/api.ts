@@ -11,8 +11,16 @@ import type {
   SampleBundleItem,
 } from "./types";
 
+export const API_BASE = (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return API_BASE ? `${API_BASE}${normalized}` : normalized;
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(apiUrl(url), {
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
   });
@@ -82,8 +90,31 @@ export const api = {
 };
 
 export function triggerDownload(url: string, filename: string) {
+  const resolved = apiUrl(url);
+  if (API_BASE) {
+    fetch(resolved)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        return res.blob();
+      })
+      .then((blob) => {
+        const objUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = objUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+      })
+      .catch(() => {
+        window.open(resolved, "_blank", "noopener,noreferrer");
+      });
+    return;
+  }
+
   const a = document.createElement("a");
-  a.href = url;
+  a.href = resolved;
   a.download = filename;
   document.body.appendChild(a);
   a.click();

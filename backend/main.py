@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import uuid
 from pathlib import Path
 from typing import Any, Optional
@@ -36,9 +37,26 @@ app = FastAPI(
     description="Evidence-grounded, read-only agentic incident intelligence platform with mandatory human approval gates.",
 )
 
+_extra_cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=list(
+        {
+            "https://frontend-sigma-eight-44.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:8000",
+            "http://127.0.0.1:8000",
+            "http://localhost:3000",
+            *_extra_cors_origins,
+        }
+    ),
+    allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -747,3 +765,13 @@ if FRONTEND_DIST.exists():
         if full_path and target.exists() and target.is_file():
             return FileResponse(target)
         return FileResponse(FRONTEND_DIST / "index.html")
+else:
+    @app.get("/")
+    @app.head("/")
+    def root_status() -> dict[str, Any]:
+        return {
+            "service": "NIRNAY API",
+            "status": "ok",
+            "health": "/api/health",
+            "frontend_url": "https://frontend-sigma-eight-44.vercel.app",
+        }

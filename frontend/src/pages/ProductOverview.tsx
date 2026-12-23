@@ -1,138 +1,265 @@
 import React, { useEffect, useState, type CSSProperties } from "react";
 import {
+  Activity,
   ArrowRight,
   Brain,
   CheckCircle2,
   Clock,
-  FileSearch,
+  Database,
   FlaskConical,
   GitBranch,
+  KeyRound,
+  Layers,
   Lock,
   Play,
+  Search,
+  Server,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  Terminal,
+  Wrench,
 } from "lucide-react";
 import type { ConnectorConfig, DashboardSummary, LlmStatus } from "../types";
 import type { ExperienceMode, OpsPageId } from "../components/SidebarNav";
 import { Pipeline3D } from "../components/SeaVisuals";
-import { Terminal } from "lucide-react";
+import nirnayLogo from "../assets/nirnay-logo.png";
 
 const d = (s: number) => ({ "--d": `${s}s` }) as CSSProperties;
 
+const REAL_PROBLEM_BULLETS = [
+  "Finding the relevant logs.",
+  "Connecting events across services.",
+  "Identifying what changed.",
+  "Tracing upstream and downstream dependencies.",
+  "Establishing the actual root cause.",
+  "Deciding whether a proposed fix is safe.",
+];
+
+const WORKSPACE_ITEMS: Array<{
+  title: string;
+  desc: string;
+  page: OpsPageId;
+  icon: React.ReactNode;
+}> = [
+  {
+    title: "Incident Intelligence",
+    desc: "A unified view of alerts, affected services, severity and investigation status.",
+    page: "inbox",
+    icon: <Activity className="w-5 h-5 text-[#2C4A8F]" />,
+  },
+  {
+    title: "Investigation",
+    desc: "Correlated telemetry, execution history, system changes and evidence gathered across connected services.",
+    page: "investigation",
+    icon: <Search className="w-5 h-5 text-[#4489BE]" />,
+  },
+  {
+    title: "Root Cause Analysis",
+    desc: "Trace the failure chain, distinguish symptoms from causes and understand downstream impact.",
+    page: "investigation",
+    icon: <GitBranch className="w-5 h-5 text-[#2C4A8F]" />,
+  },
+  {
+    title: "Remediation Proposals",
+    desc: "Turn findings into proposed changes with validation steps, risks and rollback guidance.",
+    page: "remediation",
+    icon: <Wrench className="w-5 h-5 text-[#4489BE]" />,
+  },
+  {
+    title: "Approval & Control",
+    desc: "Keep consequential operations under engineering authority. Review proposed changes through a mandatory human-approval gate.",
+    page: "approval",
+    icon: <ShieldCheck className="w-5 h-5 text-emerald-700" />,
+  },
+];
+
 const WORKFLOW_LENSES = [
   {
-    id: "detection",
-    role: "Stage 01–02",
-    title: "Detection & Read-Only Triage",
+    id: "signal",
+    role: "01 / SIGNAL",
+    title: "Signal arrives and is correlated.",
     color: "#4489BE",
-    slug: "triage",
-    headline: "Separates noise from true upstream incidents",
+    slug: "01-signal",
+    headline: "Signal arrives and is correlated.",
     summary:
-      "DetectionAgent correlates cascading alerts along dependency lineage and classifies into 9 domain playbooks or generic fallback. InvestigationAgent retrieves telemetry strictly read-only while masking secrets and quarantining prompt injections.",
+      "NIRNAY turns incident investigation into a structured, evidence-driven workflow from the moment an abnormal alert enters the workspace.",
     kpis: [
-      ["Access Scope", "READ ONLY"],
-      ["Secret Masking", "Pre-LLM"],
-      ["Playbooks", "10 Ready"],
+      ["Ingestion", "Real-Time"],
+      ["Boundary", "READ ONLY"],
+      ["Correlation", "Automatic"],
     ],
-    bars: [58, 72, 64, 88, 76, 94],
-    inputs: "Alert payloads, pipeline logs & upstream lineage",
-    outputs: "Sanitized Evidence Ledger (EV-*) & Severity justification",
+    inputs: "Incident alerts, timestamps & execution metadata",
+    outputs: "Scoped operational signal record",
   },
   {
-    id: "adversarial",
-    role: "Stage 03–04",
-    title: "Hypotheses & Challenger",
+    id: "triage",
+    role: "02 / TRIAGE",
+    title: "Severity, domain & scope identified.",
     color: "#2C4A8F",
-    slug: "challenger",
-    headline: "Actively tries to disprove its own theory",
+    slug: "02-triage",
+    headline: "Severity, failure domain and affected components are identified.",
     summary:
-      "HypothesisGenerator synthesizes competing causes dynamically from timestamps and topology. ChallengerAgent then stress-tests temporal precedence, healthy baselines, and downstream-vs-upstream artifacts before anything passes.",
+      "Detection boundaries classify the operational incident across data pipelines, access, schema contracts, or downstream service dependencies.",
     kpis: [
-      ["Candidates", "Multi-H"],
-      ["Temporal Test", "Strict"],
-      ["Injection Guard", "Quarantined"],
+      ["Classification", "Domain-Aware"],
+      ["Scope", "Pinned"],
+      ["Impact", "Assessed"],
     ],
-    bars: [65, 84, 70, 92, 62, 86],
-    inputs: "Ranked competing hypotheses & EV-* timestamps",
-    outputs: "Falsification verdicts & contradicted candidate filter",
+    inputs: "Alert payloads, pipeline metadata & service topology",
+    outputs: "Prioritised failure domain & affected scope",
   },
   {
-    id: "verifier",
-    role: "Stage 05–06",
-    title: "Verifier Loop & Causal RCA",
+    id: "investigation",
+    role: "03 / INVESTIGATION",
+    title: "Agents inspect dependencies & evidence.",
     color: "#4489BE",
-    slug: "verifier",
-    headline: "Loops back whenever telemetry has gaps",
+    slug: "03-investigation",
+    headline: "Specialized agents inspect dependencies and evidence.",
     summary:
-      "VerifierAgent audits claim grounding across 5 telemetry pillars (logs, metrics, executions, changes, lineage). Thin evidence triggers targeted deeper retrieval loops; RCAAgent rejects any uncited claim and scores confidence explicitly.",
+      "Investigation, Challenger, and Verifier agents retrieve logs, execution history and recent changes under strict read-only masking and budgets.",
     kpis: [
-      ["Claim Grounding", "100% EV"],
-      ["Uncited Claims", "Rejected"],
-      ["Feedback Loops", "Up to 3"],
+      ["Agents", "Specialized"],
+      ["Masking", "Pre-LLM"],
+      ["Access", "READ ONLY"],
     ],
-    bars: [48, 66, 82, 95, 90, 98],
-    inputs: "Challenged claims & P0 deterministic path traces",
-    outputs: "Causal Graph, confidence breakdown & counterfactual simulation",
+    inputs: "Logs, metrics, traces & upstream config changes",
+    outputs: "Verified operational evidence ledger (EV-*)",
   },
   {
-    id: "gate",
-    role: "Stage 07–08",
-    title: "Remediation & Human Gate",
+    id: "analysis",
+    role: "04 / ANALYSIS",
+    title: "Structured RCA & confidence.",
+    color: "#2C4A8F",
+    slug: "04-analysis",
+    headline: "Structured RCA and confidence are established.",
+    summary:
+      "Evidence before recommendations: symptoms are separated from originating root causes, backed by causal chains and explicit confidence scoring.",
+    kpis: [
+      ["Root Cause", "Cited EV-*"],
+      ["Confidence", "Explicit"],
+      ["Chain", "Causal DAG"],
+    ],
+    inputs: "Verified evidence & dependency lineage",
+    outputs: "Structured root-cause assessment & blast radius",
+  },
+  {
+    id: "remediation",
+    role: "05 / REMEDIATION",
+    title: "Minimal proposed change prepared.",
+    color: "#4489BE",
+    slug: "05-remediation",
+    headline: "A minimal proposed change is prepared.",
+    summary:
+      "Targeted remediation changes are drafted with validation steps, impact notes and rollback guidance — without applying mutations automatically.",
+    kpis: [
+      ["Patch State", "NON-APPLIED"],
+      ["Rollback", "Included"],
+      ["Mutations", "0"],
+    ],
+    inputs: "Established RCA & affected resource files",
+    outputs: "Minimal proposed change & verification checks",
+  },
+  {
+    id: "approval",
+    role: "06 / APPROVAL",
+    title: "Mandatory human review.",
     color: "#162544",
-    slug: "approval-gate",
-    headline: "Minimal diff proposed. Zero auto-execution.",
+    slug: "06-approval",
+    headline: "Mandatory human review and authorization.",
     summary:
-      "RemediationAgent drafts a targeted fix (code, config, infra, wait, or escalate) strictly marked applied=false. ApprovalAgent halts permanently at the human Approve / Reject / Investigate-More decision gate.",
+      "Investigation is autonomous. Execution remains under human control via mandatory reviewable approval packages and traceable audit records.",
     kpis: [
-      ["Patch State", "NOT APPLIED"],
-      ["Writes Allowed", "0"],
-      ["Human Sign-off", "Mandatory"],
+      ["Execution", "Gated"],
+      ["Decisions", "Auditable"],
+      ["Authority", "Human Sign-off"],
     ],
-    bars: [78, 86, 92, 88, 96, 100],
-    inputs: "Verified RCA, affected resources & guardrail audit",
-    outputs: "One-screen Approval Summary & machine-readable JSON package",
+    inputs: "Verified RCA & non-applied remediation proposal",
+    outputs: "Reviewable approval package for human gate",
   },
 ];
 
-const CAPABILITIES = [
+const SPECIALIZED_AGENTS = [
   {
-    title: "Causal Intelligence Graph",
-    icon: <GitBranch className="w-5 h-5 text-[#2C4A8F]" />,
-    desc: "Interactive Dagre DAG tracing upstream root faults to downstream blast radius.",
+    role: "Detection Agent",
+    icon: <Activity className="w-5 h-5 text-[#2C4A8F]" />,
+    desc: "Correlates abnormal signals, identifies incident boundaries and classifies failures.",
   },
   {
-    title: "Adversarial Falsification",
+    role: "Investigation Agent",
+    icon: <Search className="w-5 h-5 text-[#4489BE]" />,
+    desc: "Retrieves relevant evidence across logs, metrics, traces and infrastructure history.",
+  },
+  {
+    role: "Challenger & Verifier Agents",
     icon: <ShieldAlert className="w-5 h-5 text-amber-700" />,
-    desc: "ChallengerAgent tests contradictions while Verifier rejects any uncited claim.",
+    desc: "Challenge suspected root causes, search for contradictory evidence and validate findings before diagnosis.",
   },
   {
-    title: "Incident Time Machine",
-    icon: <Clock className="w-5 h-5 text-[#4489BE]" />,
-    desc: "Chronological replay of deploys, executions, metric spikes, and alert propagation.",
+    role: "RCA Agent",
+    icon: <Brain className="w-5 h-5 text-[#2C4A8F]" />,
+    desc: "Builds the causal chain, identifies affected components and establishes diagnostic confidence.",
   },
   {
-    title: "Honest Uncertainty",
-    icon: <Brain className="w-5 h-5 text-emerald-700" />,
-    desc: "Explicit confidence formula, coverage metrics, and escalation when evidence is missing.",
+    role: "Remediation Agent",
+    icon: <Wrench className="w-5 h-5 text-[#4489BE]" />,
+    desc: "Prepares minimal, evidence-backed changes with impact, validation and rollback guidance.",
   },
   {
-    title: "Counterfactual Simulation",
-    icon: <Sparkles className="w-5 h-5 text-[#2C4A8F]" />,
-    desc: "Explores downstream impact without the suspected change, clearly labeled analytical.",
+    role: "Approval Agent",
+    icon: <ShieldCheck className="w-5 h-5 text-emerald-700" />,
+    desc: "Structures investigation results and proposed changes into a reviewable approval package.",
   },
 ];
 
-const GUARDRAILS = [
-  "Read-only tool & API enforcement — zero write mutations",
-  "Mandatory human approval gate — zero auto-execution",
-  "100% evidence grounding via EV-* citation checks",
-  "Zero hard-coded incident IDs, table names, or fixed strings",
-  "Untrusted input quarantine & prompt-injection detection",
-  "Automated secret, token & PII masking before packaging",
-  "Honest uncertainty & missing-telemetry disclosure",
-  "Hard wall-clock, token, tool-call & loop budget caps",
-  "Reproducible traces with seed, model version & audit log",
+const GOVERNANCE_ITEMS = [
+  {
+    title: "Evidence before recommendations.",
+    desc: "Every proposed diagnosis is backed by traceable evidence.",
+    icon: <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />,
+  },
+  {
+    title: "Read-only by design.",
+    desc: "Agents inspect connected systems without modifying production resources.",
+    icon: <Lock className="w-4 h-4 text-[#2C4A8F] shrink-0 mt-0.5" />,
+  },
+  {
+    title: "Approval before execution.",
+    desc: "No proposed remediation is applied automatically.",
+    icon: <ShieldCheck className="w-4 h-4 text-[#4489BE] shrink-0 mt-0.5" />,
+  },
+  {
+    title: "Bounded investigation.",
+    desc: "Controlled tool access, execution budgets and investigation limits.",
+    icon: <Clock className="w-4 h-4 text-[#2C4A8F] shrink-0 mt-0.5" />,
+  },
+  {
+    title: "Traceable decisions.",
+    desc: "Agent activity, evidence retrieval and human decisions remain auditable.",
+    icon: <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />,
+  },
+];
+
+const FAILURE_DOMAINS = [
+  {
+    title: "DATA & TRANSFORMATIONS",
+    desc: "SQL, pipeline failures, transformations, broken models and unexpected data conditions.",
+    icon: <Database className="w-5 h-5 text-[#2C4A8F]" />,
+  },
+  {
+    title: "IDENTITY & ACCESS",
+    desc: "Authentication errors, permission changes, connectivity and access misconfigurations.",
+    icon: <KeyRound className="w-5 h-5 text-[#4489BE]" />,
+  },
+  {
+    title: "SCHEMA & CONTRACTS",
+    desc: "Schema evolution, contract violations, unexpected source changes and data incompatibilities.",
+    icon: <Layers className="w-5 h-5 text-[#2C4A8F]" />,
+  },
+  {
+    title: "INFRASTRUCTURE & DEPENDENCIES",
+    desc: "Service degradation, cloud failures, API rate limits and cascading operational issues.",
+    icon: <Server className="w-5 h-5 text-[#4489BE]" />,
+  },
 ];
 
 function SourceSignalDoc({ totalIncidents }: { totalIncidents: number }) {
@@ -227,7 +354,7 @@ function LensPreview({
         style={{ background: `linear-gradient(120deg, ${lens.color}, #162544)` }}
       >
         <p className="font-mono text-[11px] font-semibold tracking-wider text-[#84D8EB] uppercase">{lens.role}</p>
-        <p className="mt-1.5 text-2xl font-bold tracking-tight md:text-3xl">{lens.headline}</p>
+        <p className="mt-1.5 text-xl font-bold tracking-tight md:text-2xl leading-snug">{lens.headline}</p>
       </div>
 
       <p className="mt-4 text-sm leading-relaxed text-[#334155]">{lens.summary}</p>
@@ -236,7 +363,7 @@ function LensPreview({
         {lens.kpis.map(([k, val]) => (
           <div key={k} className="rounded-xl border border-[#DCE5EE] bg-[#F7F8F0] p-3">
             <p className="text-[11px] font-medium tracking-wide text-[#526580] uppercase">{k}</p>
-            <p className="mt-0.5 font-mono text-base font-bold text-[#162544]">{val}</p>
+            <p className="mt-0.5 font-mono text-sm md:text-base font-bold text-[#162544]">{val}</p>
           </div>
         ))}
       </div>
@@ -275,7 +402,7 @@ function LensPreview({
             ))
           ) : (
             <div className="text-white/75">
-              [AgentOrchestrator] Ready — awaiting abnormal signal or webhook event (read-only mode enforced).
+              [AgentOrchestrator] Ready — awaiting operational signal (read-only boundary active).
             </div>
           )}
         </div>
@@ -293,7 +420,7 @@ function LensPreview({
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D5E0EB] bg-[#F7F8F0] px-4 py-2 text-sm text-[#475569]">
-        <span>Inspect live telemetry, RCA & benchmarks…</span>
+        <span>Inspect live telemetry, RCA &amp; evaluation runs…</span>
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -301,14 +428,14 @@ function LensPreview({
             className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#EAEAD8] border border-[#CBD8E6] px-3.5 py-1.5 text-xs font-semibold text-[#2C4A8F] cursor-pointer transition-colors"
           >
             <FlaskConical className="w-3.5 h-3.5" />
-            Test & Eval
+            Test and Eval
           </button>
           <button
             type="button"
             onClick={onOpenOps}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#2C4A8F] hover:bg-[#162544] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
           >
-            Open Console <ArrowRight className="w-3.5 h-3.5" />
+            Console <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
@@ -342,40 +469,32 @@ export function ProductOverview({
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F0F0E1] text-[#162544]">
-      {/* 1. Living Sea Hero (modeled on Less SeaHero) */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#E3F4F8] via-[#ECF5EB] to-white pt-16 pb-16 md:pt-24 md:pb-20">
+      {/* 1. Living Sea Hero (4774dbb centered hero + Floating Perspective Stage, no waves) */}
+      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#E3F4F8] via-[#ECF5EB] to-white pt-14 pb-16 md:pt-20 md:pb-20">
         <div
           aria-hidden
           className="pointer-events-none absolute -top-36 left-1/2 -z-10 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.42),transparent)]"
         />
 
         <div className="mx-auto max-w-5xl px-6 text-center">
-          <p
-            className="sea-in inline-flex items-center gap-2 rounded-full border border-white bg-white/85 px-4 py-1.5 text-xs font-medium text-[#475569] shadow-xs backdrop-blur"
-            style={d(0.05)}
-          >
-            <span className="relative flex size-2">
-              <span className="sea-pulse absolute inset-0 rounded-full bg-[#4489BE]" />
-              <span className="relative size-2 rounded-full bg-[#2C4A8F]" />
-            </span>
-            Read-only incident intelligence · Mandatory human gate
-          </p>
-
           <h1
-            className="sea-in mt-6 text-[clamp(44px,7.5vw,88px)] leading-[0.95] font-semibold tracking-[-0.04em] text-[#162544]"
-            style={d(0.14)}
+            className="sea-in text-[clamp(36px,5.4vw,66px)] leading-[1.02] font-semibold tracking-[-0.04em] text-[#162544]"
+            style={d(0.08)}
           >
-            Less noise.
+            An incident is an event.
             <br />
-            <span className="sea-grad">More clarity.</span>
+            <span className="sea-grad">Understanding it is the work.</span>
           </h1>
 
-          <p
-            className="sea-in mx-auto mt-6 max-w-xl text-base leading-relaxed text-[#475569] md:text-lg"
+          <div
+            className="sea-in mx-auto mt-6 max-w-2xl space-y-2.5 text-base leading-relaxed text-[#475569] md:text-lg"
             style={d(0.24)}
           >
-            Turn raw incident signals into a grounded root cause and minimal non-applied fix — before any engineer touches production.
-          </p>
+            <p>Turn fragmented signals into clear root causes and actionable decisions.</p>
+            <p className="pt-0.5 font-semibold text-[#162544]">
+              Investigate the cause. Control the response.
+            </p>
+          </div>
 
           <div className="sea-in mt-8 flex flex-wrap items-center justify-center gap-3" style={d(0.34)}>
             <button
@@ -384,7 +503,7 @@ export function ProductOverview({
               className="group inline-flex items-center gap-2 rounded-full bg-[#162544] hover:bg-[#2C4A8F] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_-12px_rgba(22,37,68,0.55)] transition-all hover:-translate-y-0.5 cursor-pointer"
             >
               <Terminal className="w-4 h-4 text-[#84D8EB]" />
-              Open Console
+              Console
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </button>
 
@@ -408,9 +527,13 @@ export function ProductOverview({
               Submit Signal
             </button>
           </div>
+
+          <p className="sea-in mt-4 text-xs italic tracking-wide text-[#526580]" style={d(0.4)}>
+            Read-only by design · Approval before execution
+          </p>
         </div>
 
-        {/* Floating Perspective Stage: 1 Incident Bundle -> 3 Grounded Artifacts */}
+        {/* Floating Perspective Stage: 1 Incident Bundle -> 3 Specialised Agent Outcomes */}
         <div className="relative z-10 mx-auto mt-12 h-[320px] max-w-5xl sm:h-[380px] md:mt-16 md:h-[430px]">
           <div className="absolute top-0 left-1/2 -ml-[450px] h-[430px] w-[900px] origin-top scale-[0.42] sm:scale-[0.72] md:scale-[0.94] lg:scale-100">
             <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 900 430" fill="none">
@@ -439,11 +562,11 @@ export function ProductOverview({
             <div className="sea-in absolute" style={{ left: 54, top: 194, ...d(0.6) }}>
               <div className="sea-float" style={{ "--r": "-4deg", "--fd": "6s" } as CSSProperties}>
                 <FloatingOutcomeCard
-                  tag="RCA Graph"
-                  title="Root Cause Traced"
+                  tag="RCA AGENT"
+                  title="Origin Identified"
                   accent="#4489BE"
-                  metricLabel="Telemetry Pillars"
-                  metricValue="5 / 5"
+                  metricLabel="Telemetry Trail"
+                  metricValue="Cited"
                   bars={[55, 72, 84, 65, 92, 80]}
                 />
               </div>
@@ -452,11 +575,11 @@ export function ProductOverview({
             <div className="sea-in absolute z-10" style={{ left: 334, top: 184, ...d(0.72) }}>
               <div className="sea-float" style={{ "--r": "0deg", "--fd": "6.8s", "--fdl": "-1.2s" } as CSSProperties}>
                 <FloatingOutcomeCard
-                  tag="8-Agent Synthesis"
-                  title="100% EV-* Grounded"
+                  tag="REMEDIATION AGENT"
+                  title="Targeted Fix Proposed"
                   accent="#2C4A8F"
-                  metricLabel="Claim Citations"
-                  metricValue="Verified"
+                  metricLabel="Applied State"
+                  metricValue="Blocked"
                   bars={[62, 78, 88, 96, 85, 100]}
                   className="scale-[1.06]"
                 />
@@ -466,24 +589,24 @@ export function ProductOverview({
             <div className="sea-in absolute" style={{ left: 614, top: 194, ...d(0.84) }}>
               <div className="sea-float" style={{ "--r": "4deg", "--fd": "7.5s", "--fdl": "-2.4s" } as CSSProperties}>
                 <FloatingOutcomeCard
-                  tag="Remediation"
-                  title="Minimal Fix Proposed"
+                  tag="APPROVAL AGENT"
+                  title="Reviewable Package"
                   accent="#4489BE"
-                  metricLabel="Auto-Execution"
-                  metricValue="Blocked"
+                  metricLabel="Human Gate"
+                  metricValue="Mandatory"
                   bars={[80, 68, 76, 90, 84, 94]}
                 />
               </div>
             </div>
 
-            {/* Orbiting proof pills */}
+            {/* Orbiting governance proof pills */}
             <div className="sea-in absolute top-[134px] left-[42px]" style={d(0.95)}>
               <div
                 className="sea-float flex items-center gap-2 rounded-full border border-white bg-white/95 px-3.5 py-1.5 text-xs font-semibold text-[#162544] shadow-md"
                 style={{ "--fd": "6.5s", "--fdl": "-2s" } as CSSProperties}
               >
                 <span className="size-2 rounded-full bg-emerald-600" />
-                Read-Only · 0 writes
+                Read-only by design
               </div>
             </div>
             <div className="sea-in absolute top-[130px] right-[38px]" style={d(1.05)}>
@@ -492,32 +615,79 @@ export function ProductOverview({
                 style={{ "--fd": "7.5s", "--fdl": "-3.5s" } as CSSProperties}
               >
                 <Lock className="w-3.5 h-3.5 text-[#2C4A8F]" />
-                {summary?.secrets_redacted_total ?? 0} masked · {summary?.playbooks_count ?? 10} playbooks
+                Approval before execution
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Interactive Stage Switcher (modeled on Less SeaLenses) */}
-      <section className="relative overflow-hidden bg-white py-16 md:py-24">
+      {/* 2. THE REAL PROBLEM */}
+      <section className="bg-white py-16 md:py-20 border-t border-[#DCE5EE]">
+        <div className="mx-auto max-w-6xl px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#4489BE]">
+              THE REAL PROBLEM
+            </p>
+            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight leading-tight text-[#162544]">
+              We&apos;ve automated monitoring. We haven&apos;t automated understanding.
+            </h2>
+            <p className="text-base text-[#475569] leading-relaxed">
+              Modern infrastructure produces more telemetry than ever. Yet when something breaks, engineers are still
+              left connecting fragmented signals, searching across tools and manually reconstructing what happened.
+            </p>
+            <div className="p-5 rounded-2xl bg-[#F7F8F0] border border-[#DCE5EE] space-y-1.5 text-sm text-[#334155]">
+              <p>Hours can disappear between the first alert and a meaningful explanation.</p>
+              <p>The missing piece isn&apos;t another monitoring dashboard.</p>
+              <p className="font-semibold text-[#162544]">
+                It&apos;s an investigation layer that connects the evidence.
+              </p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            <p className="text-sm font-semibold text-[#2C4A8F]">
+              What an incident demands, but the tools rarely deliver.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {REAL_PROBLEM_BULLETS.map((item, idx) => (
+                <div
+                  key={item}
+                  className="p-4 rounded-2xl panel-surface flex items-start gap-3 transition-all hover:-translate-y-0.5"
+                >
+                  <span className="font-mono text-xs font-bold text-[#4489BE] mt-0.5 shrink-0">0{idx + 1} —</span>
+                  <span className="text-sm font-medium text-[#162544]">{item}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Interactive Process Switcher (4774dbb SeaLenses layout & animations) */}
+      <section className="relative overflow-hidden bg-[#F0F0E1] py-16 md:py-24 border-t border-[#DCE5EE]">
         <div
           aria-hidden
           className="pointer-events-none absolute top-1/2 -right-36 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.28),transparent)]"
         />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-[0.82fr_1.18fr]">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-[#4489BE]">8-agent verification workflow</p>
-            <h2 className="mt-3 text-[clamp(32px,4.4vw,52px)] leading-[1.05] font-semibold tracking-[-0.035em] text-[#162544]">
-              One signal.
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#4489BE]">
+              THE INVESTIGATION PROCESS
+            </p>
+            <h2 className="mt-3 text-[clamp(30px,4.2vw,48px)] leading-[1.06] font-semibold tracking-[-0.035em] text-[#162544]">
+              From the first signal
               <br />
-              Checked four ways.
+              to the final decision.
             </h2>
+            <p className="mt-3 text-sm md:text-base text-[#475569]">
+              NIRNAY turns incident investigation into a structured, evidence-driven workflow.
+            </p>
 
             <div
               role="tablist"
-              aria-label="Workflow lens"
-              className="mt-9 space-y-2"
+              aria-label="Investigation process steps"
+              className="mt-7 space-y-2"
               onMouseEnter={() => setPaused(true)}
               onMouseLeave={() => setPaused(false)}
             >
@@ -531,15 +701,15 @@ export function ProductOverview({
                     setLensIdx(j);
                     setPaused(true);
                   }}
-                  className={`relative flex w-full items-center gap-3 overflow-hidden rounded-2xl border px-4 py-3.5 text-left transition-all cursor-pointer ${
+                  className={`relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-4 py-3 text-left transition-all cursor-pointer ${
                     lensIdx === j
-                      ? "border-[#CBD8E6] bg-[#F0F0E1]/70 shadow-2xs"
-                      : "border-transparent hover:bg-[#F7F8F0]"
+                      ? "border-[#CBD8E6] bg-white shadow-2xs"
+                      : "border-transparent bg-white/50 hover:bg-white/85"
                   }`}
                 >
                   <span className="size-2.5 rounded-full shrink-0" style={{ background: l.color }} />
-                  <span className="font-mono text-xs font-bold text-[#2C4A8F]">{l.role}</span>
-                  <span className="ml-auto text-sm font-semibold text-[#162544]">{l.title}</span>
+                  <span className="font-mono text-xs font-bold text-[#2C4A8F] shrink-0">{l.role}</span>
+                  <span className="ml-auto text-sm font-semibold text-[#162544] truncate">{l.title}</span>
                   {lensIdx === j && !paused && (
                     <span
                       key={`prog-${lensIdx}`}
@@ -551,6 +721,10 @@ export function ProductOverview({
                 </button>
               ))}
             </div>
+
+            <p className="mt-4 text-xs italic text-[#526580]">
+              Investigation is autonomous. Execution remains under human control.
+            </p>
           </div>
 
           <div
@@ -577,24 +751,62 @@ export function ProductOverview({
         </div>
       </section>
 
-      {/* 3. Calm Capabilities & Guardrails Summary */}
-      <section className="bg-[#F0F0E1] py-16 md:py-20">
+      {/* 4. THE NIRNAY INTERFACE */}
+      <section className="bg-white py-16 md:py-20 border-t border-[#DCE5EE]">
+        <div className="mx-auto max-w-6xl px-6 space-y-8">
+          <div className="max-w-3xl space-y-2.5">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#2C4A8F]">
+              THE NIRNAY INTERFACE
+            </p>
+            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-[#162544]">
+              One incident. One investigation. A complete operational picture.
+            </h2>
+            <p className="text-base text-[#475569]">
+              NIRNAY organizes incident intelligence around the work engineers actually need to do.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {WORKSPACE_ITEMS.map((card) => (
+              <button
+                key={card.title}
+                type="button"
+                onClick={() => onNavigate("agent_ops", card.page)}
+                className="text-left p-6 rounded-2xl panel-surface hover:border-[#4489BE] hover:-translate-y-0.5 transition-all space-y-3 cursor-pointer group"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="p-2.5 rounded-xl panel-inset">{card.icon}</div>
+                  <ArrowRight className="w-4 h-4 text-[#64748B] group-hover:text-[#2C4A8F] group-hover:translate-x-0.5 transition-all" />
+                </div>
+                <h3 className="text-base font-bold text-[#162544]">{card.title}</h3>
+                <p className="text-sm text-[#475569] leading-relaxed">{card.desc}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. SPECIALIZED AGENTS & OPERATIONAL GOVERNANCE (4774dbb 2-column grid) */}
+      <section className="bg-[#F0F0E1] py-16 md:py-20 border-t border-[#DCE5EE]">
         <div className="mx-auto max-w-6xl px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-5">
             <div>
-              <p className="text-sm font-semibold text-[#4489BE]">Under the surface</p>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#2C4A8F]">
+                SPECIALIZED AGENTS. DISTINCT RESPONSIBILITIES.
+              </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[#162544]">
-                Built for proof, not guesses.
+                Every agent has a job. Every finding has a purpose.
               </h2>
             </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {CAPABILITIES.map((cap) => (
-                <div key={cap.title} className="p-5 rounded-2xl panel-surface space-y-2.5">
+              {SPECIALIZED_AGENTS.map((ag) => (
+                <div key={ag.role} className="p-5 rounded-2xl panel-surface space-y-2">
                   <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl panel-inset">{cap.icon}</div>
-                    <h3 className="text-sm font-bold text-[#162544]">{cap.title}</h3>
+                    <div className="p-2 rounded-xl panel-inset">{ag.icon}</div>
+                    <h3 className="text-sm font-bold text-[#162544]">{ag.role}</h3>
                   </div>
-                  <p className="text-[13px] text-[#475569] leading-relaxed">{cap.desc}</p>
+                  <p className="text-[13px] text-[#475569] leading-relaxed">{ag.desc}</p>
                 </div>
               ))}
             </div>
@@ -602,19 +814,26 @@ export function ProductOverview({
 
           <div className="lg:col-span-5 space-y-5">
             <div>
-              <p className="text-sm font-semibold text-emerald-700">Safety guarantees</p>
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                OPERATIONAL GOVERNANCE
+              </p>
               <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[#162544]">
-                9 Non-Negotiable Guardrails
+                Autonomous investigation. Human-authorised action.
               </h2>
+              <p className="mt-2 text-sm text-[#475569] leading-relaxed">
+                Operational autonomy should not become uncontrolled infrastructure access. NIRNAY investigates without
+                taking ownership away from engineers.
+              </p>
             </div>
-            <div className="p-6 rounded-2xl panel-surface space-y-3">
-              {GUARDRAILS.map((g, idx) => (
-                <div key={g} className="flex items-start gap-2.5 text-[13px]">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                  <span className="text-[#334155]">
-                    <span className="font-mono text-[#64748B] mr-1.5">0{idx + 1}.</span>
-                    {g}
-                  </span>
+
+            <div className="p-6 rounded-2xl panel-surface space-y-4">
+              {GOVERNANCE_ITEMS.map((g) => (
+                <div key={g.title} className="flex items-start gap-2.5 text-[13px]">
+                  {g.icon}
+                  <div>
+                    <p className="font-bold text-[#162544]">{g.title}</p>
+                    <p className="text-[#475569] leading-relaxed">{g.desc}</p>
+                  </div>
                 </div>
               ))}
             </div>
@@ -622,22 +841,75 @@ export function ProductOverview({
         </div>
       </section>
 
-      {/* 4. Deep Cobalt Navy Closing Pipeline3D + CTA + Footer (modeled on Less SeaCta + SeaFooter) */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#2C4A8F] to-[#162544] pt-20 pb-24 text-white md:pt-28 md:pb-28">
+      {/* 6. FAILURE DOMAINS & OUR PRINCIPLE */}
+      <section className="bg-white py-16 md:py-20 border-t border-[#DCE5EE]">
+        <div className="mx-auto max-w-6xl px-6 space-y-14">
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#4489BE]">
+                FAILURE DOMAINS
+              </p>
+              <h2 className="text-3xl font-semibold tracking-tight text-[#162544]">
+                Because failures don&apos;t respect system boundaries.
+              </h2>
+              <p className="text-sm md:text-base text-[#475569]">
+                NIRNAY investigates incidents across the layers of modern data infrastructure.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {FAILURE_DOMAINS.map((fd) => (
+                <div key={fd.title} className="p-5 rounded-2xl panel-surface space-y-2.5">
+                  <div className="p-2 rounded-xl panel-inset w-fit">{fd.icon}</div>
+                  <h3 className="font-mono text-xs font-bold tracking-wider text-[#2C4A8F]">{fd.title}</h3>
+                  <p className="text-[13px] text-[#475569] leading-relaxed">{fd.desc}</p>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs italic text-[#526580]">
+              Across AWS · Microsoft Azure · Google Cloud and modern data platforms.
+            </p>
+          </div>
+
+          <div className="mx-auto max-w-3xl text-center space-y-3 pt-4 border-t border-[#EAEFF5]">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#2C4A8F]">
+              OUR PRINCIPLE
+            </p>
+            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-[#162544]">
+              Better investigations lead to better decisions.
+            </h2>
+            <p className="text-base text-[#475569] leading-relaxed">
+              We believe engineers should spend less time reconstructing what happened and more time deciding what
+              should happen next.
+            </p>
+            <p className="text-base text-[#475569] leading-relaxed">
+              NIRNAY brings together the evidence, investigation and reasoning needed to make that possible.
+            </p>
+            <div className="pt-1 space-y-0.5 text-base">
+              <p className="text-[#526580]">Not another layer of alerts.</p>
+              <p className="font-semibold text-[#162544]">A better way to investigate what matters.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. Deep Cobalt Navy Closing Pipeline3D + CTA + Footer (4774dbb SeaCta + SeaFooter) */}
+      <section className="relative isolate overflow-hidden bg-gradient-to-b from-[#2C4A8F] to-[#162544] pt-20 pb-24 text-white md:pt-24 md:pb-24">
         <div
           aria-hidden
           className="pointer-events-none absolute bottom-0 left-1/2 -z-10 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.22),transparent)]"
         />
 
-        <div className="relative mx-auto max-w-3xl px-6 text-center">
+        <div className="relative mx-auto max-w-4xl px-6 text-center">
           <Pipeline3D className="mx-auto mb-10 max-w-[500px]" />
-          <h2 className="text-[clamp(38px,6vw,74px)] leading-[0.98] font-semibold tracking-[-0.04em]">
-            Make every
+          <h2 className="text-[clamp(34px,5vw,60px)] leading-[1.02] font-semibold tracking-[-0.04em]">
+            The next incident is inevitable.
             <br />
-            incident <span className="text-[#84D8EB]">traceable.</span>
+            <span className="text-[#84D8EB]">The investigation doesn&apos;t have to be manual.</span>
           </h2>
           <p className="mx-auto mt-5 max-w-lg text-base text-[#E2E8F0]">
-            Run LLM-driven agent investigations or benchmark custom bundles with zero unapproved writes.
+            NIRNAY. From operational signals to informed decisions.
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
             <button
@@ -645,14 +917,14 @@ export function ProductOverview({
               onClick={() => onNavigate("agent_ops", "overview")}
               className="rounded-full bg-white hover:bg-[#F0F0E1] px-7 py-3.5 text-sm font-semibold text-[#162544] transition-all hover:-translate-y-0.5 cursor-pointer"
             >
-              Open Console →
+              Console
             </button>
             <button
               type="button"
               onClick={() => onNavigate("testing")}
               className="rounded-full border border-white/30 hover:bg-white/10 px-7 py-3.5 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 cursor-pointer"
             >
-              Test &amp; Eval
+              Test and Eval
             </button>
           </div>
         </div>
@@ -661,11 +933,11 @@ export function ProductOverview({
       <footer className="border-t border-white/10 bg-[#162544] py-9 text-white/70">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-5 px-6 text-sm md:flex-row">
           <div className="flex items-center gap-2.5 text-white">
-            <span className="grid size-7 place-items-center rounded-lg bg-[#2C4A8F] border border-white/20">
-              <FileSearch className="w-4 h-4 text-[#84D8EB]" />
+            <span className="grid size-8 place-items-center rounded-lg bg-white p-1 shadow-xs">
+              <img src={nirnayLogo} alt="NIRNAY" className="w-full h-full object-contain" />
             </span>
             <span className="font-bold tracking-tight">NIRNAY</span>
-            <span className="text-white/55 ml-1">One signal. Grounded answers. Human gate.</span>
+            <span className="italic text-white/60 ml-1">From operational signals to informed decisions.</span>
           </div>
           <nav aria-label="Footer" className="flex items-center gap-6">
             <button
@@ -673,14 +945,14 @@ export function ProductOverview({
               onClick={() => onNavigate("agent_ops", "overview")}
               className="hover:text-white transition-colors cursor-pointer"
             >
-              Operations
+              Console
             </button>
             <button
               type="button"
               onClick={() => onNavigate("testing")}
               className="hover:text-white transition-colors cursor-pointer"
             >
-              Benchmarks
+              Test and Eval
             </button>
             <button
               type="button"
@@ -690,9 +962,9 @@ export function ProductOverview({
               Submit Signal
             </button>
           </nav>
-          <p className="text-white/50 flex items-center gap-1.5 text-xs font-mono">
+          <p className="text-white/60 flex items-center gap-1.5 text-xs font-mono">
             <ShieldCheck className="w-3.5 h-3.5 text-[#84D8EB]" />
-            Read-Only Enforcement
+            Read-only by design · Human-authorised action
           </p>
         </div>
       </footer>
