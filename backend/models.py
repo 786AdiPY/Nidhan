@@ -330,7 +330,17 @@ class PlaybookDefinition(BaseModel):
 class ConnectorConfig(BaseModel):
     connector_id: str
     name: str
-    category: Literal["github", "logs_metrics", "data_platform", "cloud_gcp"]
+    category: Literal[
+        "github",
+        "logs_metrics",
+        "data_platform",
+        "cloud_gcp",
+        "cloud_aws",
+        "cloud_azure",
+        "kubernetes",
+        "ticketing_chat",
+    ]
+    provider: str = "generic"
     status: Literal["CONNECTED", "DEGRADED", "DISCONNECTED"] = "CONNECTED"
     access_mode: Literal["READ_ONLY"] = "READ_ONLY"
     scopes: list[str] = Field(default_factory=list)
@@ -339,6 +349,7 @@ class ConnectorConfig(BaseModel):
     last_tested_at: Optional[str] = None
     last_probe_result: str = "Read-only probe healthy; write probes disabled."
     sample_resources: list[dict[str, Any]] = Field(default_factory=list)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class PlatformConfig(BaseModel):
@@ -377,6 +388,11 @@ class AuditEntry(BaseModel):
         "APPROVAL_GATE",
         "CONFIG_CHANGE",
         "CONNECTOR_TEST",
+        "MEMORY_ARTIFACT",
+        "AUTOMATED_ACTION",
+        "ALERT_INGEST",
+        "HOOK_POLICY",
+        "K8S_ANALYSIS",
     ]
     action: str
     status: str = "OK"
@@ -413,3 +429,163 @@ class EvaluationResult(BaseModel):
     investigation_loops: int
     overall_score: float
     notes: list[str] = Field(default_factory=list)
+
+
+
+class ArtifactVersionRecord(BaseModel):
+    version_id: str
+    artifact_id: str
+    version_number: int
+    source: Literal["agent", "manual", "action", "webhook"] = "agent"
+    created_at: str
+    content_markdown: str = ""
+    content_json: dict[str, Any] = Field(default_factory=dict)
+
+
+class ArtifactRecord(BaseModel):
+    artifact_id: str
+    scope_id: str  # incident_id or "PLATFORM"
+    category: Literal[
+        "investigation_memory",
+        "incident_index",
+        "incident_report",
+        "remediation_ticket",
+        "team_notification",
+        "k8s_snapshot",
+    ]
+    title: str
+    current_version: int = 1
+    last_edited_by: Literal["agent", "user", "system"] = "agent"
+    created_at: str
+    updated_at: str
+    content_markdown: str = ""
+    content_json: dict[str, Any] = Field(default_factory=dict)
+
+
+class IncidentMemoryRecord(BaseModel):
+    incident_id: str
+    title: str
+    severity: str
+    status: str
+    failure_class_id: str
+    failure_class_name: str
+    first_affected_component: str
+    root_cause_component: str = ""
+    timeline: list[TimelineEvent] = Field(default_factory=list)
+    evidence_ledger: list[EvidenceItem] = Field(default_factory=list)
+    rca: Optional[RootCauseAnalysis] = None
+    remediation: Optional[RemediationRecommendation] = None
+    decisions: list[ApprovalDecisionRecord] = Field(default_factory=list)
+    persisted_at: str
+    version_number: int = 1
+
+
+class RemediationTicketRecord(BaseModel):
+    ticket_id: str
+    incident_id: str
+    system: Literal["jira", "servicenow", "linear", "github_issue"] = "jira"
+    project_key: str = "OPS"
+    priority: Literal["P1", "P2", "P3", "P4"] = "P2"
+    status: Literal["DRAFTED_PENDING_APPROVAL", "READY_FOR_HANDOFF", "CLOSED"] = "DRAFTED_PENDING_APPROVAL"
+    summary: str
+    description_markdown: str
+    fix_type: str = "config_change"
+    applied_to_production: Literal[False] = False
+    cited_evidence_ids: list[str] = Field(default_factory=list)
+    labels: list[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    artifact_id: Optional[str] = None
+
+
+class TeamNotificationRecord(BaseModel):
+    notification_id: str
+    incident_id: str
+    platform: Literal["slack", "teams", "pagerduty", "webhook"] = "slack"
+    channel: str = "#incident-response"
+    severity: str = "SEV2"
+    headline: str
+    message_text: str
+    blocks: list[dict[str, Any]] = Field(default_factory=list)
+    delivery_mode: Literal["STAGED_OUTBOX", "WEBHOOK_DISPATCHED"] = "STAGED_OUTBOX"
+    redacted_verified: bool = True
+    created_at: str
+    artifact_id: Optional[str] = None
+
+
+class CloudAlertEvent(BaseModel):
+    event_id: str
+    source: Literal["cloudwatch", "azure_monitor", "gcp_monitoring"]
+    external_id: str
+    dedupe_key: str
+    state: Literal["open", "closed", "info"]
+    title: str
+    service: str = "unknown"
+    severity: str = "SEV2"
+    cloud_provider: Literal["aws", "azure", "gcp"]
+    account_or_project: str = ""
+    region: str = ""
+    resource_id: str = ""
+    occurred_at: str
+    received_at: str
+    outcome: Literal["opened", "correlated", "resolved", "duplicate", "already_closed", "nothing_to_resolve", "stored"] = "opened"
+    incident_id: Optional[str] = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class K8sFinding(BaseModel):
+    finding_id: str
+    kind: str  # Pod, Deployment, HPA, Node, ConfigMap, Event, Ingress
+    namespace: str = "default"
+    resource_name: str
+    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "INFO"] = "HIGH"
+    issue_type: str  # OOMKilled, CrashLoopBackOff, ImagePullBackOff, HpaSaturated, NodePressure, ConfigDrift, ProbeFailure
+    summary: str
+    config_snippet: str = ""
+    timestamp: str = ""
+
+
+class K8sTelemetryAnalysis(BaseModel):
+    cluster_name: str = "prod-k8s-cluster"
+    cloud_provider: str = "aws_eks"
+    namespaces: list[str] = Field(default_factory=list)
+    findings: list[K8sFinding] = Field(default_factory=list)
+    dependency_edges: list[dict[str, str]] = Field(default_factory=list)
+    resource_summary: dict[str, int] = Field(default_factory=dict)
+    analyzed_at: str
+
+
+class HookRule(BaseModel):
+    rule_id: str
+    name: str
+    hook_type: Literal["tool_permission", "approval_gate", "investigation_policy"]
+    enabled: bool = True
+    priority: int = 100
+    description: str = ""
+    conditions: dict[str, Any] = Field(default_factory=dict)
+    effect: Literal[
+        "DENY_TOOL",
+        "ALLOW_READ_ONLY",
+        "AUDIT_LOG",
+        "BLOCK_APPROVE",
+        "REQUIRE_NOTE",
+        "REQUIRE_CONFIDENCE",
+        "FORCE_TOOLS",
+        "MIN_LOOPS",
+        "CONFIDENCE_THRESHOLD",
+        "AUTO_RUN_ACTION",
+    ]
+    params: dict[str, Any] = Field(default_factory=dict)
+    created_at: str = Field(default_factory=utc_now_iso)
+
+
+class HookExecutionLog(BaseModel):
+    execution_id: str
+    timestamp: str
+    rule_id: str
+    rule_name: str
+    hook_type: str
+    stage: str
+    incident_id: str = "PLATFORM"
+    outcome: Literal["ALLOWED", "DENIED", "ENFORCED", "TRIGGERED", "SKIPPED"]
+    details: dict[str, Any] = Field(default_factory=dict)

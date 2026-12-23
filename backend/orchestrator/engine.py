@@ -51,7 +51,13 @@ class AgentOrchestrator:
         registry: PlaybookRegistry,
         on_event: Optional[Callable[[AgentEvent], None]] = None,
         on_audit: Optional[Callable[[AuditEntry], None]] = None,
+        persistence: Optional[Any] = None,
+        hook_engine: Optional[Any] = None,
+        connectors: Optional[list[Any]] = None,
     ) -> None:
+        self.persistence = persistence
+        self.hook_engine = hook_engine
+        self.connectors = connectors or []
         self.registry = registry
         self.on_event = on_event
         self.on_audit = on_audit
@@ -168,6 +174,10 @@ class AgentOrchestrator:
             prior_incidents=prior_incidents,
             config=config,
             on_guardrail_event=on_guardrail,
+            connectors=self.connectors,
+            persistence=self.persistence,
+            hook_engine=self.hook_engine,
+            incident_id=incident.incident_id,
         )
         if initial_redactions > 0:
             toolkit.total_redactions += initial_redactions
@@ -201,7 +211,21 @@ class AgentOrchestrator:
             ]
 
         incident.correlated_alerts = alerts
-        deps = (sanitized_bundle.get("metadata") or {}).get("dependencies") or sanitized_bundle.get("dependencies") or []
+        deps = list((sanitized_bundle.get("metadata") or {}).get("dependencies") or sanitized_bundle.get("dependencies") or [])
+        if sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s"):
+            from backend.k8s import analyze_kubernetes_cluster
+
+            k8s_analysis = analyze_kubernetes_cluster(sanitized_bundle)
+            existing_pairs = {
+                (str(d.get("upstream", "")), str(d.get("downstream", "")))
+                for d in deps
+                if isinstance(d, dict)
+            }
+            for edge in k8s_analysis.dependency_edges:
+                pair = (str(edge.get("upstream", "")), str(edge.get("downstream", "")))
+                if pair not in existing_pairs:
+                    deps.append(edge)
+                    existing_pairs.add(pair)
         upstream_rank = self._compute_topology_ranks(deps)
 
         # Determine first affected component from earliest alert / lineage upstream ordering
@@ -476,6 +500,19 @@ class AgentOrchestrator:
                 planned_tools = list(playbook.preferred_tools)
                 if "search_prior_incidents" not in planned_tools:
                     planned_tools.append("search_prior_incidents")
+                if self.persistence is not None and "search_investigation_memory" not in planned_tools:
+                    planned_tools.append("search_investigation_memory")
+                if self.hook_engine is not None:
+                    hook_res = self.hook_engine.evaluate_investigation_policy(
+                        stage="PRE_INVESTIGATION",
+                        incident=incident,
+                        bundle=sanitized_bundle,
+                        planned_tools=planned_tools,
+                        config=config,
+                    )
+                    for ft in hook_res.get("forced_tools") or []:
+                        if ft not in planned_tools:
+                            planned_tools.append(ft)
             else:
                 # Deeper follow-up sweep on Loop 2+: run all remaining read-only tools not yet executed
                 all_ro_tools = [
@@ -490,6 +527,10 @@ class AgentOrchestrator:
                     "inspect_tickets",
                     "search_prior_incidents",
                 ]
+                if sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s"):
+                    all_ro_tools.extend(["inspect_k8s_telemetry", "analyze_k8s_config"])
+                if self.persistence is not None:
+                    all_ro_tools.append("search_investigation_memory")
                 planned_tools = [t for t in all_ro_tools if t not in tools_already_run]
                 if not planned_tools:
                     planned_tools = ["query_logs", "fetch_metrics"]
@@ -668,6 +709,24 @@ class AgentOrchestrator:
                 budget_stop_reason = cap_hit
                 on_guardrail("GUARDRAIL_BLOCK", {"operation": "budget_cap_stop", "reason": cap_hit})
                 break
+
+            if self.hook_engine is not None:
+                pv_policy = self.hook_engine.evaluate_investigation_policy(
+                    stage="POST_VERIFICATION",
+                    incident=incident,
+                    bundle=sanitized_bundle,
+                    config=config,
+                )
+                req_min_loops = pv_policy.get("min_loops")
+                req_thresh = pv_policy.get("confidence_threshold")
+                if req_min_loops and incident.current_loop < int(req_min_loops) and incident.current_loop < config.max_investigation_loops:
+                    should_loop = True
+                    missing_evidence.append(f"Policy hook requires minimum {req_min_loops} investigation loop(s)")
+                if req_thresh and verification_confidence < float(req_thresh) and incident.current_loop < config.max_investigation_loops:
+                    should_loop = True
+                    missing_evidence.append(
+                        f"Policy hook requires >= {float(req_thresh):.0%} confidence (actual {verification_confidence:.0%})"
+                    )
 
             if should_loop and incident.current_loop < config.max_investigation_loops:
                 incident.current_loop += 1
@@ -880,6 +939,53 @@ class AgentOrchestrator:
         )
         incident.approval_package = approval_package
         incident.status = IncidentStatus.PENDING_APPROVAL
+
+        if self.persistence is not None:
+            self.persistence.save_investigation_memory(incident)
+            self._emit_audit(
+                incident.incident_id,
+                actor="MemoryAgent",
+                category="MEMORY_ARTIFACT",
+                action=f"Persisted versioned investigation memory & updated IncidentIndex for {incident.incident_id}",
+                details={"evidence_count": len(incident.evidence_ledger), "timeline_count": len(incident.timeline)},
+            )
+            if self.hook_engine is not None:
+                post_rca = self.hook_engine.evaluate_investigation_policy(
+                    stage="POST_RCA",
+                    incident=incident,
+                    bundle=sanitized_bundle,
+                    config=config,
+                )
+                from backend.actions import create_remediation_ticket, generate_incident_report, notify_teams
+
+                for act_name in post_rca.get("auto_actions") or []:
+                    if act_name == "generate_incident_report":
+                        rep = generate_incident_report(incident, self.persistence)
+                        self._emit_audit(
+                            incident.incident_id,
+                            actor="ActionsAgent",
+                            category="AUTOMATED_ACTION",
+                            action=f"Generated Incident Report artifact {rep.artifact_id} (v{rep.current_version})",
+                            details={"artifact_id": rep.artifact_id, "version": rep.current_version},
+                        )
+                    elif act_name == "create_remediation_ticket":
+                        tkt = create_remediation_ticket(incident, self.persistence)
+                        self._emit_audit(
+                            incident.incident_id,
+                            actor="ActionsAgent",
+                            category="AUTOMATED_ACTION",
+                            action=f"Created staged remediation ticket {tkt.ticket_id} (applied_to_production=False)",
+                            details={"ticket_id": tkt.ticket_id},
+                        )
+                    elif act_name == "notify_teams":
+                        ntf = notify_teams(incident, self.persistence)
+                        self._emit_audit(
+                            incident.incident_id,
+                            actor="ActionsAgent",
+                            category="AUTOMATED_ACTION",
+                            action=f"Staged team notification {ntf.notification_id} to {ntf.channel}",
+                            details={"notification_id": ntf.notification_id, "channel": ntf.channel},
+                        )
 
         self._emit_audit(
             incident.incident_id,

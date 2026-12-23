@@ -205,6 +205,8 @@ def decide_incident(incident_id: str, req: DecisionRequest) -> dict[str, Any]:
             notes=req.notes,
         )
         return inc.model_dump()
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -332,6 +334,7 @@ def test_connector(connector_id: str, probe: ConnectorWriteProbeRequest | None =
         f"Read-only probe succeeded at {conn.last_tested_at}."
         + (f" Write safety test verified: {write_blocked_msg}" if write_blocked_msg else "")
     )
+    store.persistence.save_connector(conn)
     store._append_audit(
         AuditEntry(
             audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
@@ -380,6 +383,7 @@ def update_config(new_cfg: PlatformConfig) -> dict[str, Any]:
     # Enforce hard invariants even if caller tries to toggle them
     new_cfg.require_human_approval_gate = True
     store.config = new_cfg
+    store.persistence.save_config(new_cfg)
     store._append_audit(
         AuditEntry(
             audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
@@ -475,6 +479,214 @@ def run_evaluation(req: EvalRunRequest) -> dict[str, Any]:
 @app.get("/api/testing/evaluations")
 def list_evaluations() -> list[dict[str, Any]]:
     return [e.model_dump() for e in store.evaluations]
+
+
+# ----------------------------------------------------------------------
+# Persistent Artifacts & Investigation Memory
+# ----------------------------------------------------------------------
+
+
+@app.get("/api/artifacts")
+def list_artifacts(
+    scope_id: str | None = None,
+    category: str | None = None,
+) -> list[dict[str, Any]]:
+    return [a.model_dump() for a in store.persistence.list_artifacts(scope_id=scope_id, category=category)]
+
+
+@app.get("/api/artifacts/{artifact_id}/versions")
+def get_artifact_versions(artifact_id: str) -> list[dict[str, Any]]:
+    return [v.model_dump() for v in store.persistence.get_artifact_versions(artifact_id)]
+
+
+@app.get("/api/memory/index")
+def get_memory_index() -> dict[str, Any]:
+    idx = store.persistence.get_incident_index()
+    if not idx:
+        return {"scope_id": "PLATFORM", "category": "incident_index", "entries": [], "content_markdown": "", "count": 0}
+    data = idx.model_dump()
+    data["entries"] = (idx.content_json or {}).get("entries", [])
+    data["count"] = (idx.content_json or {}).get("count", len(data["entries"]))
+    return data
+
+
+@app.get("/api/memory/search")
+def search_memory(q: str = "", limit: int = 5) -> list[dict[str, Any]]:
+    return store.persistence.search_investigation_memory(query=q, limit=max(1, min(limit, 25)))
+
+
+@app.get("/api/incidents/{incident_id}/memory")
+def get_incident_memory(incident_id: str) -> dict[str, Any]:
+    mem = store.persistence.get_investigation_memory(incident_id)
+    if not mem:
+        inc = store.incidents.get(incident_id)
+        if not inc:
+            raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
+        mem = store.persistence.save_investigation_memory(inc)
+    return mem.model_dump()
+
+
+# ----------------------------------------------------------------------
+# Automated Actions (Reports, Remediation Tickets, Team Notifications)
+# ----------------------------------------------------------------------
+
+
+@app.post("/api/incidents/{incident_id}/actions/report")
+def generate_incident_report_endpoint(
+    incident_id: str,
+    body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    try:
+        instructions = str((body or {}).get("custom_instructions") or "").strip() or None
+        artifact = store.generate_report_action(incident_id, custom_instructions=instructions)
+        return artifact.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/incidents/{incident_id}/actions/ticket")
+def create_remediation_ticket_endpoint(
+    incident_id: str,
+    body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = body or {}
+    system = str(payload.get("system") or "jira").lower()
+    if system not in {"jira", "servicenow", "linear", "github_issue"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported ticketing system: {system}")
+    project_key = str(payload.get("project_key") or "OPS")
+    try:
+        ticket = store.create_ticket_action(incident_id, system=system, project_key=project_key)
+        return ticket.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/incidents/{incident_id}/actions/notify")
+def notify_teams_endpoint(
+    incident_id: str,
+    body: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = body or {}
+    platform = str(payload.get("platform") or "slack").lower()
+    if platform not in {"slack", "teams", "pagerduty", "webhook"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported notification platform: {platform}")
+    channel = str(payload.get("channel") or "#incident-response")
+    note = str(payload.get("custom_note") or "").strip() or None
+    try:
+        notif = store.notify_teams_action(incident_id, platform=platform, channel=channel, custom_note=note)
+        return notif.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/actions/tickets")
+def list_remediation_tickets(incident_id: str | None = None) -> list[dict[str, Any]]:
+    return [t.model_dump() for t in store.persistence.list_tickets(incident_id=incident_id)]
+
+
+@app.get("/api/actions/notifications")
+def list_team_notifications(incident_id: str | None = None) -> list[dict[str, Any]]:
+    return [n.model_dump() for n in store.persistence.list_notifications(incident_id=incident_id)]
+
+
+# ----------------------------------------------------------------------
+# Multi-Cloud Webhook Alert Ingestion (CloudWatch, Azure Monitor, GCP)
+# ----------------------------------------------------------------------
+
+
+@app.post("/api/alerts/ingest/{source}")
+def ingest_cloud_alert_webhook(source: str, payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        return store.ingest_cloud_alert(source, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/alerts/events")
+def list_ingested_cloud_alerts(limit: int = 100) -> list[dict[str, Any]]:
+    return [e.model_dump() for e in store.persistence.list_webhook_events(limit=max(1, min(limit, 500)))]
+
+
+# ----------------------------------------------------------------------
+# Kubernetes Telemetry & Configuration Analysis (Read-Only)
+# ----------------------------------------------------------------------
+
+
+@app.get("/api/kubernetes/analysis")
+def get_kubernetes_analysis(incident_id: str | None = None) -> dict[str, Any]:
+    try:
+        analysis = store.analyze_kubernetes_target(incident_id=incident_id)
+        return analysis.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/kubernetes/analyze")
+def analyze_kubernetes_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    try:
+        inc_id = payload.get("incident_id")
+        analysis = store.analyze_kubernetes_target(
+            incident_id=str(inc_id) if inc_id else None,
+            k8s_payload=None if inc_id else payload,
+        )
+        return analysis.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/incidents/{incident_id}/kubernetes")
+def get_incident_kubernetes(incident_id: str) -> dict[str, Any]:
+    try:
+        return store.analyze_kubernetes_target(incident_id=incident_id).model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# ----------------------------------------------------------------------
+# Extensibility Hooks (Tool Permissions, Approval Gates, Policies)
+# ----------------------------------------------------------------------
+
+
+@app.get("/api/hooks")
+def list_hook_rules() -> list[dict[str, Any]]:
+    return [r.model_dump() for r in store.hook_engine.list_rules()]
+
+
+@app.post("/api/hooks")
+def upsert_hook_rule(payload: dict[str, Any]) -> dict[str, Any]:
+    from backend.models import HookRule
+
+    rule = HookRule(**payload)
+    saved = store.hook_engine.upsert_rule(rule)
+    return saved.model_dump()
+
+
+@app.put("/api/hooks/{rule_id}")
+def update_hook_rule(rule_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from backend.models import HookRule
+
+    existing = {r.rule_id: r for r in store.hook_engine.list_rules()}.get(rule_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"Hook rule {rule_id} not found")
+    merged = existing.model_dump()
+    merged.update(payload)
+    merged["rule_id"] = rule_id
+    rule = HookRule(**merged)
+    saved = store.hook_engine.upsert_rule(rule)
+    return saved.model_dump()
+
+
+@app.delete("/api/hooks/{rule_id}")
+def delete_hook_rule(rule_id: str) -> dict[str, Any]:
+    deleted = store.hook_engine.delete_rule(rule_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Hook rule {rule_id} not found")
+    return {"deleted": True, "rule_id": rule_id}
+
+
+@app.get("/api/hooks/executions")
+def list_hook_executions(incident_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    return [e.model_dump() for e in store.hook_engine.list_executions(incident_id=incident_id, limit=limit)]
 
 
 # Serve built frontend SPA when available

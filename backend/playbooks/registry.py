@@ -95,8 +95,8 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="GCP Service Degradation or Misconfiguration",
         description="BigQuery slot starvation, Cloud SQL connection exhaustion, Pub/Sub backlog, GCS outage, or Dataflow quota limits.",
         version="1.1.0",
-        signal_keywords=["gcp", "bigquery", "cloud sql", "pubsub", "pub/sub", "dataflow", "gcs", "cloud run", "quota", "slot", "region", "service unavailable", "connection pool", "503"],
-        preferred_tools=["check_cloud_status", "fetch_metrics", "query_logs", "fetch_config_history", "trace_lineage"],
+        signal_keywords=["gcp", "bigquery", "cloud sql", "pubsub", "pub/sub", "dataflow", "gcs", "cloud run", "quota", "slot", "region", "service unavailable", "connection pool", "503", "aws", "cloudwatch", "rds", "eks", "lambda", "dynamodb", "azure", "azure monitor", "aks"],
+        preferred_tools=["check_cloud_status", "fetch_metrics", "query_logs", "fetch_config_history", "inspect_k8s_telemetry", "trace_lineage"],
         diagnostic_checks=[
             "Check cloud service status, quota saturation, and regional incidents",
             "Correlate connection/slot metrics with downstream timeouts",
@@ -149,8 +149,8 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Infrastructure or Configuration Changes",
         description="Terraform/Helm drift, environment variable overrides, memory limits, concurrency flags, or routing misconfigurations.",
         version="1.1.0",
-        signal_keywords=["terraform", "helm", "config", "env", "flag", "yaml", "memory limit", "cpu limit", "concurrency", "timeout", "rollback", "deployment", "k8s", "kubernetes"],
-        preferred_tools=["fetch_config_history", "read_git_diff", "query_logs", "fetch_metrics", "trace_lineage"],
+        signal_keywords=["terraform", "helm", "config", "env", "flag", "yaml", "memory limit", "cpu limit", "concurrency", "timeout", "rollback", "deployment", "k8s", "kubernetes", "pod", "crashloopbackoff", "oomkilled", "imagepullbackoff", "hpa", "configmap", "kubelet", "ingress"],
+        preferred_tools=["fetch_config_history", "read_git_diff", "query_logs", "fetch_metrics", "inspect_k8s_telemetry", "analyze_k8s_config", "trace_lineage"],
         diagnostic_checks=[
             "Inspect recent infrastructure/configuration diffs prior to failure onset",
             "Verify resource saturation or timeout metrics against config changes",

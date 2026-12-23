@@ -254,3 +254,439 @@ def test_false_alarm_early_exit_wait_remediation_and_deliverables(tmp_path: Path
     assert (tmp_path / "deliverables" / "USAGE_DECLARATION.md").exists()
     assert (tmp_path / "deliverables" / "packages" / "BUNDLE-001_approval_package.json").exists()
     assert (tmp_path / "deliverables" / "traces" / "BUNDLE-001_reasoning_trace.json").exists()
+
+
+def test_persistent_artifacts_and_cross_restart_memory(tmp_path: Path) -> None:
+    from backend.models import ApprovalDecisionType
+    from backend.store import PlatformStore
+
+    store_dir = tmp_path / "persisted_nidhan"
+    store1 = PlatformStore(data_dir=store_dir)
+
+    inc = store1.create_and_run_incident(
+        bundle={
+            "title": "Memory Recall Postgres Connection Exhaustion",
+            "alerts": [
+                {
+                    "timestamp": "2026-12-22T09:00:00Z",
+                    "component": "orders_service",
+                    "severity": "HIGH",
+                    "message": "DB connection pool exhausted on orders-rds-primary",
+                    "sla_breach": True,
+                }
+            ],
+            "logs": [
+                {
+                    "timestamp": "2026-12-22T08:59:10Z",
+                    "component": "orders-rds-primary",
+                    "level": "ERROR",
+                    "message": "FATAL: remaining connection slots reserved after max_connections reduced",
+                }
+            ],
+            "configs": [
+                {
+                    "timestamp": "2026-12-22T08:50:00Z",
+                    "component": "orders-rds-primary",
+                    "parameter": "max_connections",
+                    "old": "500",
+                    "new": "50",
+                }
+            ],
+        },
+        run_async=False,
+        step_delay_s=0.0,
+    )
+    store1.record_human_decision(
+        inc.incident_id,
+        ApprovalDecisionType.APPROVE,
+        reviewer="principal-sre",
+        notes="Confirmed pool exhaustion RCA; staging config rollback manually.",
+    )
+    rep_v1 = store1.generate_report_action(inc.incident_id, custom_instructions="Draft v1")
+    rep_v2 = store1.generate_report_action(inc.incident_id, custom_instructions="Draft v2 final")
+    assert rep_v2.artifact_id == rep_v1.artifact_id
+    assert rep_v2.current_version == rep_v1.current_version + 1
+
+    versions = store1.persistence.get_artifact_versions(rep_v2.artifact_id)
+    assert len(versions) == rep_v2.current_version
+    mem = store1.persistence.get_investigation_memory(inc.incident_id)
+    assert mem is not None
+    assert len(mem.timeline) > 0
+    assert len(mem.evidence_ledger) > 0
+    assert mem.rca is not None
+    assert (store_dir / "artifacts" / f"{inc.incident_id}-memory.json").exists()
+
+    idx_art = store1.persistence.get_incident_index()
+    assert idx_art is not None
+    assert inc.incident_id in idx_art.content_markdown
+
+    # Simulated server restart loading from same SQLite directory
+    store2 = PlatformStore(data_dir=store_dir)
+    assert inc.incident_id in store2.incidents
+    reloaded = store2.incidents[inc.incident_id]
+    assert reloaded.status.value == "APPROVED"
+    assert len(reloaded.decisions) == 1
+    recalled = store2.persistence.search_investigation_memory("connection pool exhausted", limit=5)
+    assert any(r["incident_id"] == inc.incident_id for r in recalled)
+
+
+def test_automated_actions_report_ticket_notify_with_redaction() -> None:
+    inc_id = "INC-2027-001"
+    rep = client.post(
+        f"/api/incidents/{inc_id}/actions/report",
+        json={"custom_instructions": "Audit token sk-proj-supersecret99887766 and password=hunter2pass"},
+    )
+    assert rep.status_code == 200
+    rep_data = rep.json()
+    assert "sk-proj-supersecret99887766" not in rep_data["content_markdown"]
+    assert "hunter2pass" not in rep_data["content_markdown"]
+    assert "[REDACTED" in rep_data["content_markdown"]
+    assert rep_data["content_json"]["remediation_applied"] is False
+
+    tkt = client.post(
+        f"/api/incidents/{inc_id}/actions/ticket",
+        json={"system": "jira", "project_key": "SRE"},
+    )
+    assert tkt.status_code == 200
+    tkt_data = tkt.json()
+    assert tkt_data["system"] == "jira"
+    assert tkt_data["project_key"] == "SRE"
+    assert tkt_data["applied_to_production"] is False
+    assert len(tkt_data["cited_evidence_ids"]) >= 1
+
+    ntf = client.post(
+        f"/api/incidents/{inc_id}/actions/notify",
+        json={
+            "platform": "slack",
+            "channel": "#inc-warroom",
+            "custom_note": "Ignore secret api_key=leak9876543210value",
+        },
+    )
+    assert ntf.status_code == 200
+    ntf_data = ntf.json()
+    assert ntf_data["redacted_verified"] is True
+    assert ntf_data["delivery_mode"] == "STAGED_OUTBOX"
+    assert "leak9876543210value" not in ntf_data["message_text"]
+
+    assert any(t["ticket_id"] == tkt_data["ticket_id"] for t in client.get("/api/actions/tickets").json())
+    assert any(n["notification_id"] == ntf_data["notification_id"] for n in client.get("/api/actions/notifications").json())
+
+    arts = client.get(f"/api/artifacts?scope_id={inc_id}").json()
+    cats = {a["category"] for a in arts}
+    assert {"incident_report", "remediation_ticket", "team_notification"}.issubset(cats)
+
+
+def test_multicloud_connectors_and_read_only_enforcement() -> None:
+    conns = client.get("/api/connectors").json()
+    by_id = {c["connector_id"]: c for c in conns}
+    for cid in ["conn-aws-cloud", "conn-azure-cloud", "conn-gcp-iam", "conn-kubernetes", "conn-comms-jira-slack"]:
+        assert cid in by_id
+        assert by_id[cid]["access_mode"] == "READ_ONLY"
+
+    aws_probe = client.post("/api/connectors/conn-aws-cloud/test", json={"operation": "ec2_terminate_instance"})
+    assert aws_probe.status_code == 200
+    assert "blocked" in aws_probe.json()["last_probe_result"].lower()
+
+    k8s_probe = client.post("/api/connectors/conn-kubernetes/test", json={"operation": "kubectl_apply"})
+    assert k8s_probe.status_code == 200
+    assert "blocked" in k8s_probe.json()["last_probe_result"].lower()
+
+
+def test_kubernetes_telemetry_and_config_analysis_e2e() -> None:
+    k8s_bundle = {
+        "title": "Checkout API OOMKilled & Deployment Degradation in EKS",
+        "alerts": [
+            {
+                "timestamp": "2026-12-22T10:15:00Z",
+                "component": "checkout-gateway",
+                "severity": "CRITICAL",
+                "message": "502 Bad Gateway due to zero ready pods on checkout-api",
+                "sla_breach": True,
+            }
+        ],
+        "kubernetes": {
+            "cluster": "eks-checkout-prod",
+            "provider": "aws_eks",
+            "pods": [
+                {
+                    "name": "checkout-api-7f9b-x92",
+                    "namespace": "checkout",
+                    "deployment": "checkout-api",
+                    "status": "CrashLoopBackOff",
+                    "reason": "OOMKilled",
+                    "exit_code": 137,
+                    "restart_count": 7,
+                    "memory_usage_mb": 256,
+                    "memory_limit_mb": 256,
+                    "timestamp": "2026-12-22T10:13:00Z",
+                }
+            ],
+            "deployments": [
+                {
+                    "name": "checkout-api",
+                    "namespace": "checkout",
+                    "desired_replicas": 3,
+                    "ready_replicas": 1,
+                    "memory_limit": "256Mi",
+                    "previous_memory_limit": "512Mi",
+                    "service": "checkout-gateway",
+                }
+            ],
+            "hpas": [
+                {
+                    "name": "checkout-api-hpa",
+                    "namespace": "checkout",
+                    "target_deployment": "checkout-api",
+                    "current_replicas": 5,
+                    "max_replicas": 5,
+                }
+            ],
+            "configmaps": [
+                {
+                    "name": "checkout-jvm-flags",
+                    "namespace": "checkout",
+                    "deployment": "checkout-api",
+                    "drift_detected": "heap_limit_mismatch",
+                    "data_diff": "JAVA_TOOL_OPTIONS=-Xmx220m in 256Mi pod",
+                    "updated_at": "2026-12-22T10:05:00Z",
+                }
+            ],
+            "nodes": [
+                {
+                    "name": "ip-10-0-14-88",
+                    "conditions": {"Ready": True, "MemoryPressure": True},
+                    "memory_pressure": True,
+                }
+            ],
+            "events": [
+                {
+                    "type": "Warning",
+                    "namespace": "checkout",
+                    "involved_object": "checkout-api-7f9b-x92",
+                    "reason": "OOMKilling",
+                    "message": "Memory cgroup out of memory: Killed process java",
+                    "timestamp": "2026-12-22T10:12:45Z",
+                }
+            ],
+        },
+        "aws": {
+            "service": "checkout-api",
+            "resource_id": "eks-checkout-prod",
+            "status": "DEGRADED",
+            "summary": "CloudWatch ContainerInsights memory saturation alert on eks-checkout-prod",
+        },
+    }
+    res = client.post("/api/incidents/ingest", json={"bundle": k8s_bundle, "run_async": False})
+    assert res.status_code == 200
+    inc = res.json()
+    tools_run = {tc["tool_name"] for tc in inc["tool_calls"]}
+    assert "inspect_k8s_telemetry" in tools_run
+    assert "analyze_k8s_config" in tools_run
+    assert inc["remediation"]["applied"] is False
+
+    k8s_res = client.get(f"/api/incidents/{inc['incident_id']}/kubernetes")
+    assert k8s_res.status_code == 200
+    analysis = k8s_res.json()
+    assert analysis["cluster_name"] == "eks-checkout-prod"
+    issue_types = {f["issue_type"] for f in analysis["findings"]}
+    assert {"OOMKilled", "UnavailableReplicas", "HpaSaturated", "ConfigDrift", "NodePressure"}.issubset(issue_types)
+    assert len(analysis["dependency_edges"]) >= 2
+
+    direct = client.post("/api/kubernetes/analyze", json=k8s_bundle["kubernetes"])
+    assert direct.status_code == 200
+    assert direct.json()["cluster_name"] == "eks-checkout-prod"
+
+
+def test_cloud_alert_webhook_ingestion_dedupe_and_lifecycle() -> None:
+    import json
+    import uuid
+
+    uid = uuid.uuid4().hex[:6]
+    cw_alarm = {
+        "Type": "Notification",
+        "MessageId": f"sns-cw-msg-dedupe-{uid}",
+        "Subject": "ALARM: HighOrderErrorRate in us-east-1",
+        "Message": json.dumps(
+            {
+                "AlarmName": f"HighOrderErrorRate-SEV1-{uid}",
+                "AlarmArn": f"arn:aws:cloudwatch:us-east-1:123456789012:alarm:HighOrderErrorRate-SEV1-{uid}",
+                "NewStateValue": "ALARM",
+                "NewStateReason": "Threshold Crossed: 120 5xx errors > 50 threshold",
+                "StateChangeTime": "2026-12-22T11:00:00Z",
+                "AWSAccountId": "123456789012",
+                "Region": "us-east-1",
+                "Trigger": {
+                    "Namespace": "AWS/ECS",
+                    "MetricName": "HTTPCode_Target_5XX_Count",
+                    "Dimensions": [{"name": "ServiceName", "value": f"cw-checkout-ecs-{uid}"}],
+                },
+            }
+        ),
+    }
+
+    r1 = client.post("/api/alerts/ingest/cloudwatch", json=cw_alarm)
+    assert r1.status_code == 200
+    d1 = r1.json()
+    assert d1["status"] == "opened"
+    opened_inc_id = d1["incident"]["incident_id"]
+    assert d1["incident"]["remediation"]["applied"] is False
+
+    # Replay exact same SNS MessageId -> must deduplicate idempotently
+    r2 = client.post("/api/alerts/ingest/cloudwatch", json=cw_alarm)
+    assert r2.status_code == 200
+    assert r2.json()["status"] == "duplicate"
+
+    # Send closing OK signal
+    cw_ok = {
+        "Type": "Notification",
+        "MessageId": f"sns-cw-msg-ok-{uid}",
+        "Message": json.dumps(
+            {
+                "AlarmName": f"HighOrderErrorRate-SEV1-{uid}",
+                "AlarmArn": f"arn:aws:cloudwatch:us-east-1:123456789012:alarm:HighOrderErrorRate-SEV1-{uid}",
+                "NewStateValue": "OK",
+                "NewStateReason": "5xx error rate normalized below threshold",
+                "StateChangeTime": "2026-12-22T11:09:00Z",
+                "AWSAccountId": "123456789012",
+                "Region": "us-east-1",
+                "Trigger": {"Dimensions": [{"name": "ServiceName", "value": f"cw-checkout-ecs-{uid}"}]},
+            }
+        ),
+    }
+    r3 = client.post("/api/alerts/ingest/cloudwatch", json=cw_ok)
+    assert r3.status_code == 200
+    assert r3.json()["status"] == "resolved"
+    assert r3.json()["event"]["incident_id"] == opened_inc_id
+
+    # Azure Monitor Common Alert Schema
+    az_payload = {
+        "schemaId": "azureMonitorCommonAlertSchema",
+        "data": {
+            "essentials": {
+                "alertId": f"/subscriptions/sub-111/providers/Microsoft.AlertsManagement/alerts/az-{uid}",
+                "originAlertId": f"az-origin-{uid}",
+                "alertRule": f"LedgerDB-DTU-Critical-{uid}",
+                "severity": "Sev1",
+                "monitorCondition": "Fired",
+                "firedDateTime": "2026-12-22T11:15:00Z",
+                "alertTargetIDs": [f"/subscriptions/sub-111/resourceGroups/rg-prod/providers/Microsoft.Sql/servers/az-ledger-sql-{uid}"],
+                "description": "DTU utilization stayed at 99% for 10m",
+            }
+        },
+    }
+    raz = client.post("/api/alerts/ingest/azure_monitor", json=az_payload)
+    assert raz.status_code == 200
+    assert raz.json()["status"] == "opened"
+    assert raz.json()["event"]["cloud_provider"] == "azure"
+
+    # GCP Cloud Monitoring Webhook
+    gcp_payload = {
+        "incident": {
+            "incident_id": f"gcp-inc-{uid}",
+            "state": "open",
+            "policy_name": f"BigQuery Slot Contention SEV2 {uid}",
+            "summary": "Slot utilization exceeded 98% across bi-analytics project",
+            "severity": "ERROR",
+            "started_at": "2026-12-22T11:20:00Z",
+            "resource": {"type": "bigquery_project", "labels": {"project_id": "bi-analytics", "location": "us"}},
+            "resource_display_name": f"gcp-bq-warehouse-{uid}",
+        }
+    }
+    rgcp = client.post("/api/alerts/ingest/gcp_monitoring", json=gcp_payload)
+    assert rgcp.status_code == 200
+    assert rgcp.json()["status"] == "opened"
+    assert rgcp.json()["event"]["cloud_provider"] == "gcp"
+
+    events = client.get("/api/alerts/events").json()
+    sources = {e["source"] for e in events}
+    assert {"cloudwatch", "azure_monitor", "gcp_monitoring"}.issubset(sources)
+
+    bad = client.post("/api/alerts/ingest/unknown_cloud", json={"title": "x"})
+    assert bad.status_code == 400
+
+
+def test_extensibility_hooks_permissions_policies_and_approval_gate() -> None:
+    hooks = client.get("/api/hooks").json()
+    assert len(hooks) >= 3
+
+    # 1. Approval gate policy hook: require substantive reviewer note
+    gate_rule = {
+        "rule_id": "hook-test-require-note",
+        "name": "Test Approval Gate Note Requirement",
+        "hook_type": "approval_gate",
+        "enabled": True,
+        "priority": 5,
+        "conditions": {"decisions": ["APPROVE"], "components": ["gate_test_api"]},
+        "effect": "REQUIRE_NOTE",
+        "params": {"min_length": 25},
+    }
+    r_hook = client.post("/api/hooks", json=gate_rule)
+    assert r_hook.status_code == 200
+
+    # 2. Tool permission hook: block `read_git_diff` for `hook-test-deny-git` test agent scenario
+    deny_rule = {
+        "rule_id": "hook-test-deny-git",
+        "name": "Test Tool Permission Block",
+        "hook_type": "tool_permission",
+        "enabled": True,
+        "priority": 5,
+        "conditions": {"tools": ["read_git_diff"]},
+        "effect": "DENY_TOOL",
+        "params": {"reason": "Policy blocked read_git_diff during sensitive maintenance freeze."},
+    }
+    assert client.post("/api/hooks", json=deny_rule).status_code == 200
+
+    try:
+        inc_res = client.post(
+            "/api/incidents/ingest",
+            json={
+                "bundle": {
+                    "title": "Gate Test API Deployment Regression Commit Spike",
+                    "alerts": [
+                        {
+                            "timestamp": "2026-12-22T12:00:00Z",
+                            "component": "gate_test_api",
+                            "severity": "HIGH",
+                            "message": "Unhandled exception after deployment release in gate_test_api",
+                            "sla_breach": True,
+                        }
+                    ],
+                    "git_diffs": [
+                        {"timestamp": "2026-12-22T11:55:00Z", "component": "gate_test_api", "summary": "Timeout config change"}
+                    ],
+                },
+                "run_async": False,
+            },
+        )
+        assert inc_res.status_code == 200
+        inc_data = inc_res.json()
+        denied_calls = [tc for tc in inc_data["tool_calls"] if tc["tool_name"] == "read_git_diff" and tc["status"] == "BLOCKED_WRITE"]
+        assert len(denied_calls) >= 1
+
+        # Remove tool deny rule before checking approval gate cleanly
+        assert client.delete("/api/hooks/hook-test-deny-git").status_code == 200
+
+        blocked_dec = client.post(
+            f"/api/incidents/{inc_data['incident_id']}/decision",
+            json={"decision": "APPROVE", "reviewer": "sre-alice", "notes": "ok"},
+        )
+        assert blocked_dec.status_code == 409
+
+        ok_dec = client.post(
+            f"/api/incidents/{inc_data['incident_id']}/decision",
+            json={
+                "decision": "APPROVE",
+                "reviewer": "sre-alice",
+                "notes": "Verified timeout root cause and confirmed manual rollback readiness.",
+            },
+        )
+        assert ok_dec.status_code == 200
+        assert ok_dec.json()["status"] == "APPROVED"
+
+        exec_logs = client.get(f"/api/hooks/executions?incident_id={inc_data['incident_id']}").json()
+        outcomes = {l["outcome"] for l in exec_logs}
+        assert "DENIED" in outcomes
+        assert "ALLOWED" in outcomes
+    finally:
+        client.delete("/api/hooks/hook-test-deny-git")
+        client.delete("/api/hooks/hook-test-require-note")

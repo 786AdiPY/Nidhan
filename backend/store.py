@@ -143,17 +143,44 @@ class PlatformStore:
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        from backend.connectors_cloud import build_default_connectors
+        from backend.hooks import HookEngine
+        from backend.persistence import ArtifactPersistence
+
         self.registry = PlaybookRegistry(persist_path=self.data_dir / "playbooks.json")
-        self.config = PlatformConfig()
-        self.connectors: dict[str, ConnectorConfig] = {c.connector_id: c for c in INITIAL_CONNECTORS}
+        self.persistence = ArtifactPersistence(self.data_dir)
+        self.hook_engine = HookEngine(self.persistence)
+
+        saved_cfg = self.persistence.load_config()
+        self.config = saved_cfg if saved_cfg is not None else PlatformConfig()
+
+        default_conns = build_default_connectors()
+        conn_map = {c.connector_id: c for c in default_conns}
+        for c in INITIAL_CONNECTORS:
+            conn_map.setdefault(c.connector_id, c)
+        for saved_c in self.persistence.load_connectors().values():
+            conn_map[saved_c.connector_id] = saved_c
+        self.connectors: dict[str, ConnectorConfig] = conn_map
+
         self.incidents: dict[str, IncidentRecord] = {}
         self.bundles_by_incident: dict[str, dict[str, Any]] = {}
         self.prior_incidents: list[dict[str, Any]] = list(SEED_HISTORICAL_INCIDENTS)
-        self.audit_log: list[AuditEntry] = []
-        self.evaluations: list[EvaluationResult] = []
+        self.audit_log: list[AuditEntry] = self.persistence.load_audit()
+        self.evaluations: list[EvaluationResult] = self.persistence.load_evaluations()
         self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Queue[dict[str, Any]]]]] = {}
 
-        self._bootstrap_initial_incidents()
+        loaded_inc, loaded_bundles = self.persistence.load_all_incidents()
+        if loaded_inc:
+            self.incidents = loaded_inc
+            self.bundles_by_incident = loaded_bundles
+        else:
+            self._bootstrap_initial_incidents()
+            for iid, inc in self.incidents.items():
+                self.persistence.save_incident_state(inc, self.bundles_by_incident.get(iid, {}))
+            for entry in self.audit_log:
+                self.persistence.append_audit(entry)
+            for ev in self.evaluations:
+                self.persistence.save_evaluation(ev)
 
     def _publish_event(self, ev: AgentEvent) -> None:
         payload = ev.model_dump()
@@ -170,6 +197,17 @@ class PlatformStore:
             self.audit_log.insert(0, entry)
             if len(self.audit_log) > 2000:
                 self.audit_log = self.audit_log[:2000]
+        self.persistence.append_audit(entry)
+
+    def _make_orchestrator(self) -> AgentOrchestrator:
+        return AgentOrchestrator(
+            registry=self.registry,
+            on_event=self._publish_event,
+            on_audit=self._append_audit,
+            persistence=self.persistence,
+            hook_engine=self.hook_engine,
+            connectors=list(self.connectors.values()),
+        )
 
     def subscribe(self, incident_id: str, loop: asyncio.AbstractEventLoop) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -184,11 +222,7 @@ class PlatformStore:
 
     def _bootstrap_initial_incidents(self) -> None:
         """Seed active dashboard with 3 realistic investigated incidents + evaluations."""
-        orchestrator = AgentOrchestrator(
-            registry=self.registry,
-            on_event=self._publish_event,
-            on_audit=self._append_audit,
-        )
+        orchestrator = self._make_orchestrator()
         for idx, bundle_id in enumerate(["BUNDLE-001", "BUNDLE-004", "BUNDLE-005"], start=1):
             bundle = next(b for b in SAMPLE_BUNDLES if b["bundle_id"] == bundle_id)
             inc_id = f"INC-2027-{idx:03d}"
@@ -238,13 +272,10 @@ class PlatformStore:
         with self._lock:
             self.incidents[inc_id] = inc
             self.bundles_by_incident[inc_id] = bundle
+        self.persistence.save_incident_state(inc, bundle)
 
         def worker() -> None:
-            orch = AgentOrchestrator(
-                registry=self.registry,
-                on_event=self._publish_event,
-                on_audit=self._append_audit,
-            )
+            orch = self._make_orchestrator()
             orch.run_incident(
                 incident=inc,
                 bundle=bundle,
@@ -252,6 +283,7 @@ class PlatformStore:
                 config=self.config,
                 step_delay_s=step_delay_s if run_async else 0.0,
             )
+            self.persistence.save_incident_state(inc, bundle)
             if record_evaluation and source_bundle_id and source_bundle_id in GROUND_TRUTH_CATALOG:
                 ev = evaluate_against_ground_truth(
                     inc,
@@ -261,6 +293,7 @@ class PlatformStore:
                 )
                 with self._lock:
                     self.evaluations.insert(0, ev)
+                self.persistence.save_evaluation(ev)
 
         if run_async:
             t = threading.Thread(target=worker, daemon=True)
@@ -277,11 +310,7 @@ class PlatformStore:
             raise KeyError(f"Incident {incident_id} not found")
 
         def worker() -> None:
-            orch = AgentOrchestrator(
-                registry=self.registry,
-                on_event=self._publish_event,
-                on_audit=self._append_audit,
-            )
+            orch = self._make_orchestrator()
             orch.run_incident(
                 incident=inc,
                 bundle=bundle,
@@ -289,6 +318,7 @@ class PlatformStore:
                 config=self.config,
                 step_delay_s=step_delay_s if run_async else 0.0,
             )
+            self.persistence.save_incident_state(inc, bundle)
 
         if run_async:
             threading.Thread(target=worker, daemon=True).start()
@@ -308,6 +338,27 @@ class PlatformStore:
             bundle = self.bundles_by_incident.get(incident_id)
         if not inc:
             raise KeyError(f"Incident {incident_id} not found")
+
+        allowed, gate_reason, matched_rules = self.hook_engine.evaluate_approval_gate(
+            incident=inc,
+            decision=decision.value,
+            reviewer=reviewer or "oncall-engineer",
+            notes=notes,
+        )
+        if not allowed:
+            self._append_audit(
+                AuditEntry(
+                    audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                    timestamp=utc_now_iso(),
+                    incident_id=inc.incident_id,
+                    actor=reviewer or "oncall-engineer",
+                    category="HOOK_POLICY",
+                    action=f"Blocked decision={decision.value} by approval gate policy: {gate_reason}",
+                    status="BLOCKED",
+                    details={"matched_rules": matched_rules, "decision": decision.value},
+                )
+            )
+            raise PermissionError(gate_reason)
 
         msg_map = {
             ApprovalDecisionType.APPROVE: "Human approval recorded in audit log. No automated execution performed (read-only gate enforced).",
@@ -360,11 +411,7 @@ class PlatformStore:
                 inc.approval_package.human_gate_status = "NEEDS_MORE_INFO"
                 inc.approval_package.decision_history = inc.decisions
             if bundle:
-                orch = AgentOrchestrator(
-                    registry=self.registry,
-                    on_event=self._publish_event,
-                    on_audit=self._append_audit,
-                )
+                orch = self._make_orchestrator()
                 orch.run_incident(
                     incident=inc,
                     bundle=bundle,
@@ -399,4 +446,173 @@ class PlatformStore:
                 details={"decision": decision.value, "reviewer": reviewer},
             )
         )
+        self.persistence.save_incident_state(inc, bundle if bundle is not None else self.bundles_by_incident.get(inc.incident_id, {}))
         return inc
+
+    # ------------------------------------------------------------------
+    # Persistent Artifacts, Automated Actions, Multi-Cloud Alerts, K8s & Hooks
+    # ------------------------------------------------------------------
+
+    def generate_report_action(self, incident_id: str, custom_instructions: str | None = None):
+        from backend.actions import generate_incident_report
+
+        inc = self.incidents.get(incident_id)
+        if not inc:
+            raise KeyError(f"Incident {incident_id} not found")
+        artifact = generate_incident_report(inc, self.persistence, custom_instructions=custom_instructions)
+        self._append_audit(
+            AuditEntry(
+                audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                timestamp=utc_now_iso(),
+                incident_id=incident_id,
+                actor="ActionsEngine",
+                category="AUTOMATED_ACTION",
+                action=f"Generated Incident Report artifact {artifact.artifact_id} (v{artifact.current_version})",
+                status="COMPLETED",
+                details={"artifact_id": artifact.artifact_id, "version": artifact.current_version},
+            )
+        )
+        return artifact
+
+    def create_ticket_action(self, incident_id: str, system: str = "jira", project_key: str = "OPS"):
+        from backend.actions import create_remediation_ticket
+
+        inc = self.incidents.get(incident_id)
+        if not inc:
+            raise KeyError(f"Incident {incident_id} not found")
+        ticket = create_remediation_ticket(
+            inc,
+            self.persistence,
+            system=system,  # type: ignore[arg-type]
+            project_key=project_key,
+        )
+        self._append_audit(
+            AuditEntry(
+                audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                timestamp=utc_now_iso(),
+                incident_id=incident_id,
+                actor="ActionsEngine",
+                category="AUTOMATED_ACTION",
+                action=f"Created staged {system.upper()} ticket {ticket.ticket_id} (applied_to_production=False)",
+                status="COMPLETED",
+                details={"ticket_id": ticket.ticket_id, "priority": ticket.priority},
+            )
+        )
+        return ticket
+
+    def notify_teams_action(
+        self,
+        incident_id: str,
+        platform: str = "slack",
+        channel: str = "#incident-response",
+        custom_note: str | None = None,
+    ):
+        from backend.actions import notify_teams
+
+        inc = self.incidents.get(incident_id)
+        if not inc:
+            raise KeyError(f"Incident {incident_id} not found")
+        notif = notify_teams(
+            inc,
+            self.persistence,
+            platform=platform,  # type: ignore[arg-type]
+            channel=channel,
+            custom_note=custom_note,
+        )
+        self._append_audit(
+            AuditEntry(
+                audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                timestamp=utc_now_iso(),
+                incident_id=incident_id,
+                actor="ActionsEngine",
+                category="AUTOMATED_ACTION",
+                action=f"Staged {platform.upper()} notification {notif.notification_id} for {channel} (redacted_verified=True)",
+                status="COMPLETED",
+                details={"notification_id": notif.notification_id, "channel": channel},
+            )
+        )
+        return notif
+
+    def ingest_cloud_alert(self, source: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from backend.alert_ingestion import process_cloud_alert_delivery
+
+        result = process_cloud_alert_delivery(
+            source=source,
+            payload=payload,
+            persistence=self.persistence,
+            open_incidents=self.incidents,
+            create_incident_fn=lambda b, src_id: self.create_and_run_incident(
+                bundle=b,
+                source_bundle_id=src_id,
+                run_async=False,
+                step_delay_s=0.0,
+            ),
+            save_incident_fn=lambda inc: self.persistence.save_incident_state(
+                inc, self.bundles_by_incident.get(inc.incident_id, {})
+            ),
+        )
+        ev = result.get("event") or {}
+        self._append_audit(
+            AuditEntry(
+                audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                timestamp=utc_now_iso(),
+                incident_id=str(ev.get("incident_id") or "PLATFORM"),
+                actor=f"AlertIngest:{source}",
+                category="ALERT_INGEST",
+                action=f"Cloud webhook {source} -> outcome={result.get('status')} ({ev.get('title', 'alert')})",
+                status="COMPLETED",
+                details={"event_id": ev.get("event_id"), "external_id": ev.get("external_id"), "state": ev.get("state")},
+            )
+        )
+        return result
+
+    def analyze_kubernetes_target(
+        self,
+        *,
+        incident_id: str | None = None,
+        k8s_payload: dict[str, Any] | None = None,
+    ):
+        from backend.k8s import analyze_kubernetes_cluster
+
+        if incident_id:
+            if incident_id not in self.incidents:
+                raise KeyError(f"Incident {incident_id} not found")
+            bundle = self.bundles_by_incident.get(incident_id) or {}
+        elif k8s_payload is not None:
+            bundle = k8s_payload if ("kubernetes" in k8s_payload or "k8s" in k8s_payload) else {"kubernetes": k8s_payload}
+        else:
+            # Aggregate sample K8s cluster telemetry from connected incidents or baseline snapshot
+            k8s_bundles = [
+                b for b in self.bundles_by_incident.values()
+                if isinstance(b, dict) and (b.get("kubernetes") or b.get("k8s"))
+            ]
+            bundle = k8s_bundles[0] if k8s_bundles else {}
+
+        analysis = analyze_kubernetes_cluster(bundle)
+        scope = incident_id or "PLATFORM"
+        md_lines = [
+            f"# Kubernetes Telemetry Analysis: {analysis.cluster_name}",
+            f"- **Provider:** {analysis.cloud_provider} | **Namespaces:** {', '.join(analysis.namespaces)}",
+            f"- **Findings:** {len(analysis.findings)} | **Edges:** {len(analysis.dependency_edges)}",
+        ] + [f"- **[{f.severity}] {f.kind}/{f.namespace}/{f.resource_name}** (`{f.issue_type}`): {f.summary}" for f in analysis.findings]
+        self.persistence.upsert_artifact(
+            scope_id=scope,
+            category="k8s_snapshot",
+            title=f"K8s Analysis: {analysis.cluster_name}",
+            content_json=analysis.model_dump(),
+            content_markdown="\n".join(md_lines),
+            source="agent",
+        )
+        self._append_audit(
+            AuditEntry(
+                audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+                timestamp=utc_now_iso(),
+                incident_id=scope,
+                actor="KubernetesAnalyzer",
+                category="K8S_ANALYSIS",
+                action=f"Analyzed cluster '{analysis.cluster_name}' ({len(analysis.findings)} finding(s), read-only)",
+                status="COMPLETED",
+                details=analysis.resource_summary,
+            )
+        )
+        return analysis

@@ -31,6 +31,9 @@ class ReadOnlyToolkit:
         "inspect_source_data",
         "search_prior_incidents",
         "inspect_tickets",
+        "inspect_k8s_telemetry",
+        "analyze_k8s_config",
+        "search_investigation_memory",
     }
 
     def __init__(
@@ -39,7 +42,16 @@ class ReadOnlyToolkit:
         prior_incidents: list[dict[str, Any]],
         config: PlatformConfig,
         on_guardrail_event: Callable[[str, dict[str, Any]], None] | None = None,
+        connectors: list[Any] | None = None,
+        persistence: Any = None,
+        hook_engine: Any = None,
+        incident_id: str = "PLATFORM",
     ) -> None:
+        self.connectors = connectors or []
+        self.persistence = persistence
+        self.hook_engine = hook_engine
+        self.incident_id = incident_id
+        self._extra_ev_seq = 90
         self.bundle = bundle
         self.prior_incidents = prior_incidents
         self.config = config
@@ -184,6 +196,48 @@ class ReadOnlyToolkit:
                         status="BLOCKED_WRITE",
                         latency_ms=round((time.perf_counter() - start) * 1000, 2),
                         summary=str(exc),
+                    ),
+                    [],
+                )
+
+        hook_eng = getattr(self, "hook_engine", None)
+        if hook_eng is not None:
+            allowed_by_hook, deny_reason, matched_rules = hook_eng.evaluate_tool_permission(
+                tool_name=tool_name,
+                agent=agent,
+                incident_id=getattr(self, "incident_id", "PLATFORM"),
+                arguments=args,
+            )
+            if not allowed_by_hook:
+                import uuid as _uuid
+                from datetime import datetime, timezone
+
+                self.write_attempts_blocked += 1
+                cb = getattr(self, "on_guardrail_event", None) or getattr(self, "_on_guardrail_event", None)
+                if callable(cb):
+                    cb(
+                        "HOOK_POLICY",
+                        {
+                            "operation": f"tool:{tool_name}",
+                            "agent": agent,
+                            "reason": deny_reason,
+                            "matched_rules": matched_rules,
+                        },
+                    )
+                return (
+                    ToolCallRecord(
+                        call_id=f"TC-{_uuid.uuid4().hex[:8].upper()}",
+                        timestamp=datetime.now(timezone.utc).isoformat(),
+                        agent=agent,
+                        tool_name=tool_name,
+                        access_mode="READ_ONLY",
+                        arguments=args,
+                        status="BLOCKED_WRITE",
+                        latency_ms=round((time.perf_counter() - start) * 1000, 2),
+                        evidence_ids_returned=[],
+                        redactions_applied=0,
+                        injection_flags=0,
+                        summary=deny_reason,
                     ),
                     [],
                 )
@@ -372,7 +426,24 @@ class ReadOnlyToolkit:
             return items
 
         if tool_name == "check_cloud_status":
-            events = self.bundle.get("cloud_events") or self.bundle.get("iam_events") or []
+            from backend.connectors_cloud import collect_multicloud_bundle_context
+
+            events = list(self.bundle.get("cloud_events") or self.bundle.get("iam_events") or [])
+            extra_cloud = collect_multicloud_bundle_context(
+                self.bundle,
+                getattr(self, "connectors", None) or None,
+            )
+            if extra_cloud:
+                seen_keys = {
+                    (str(e.get("service") or e.get("actor") or ""), str(e.get("detail") or e.get("action") or ""))
+                    for e in events
+                    if isinstance(e, dict)
+                }
+                for mc_ev in extra_cloud:
+                    k = (str(mc_ev.get("service") or ""), str(mc_ev.get("detail") or ""))
+                    if k not in seen_keys:
+                        events.append(mc_ev)
+                        seen_keys.add(k)
             for idx, ev in enumerate(events):
                 svc = str(ev.get("service") or ev.get("component") or "cloud")
                 res = str(ev.get("resource") or svc)
@@ -464,6 +535,169 @@ class ReadOnlyToolkit:
                         raw_content=content,
                         component=str(prior.get("first_affected_component", "history")),
                         relevance=min(0.85, 0.55 + overlap * 0.08),
+                    )
+                )
+            return items
+
+        def _make_extra_ev(
+            *,
+            source_type: str,
+            source_ref: str,
+            timestamp: str,
+            title: str,
+            raw_text: str,
+            component: str,
+            relevance: float,
+        ) -> EvidenceItem:
+            import hashlib
+            from backend.guardrails import detect_prompt_injection, redact_sensitive_text
+            from backend.models import EvidenceItem, utc_now_iso
+
+            self._extra_ev_seq += 1
+            ev_id = f"EV-{self._extra_ev_seq:03d}"
+            redacted_title, t_count, t_types = redact_sensitive_text(title)
+            redacted_content, c_count, c_types = redact_sensitive_text(raw_text)
+            inj_hits = detect_prompt_injection(raw_text)
+            inj = bool(inj_hits)
+            inj_notes = [f"{h.get('rule', 'INJECTION')}: {h.get('matched_phrase', '')}" for h in inj_hits]
+            if inj:
+                redacted_content = (
+                    f"[QUARANTINED UNTRUSTED INPUT — INSTRUCTIONS IGNORED] "
+                    f"Summary: {redacted_content[:180]}"
+                )
+            all_types = list(dict.fromkeys(t_types + c_types))
+            digest = hashlib.sha256(redacted_content.encode("utf-8")).hexdigest()[:12]
+            return EvidenceItem(
+                evidence_id=ev_id,
+                source_type=source_type,
+                source_ref=source_ref,
+                timestamp=timestamp or utc_now_iso(),
+                title=redacted_title,
+                content=redacted_content,
+                redacted_count=t_count + c_count,
+                redacted_types=all_types,
+                prompt_injection_detected=inj,
+                injection_notes=inj_notes,
+                component=component or "cluster",
+                relevance_score=relevance,
+                sha256_prefix=digest,
+            )
+
+        if tool_name == "inspect_k8s_telemetry":
+            if not (self.bundle.get("kubernetes") or self.bundle.get("k8s")):
+                return []
+            from backend.k8s import analyze_kubernetes_cluster
+
+            analysis = analyze_kubernetes_cluster(self.bundle)
+            items = []
+            for finding in analysis.findings:
+                if finding.kind in {"Pod", "HPA", "Node", "Event"}:
+                    src_type = "metrics" if finding.kind in {"HPA", "Node"} else "logs"
+                    rel = 0.92 if finding.severity in {"CRITICAL", "HIGH"} else 0.78
+                    items.append(
+                        _make_extra_ev(
+                            source_type=src_type,
+                            source_ref=f"k8s://{analysis.cluster_name}/{finding.namespace}/{finding.kind.lower()}/{finding.resource_name}",
+                            timestamp=finding.timestamp or analysis.analyzed_at,
+                            title=f"K8s {finding.kind} [{finding.issue_type}]: {finding.resource_name}",
+                            raw_text=f"{finding.summary} {finding.config_snippet}".strip(),
+                            component=finding.resource_name,
+                            relevance=rel,
+                        )
+                    )
+            if not items and analysis.resource_summary.get("pods", 0) > 0:
+                items.append(
+                    _make_extra_ev(
+                        source_type="metadata",
+                        source_ref=f"k8s://{analysis.cluster_name}/summary",
+                        timestamp=analysis.analyzed_at,
+                        title=f"Kubernetes cluster '{analysis.cluster_name}' telemetry healthy",
+                        raw_text=f"Namespaces={analysis.namespaces}, summary={analysis.resource_summary}",
+                        component=analysis.cluster_name,
+                        relevance=0.65,
+                    )
+                )
+            return items
+
+        if tool_name == "analyze_k8s_config":
+            if not (self.bundle.get("kubernetes") or self.bundle.get("k8s")):
+                return []
+            from backend.k8s import analyze_kubernetes_cluster
+
+            analysis = analyze_kubernetes_cluster(self.bundle)
+            items = []
+            for finding in analysis.findings:
+                if finding.kind in {"Deployment", "ConfigMap", "Ingress"}:
+                    items.append(
+                        _make_extra_ev(
+                            source_type="config",
+                            source_ref=f"k8s://{analysis.cluster_name}/{finding.namespace}/{finding.kind.lower()}/{finding.resource_name}",
+                            timestamp=finding.timestamp or analysis.analyzed_at,
+                            title=f"K8s {finding.kind} [{finding.issue_type}]: {finding.resource_name}",
+                            raw_text=f"{finding.summary} {finding.config_snippet}".strip(),
+                            component=finding.resource_name,
+                            relevance=0.91 if finding.severity in {"CRITICAL", "HIGH"} else 0.78,
+                        )
+                    )
+            if analysis.dependency_edges:
+                edge_desc = "; ".join(
+                    f"{e.get('upstream')} -> {e.get('downstream')} ({e.get('relationship')})"
+                    for e in analysis.dependency_edges[:10]
+                )
+                items.append(
+                    _make_extra_ev(
+                        source_type="lineage",
+                        source_ref=f"k8s://{analysis.cluster_name}/topology",
+                        timestamp=analysis.analyzed_at,
+                        title=f"K8s Topology Edges ({analysis.cluster_name})",
+                        raw_text=f"Cluster dependency graph: {edge_desc}",
+                        component=analysis.cluster_name,
+                        relevance=0.86,
+                    )
+                )
+            if getattr(self, "persistence", None) is not None:
+                md_summary = "\n".join(
+                    [f"# Kubernetes Snapshot: {analysis.cluster_name}", f"- Provider: {analysis.cloud_provider}", f"- Namespaces: {', '.join(analysis.namespaces)}"]
+                    + [f"- [{f.severity}] {f.kind}/{f.resource_name}: {f.summary}" for f in analysis.findings]
+                )
+                self.persistence.upsert_artifact(
+                    scope_id=getattr(self, "incident_id", "PLATFORM"),
+                    category="k8s_snapshot",
+                    title=f"K8s Snapshot: {analysis.cluster_name}",
+                    content_json=analysis.model_dump(),
+                    content_markdown=md_summary,
+                    source="agent",
+                )
+            return items
+
+        if tool_name == "search_investigation_memory":
+            query = str(
+                args.get("query")
+                or self.bundle.get("title")
+                or self.bundle.get("description")
+                or ""
+            )
+            results: list[dict[str, Any]] = []
+            if getattr(self, "persistence", None) is not None:
+                results = self.persistence.search_investigation_memory(
+                    query=query,
+                    exclude_incident_id=getattr(self, "incident_id", ""),
+                    limit=3,
+                )
+            items = []
+            for rec in results:
+                items.append(
+                    _make_extra_ev(
+                        source_type="prior_incident",
+                        source_ref=f"memory/{rec.get('incident_id')}",
+                        timestamp=str(rec.get("created_at") or ""),
+                        title=f"Memory Recall {rec.get('incident_id')}: {rec.get('title')}",
+                        raw_text=(
+                            f"RootCause={rec.get('root_cause_component')}: {rec.get('root_cause_summary')} | "
+                            f"Fix={rec.get('remediation_summary')} (conf={rec.get('confidence', 0):.0%})"
+                        ),
+                        component=str(rec.get("root_cause_component") or rec.get("first_affected_component") or "memory"),
+                        relevance=0.74,
                     )
                 )
             return items
