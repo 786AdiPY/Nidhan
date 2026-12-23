@@ -30,64 +30,49 @@ INITIAL_CONNECTORS: list[ConnectorConfig] = [
         connector_id="conn-github",
         name="GitHub Enterprise (Read-Only)",
         category="github",
-        status="CONNECTED",
+        status="DISCONNECTED",
         scopes=["contents:read", "pull_requests:read", "commits:read", "metadata:read"],
-        endpoint="https://api.github.com/orgs/nidhan-data-platform",
-        credential_hint="ghp_[REDACTED:MASKED_SECRET_REF]",
-        last_tested_at="2026-12-22T08:00:00Z",
-        last_probe_result="GET /repos OK (200). Write scope PUT/POST/MERGE blocked at connector proxy.",
-        sample_resources=[
-            {"repo": "data-ingestion-cdc", "default_branch": "main", "latest_commit": "a94c21f8"},
-            {"repo": "analytics-sql-models", "default_branch": "main", "latest_commit": "c71e80b1"},
-            {"repo": "cloud-iam-terraform", "default_branch": "main", "latest_commit": "f4019ab3"},
-        ],
+        endpoint="https://api.github.com",
+        credential_hint="Not configured (GITHUB_TOKEN unset)",
+        last_tested_at=None,
+        last_probe_result="Not connected — set GITHUB_TOKEN to inspect live repositories.",
+        sample_resources=[],
     ),
     ConnectorConfig(
         connector_id="conn-logs-metrics",
         name="Cloud Logging & Prometheus Telemetry",
         category="logs_metrics",
-        status="CONNECTED",
+        status="DISCONNECTED",
         scopes=["logging.entries:list", "monitoring.timeSeries:read", "alertmanager.alerts:read"],
-        endpoint="https://monitoring.googleapis.com/v3/projects/prod-data",
-        credential_hint="sa-ro-telemetry@[REDACTED]",
-        last_tested_at="2026-12-22T08:00:00Z",
-        last_probe_result="TimeSeries & log sink read probes healthy; alert mutation disabled.",
-        sample_resources=[
-            {"stream": "k8s-container-logs", "retention_days": 30, "status": "ACTIVE"},
-            {"stream": "dbt-cloud-run-logs", "retention_days": 90, "status": "ACTIVE"},
-            {"stream": "prometheus-pipeline-metrics", "scrape_interval": "15s", "status": "ACTIVE"},
-        ],
+        endpoint="Not configured (PROMETHEUS_URL unset)",
+        credential_hint="Not configured (PROMETHEUS_URL unset)",
+        last_tested_at=None,
+        last_probe_result="Not connected — set PROMETHEUS_URL or GOOGLE_APPLICATION_CREDENTIALS.",
+        sample_resources=[],
     ),
     ConnectorConfig(
         connector_id="conn-data-platform",
         name="Data Platform Lineage & Catalog (Airflow / dbt / BigQuery)",
         category="data_platform",
-        status="CONNECTED",
+        status="DISCONNECTED",
         scopes=["bigquery.metadata:get", "bigquery.tables:list", "airflow.dags:read", "dbt.manifest:read"],
-        endpoint="https://datacatalog.googleapis.com/v1/projects/prod-data",
-        credential_hint="sa-ro-catalog@[REDACTED]",
-        last_tested_at="2026-12-22T08:00:00Z",
-        last_probe_result="Metadata catalog & DAG lineage graph readable; DDL/DML writes disabled.",
-        sample_resources=[
-            {"asset": "orders_raw", "type": "BigQuery Table", "owner": "cdc-team"},
-            {"asset": "dbt_finance_orders_mart", "type": "dbt Model", "owner": "analytics-eng"},
-            {"asset": "clickstream_enrichment_dag", "type": "Airflow DAG", "owner": "data-infra"},
-        ],
+        endpoint="Not configured (DATA_CATALOG_DSN unset)",
+        credential_hint="Not configured (DATA_CATALOG_DSN unset)",
+        last_tested_at=None,
+        last_probe_result="Not connected — set DATA_CATALOG_DSN, BIGQUERY_PROJECT, or AIRFLOW_BASE_URL.",
+        sample_resources=[],
     ),
     ConnectorConfig(
         connector_id="conn-gcp-iam",
         name="GCP Services, Cloud SQL & IAM Audit",
         category="cloud_gcp",
-        status="CONNECTED",
+        status="DISCONNECTED",
         scopes=["cloudsql.instances:get", "serviceusage.quotas:get", "iam.auditLogs:read"],
-        endpoint="https://cloudresourcemanager.googleapis.com/v1/projects/prod-data",
-        credential_hint="sa-ro-auditor@[REDACTED]",
-        last_tested_at="2026-12-22T08:00:00Z",
-        last_probe_result="IAM policy audit & quota telemetry read-only; SetIamPolicy strictly denied.",
-        sample_resources=[
-            {"resource": "orders-sql-01", "service": "Cloud SQL", "region": "asia-south1"},
-            {"resource": "svc-etl-runner", "service": "IAM Principal", "status": "Monitored"},
-        ],
+        endpoint="https://cloudresourcemanager.googleapis.com/v1",
+        credential_hint="Not configured (GOOGLE_APPLICATION_CREDENTIALS unset)",
+        last_tested_at=None,
+        last_probe_result="Not connected — set GOOGLE_APPLICATION_CREDENTIALS or GCP_PROJECT_ID.",
+        sample_resources=[],
     ),
 ]
 
@@ -143,7 +128,7 @@ class PlatformStore:
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
-        from backend.connectors_cloud import build_default_connectors
+        from backend.connectors_cloud import build_default_connectors, probe_connector_status
         from backend.hooks import HookEngine
         from backend.persistence import ArtifactPersistence
 
@@ -157,9 +142,9 @@ class PlatformStore:
         default_conns = build_default_connectors()
         conn_map = {c.connector_id: c for c in default_conns}
         for c in INITIAL_CONNECTORS:
-            conn_map.setdefault(c.connector_id, c)
+            conn_map.setdefault(c.connector_id, probe_connector_status(c))
         for saved_c in self.persistence.load_connectors().values():
-            conn_map[saved_c.connector_id] = saved_c
+            conn_map[saved_c.connector_id] = probe_connector_status(saved_c)
         self.connectors: dict[str, ConnectorConfig] = conn_map
 
         self.incidents: dict[str, IncidentRecord] = {}

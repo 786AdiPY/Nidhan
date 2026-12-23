@@ -58,6 +58,13 @@ export const api = {
   getConfig: () => req<PlatformConfig>("/api/config"),
   updateConfig: (cfg: PlatformConfig) =>
     req<PlatformConfig>("/api/config", { method: "PUT", body: JSON.stringify(cfg) }),
+  getLlmStatus: () =>
+    req<import("./types").LlmStatus>("/api/config/llm-status"),
+  saveApiKey: (provider: string, api_key: string, switch_to_llm_mode = true) =>
+    req<import("./types").LlmStatus>("/api/config/api-key", {
+      method: "POST",
+      body: JSON.stringify({ provider, api_key, switch_to_llm_mode }),
+    }),
   listPlaybooks: () => req<PlaybookDefinition[]>("/api/playbooks"),
   upsertPlaybook: (pb: PlaybookDefinition) =>
     req<PlaybookDefinition>("/api/playbooks", { method: "POST", body: JSON.stringify(pb) }),

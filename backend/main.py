@@ -69,12 +69,16 @@ class ConnectorWriteProbeRequest(BaseModel):
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
+    from backend.orchestrator.llm_client import get_llm_status
+
     return {
         "status": "ok",
         "platform": "Nidhan Incident Intelligence",
         "read_only_enforced": store.config.enforce_read_only_tools,
         "human_gate_enforced": store.config.require_human_approval_gate,
         "incidents_count": len(store.incidents),
+        "connectors_connected": sum(1 for c in store.connectors.values() if c.status == "CONNECTED"),
+        "llm_status": get_llm_status(store.config),
     }
 
 
@@ -330,10 +334,11 @@ def test_connector(connector_id: str, probe: ConnectorWriteProbeRequest | None =
                 )
             )
 
-    conn.last_probe_result = (
-        f"Read-only probe succeeded at {conn.last_tested_at}."
-        + (f" Write safety test verified: {write_blocked_msg}" if write_blocked_msg else "")
-    )
+    from backend.connectors_cloud import probe_connector_status
+
+    probe_connector_status(conn, test_live_network=True)
+    if write_blocked_msg:
+        conn.last_probe_result = f"{conn.last_probe_result} Write safety test verified: {write_blocked_msg}"
     store.persistence.save_connector(conn)
     store._append_audit(
         AuditEntry(
@@ -396,6 +401,44 @@ def update_config(new_cfg: PlatformConfig) -> dict[str, Any]:
         )
     )
     return store.config.model_dump()
+
+
+@app.get("/api/config/llm-status")
+def get_llm_engine_status() -> dict[str, Any]:
+    from backend.orchestrator.llm_client import get_llm_status
+
+    return get_llm_status(store.config)
+
+
+class ApiKeyConfigRequest(BaseModel):
+    provider: str = "gemini"
+    api_key: str
+    switch_to_llm_mode: bool = True
+
+
+@app.post("/api/config/api-key")
+def set_llm_api_key(req: ApiKeyConfigRequest) -> dict[str, Any]:
+    from backend.orchestrator.llm_client import get_llm_status, save_local_api_key
+
+    try:
+        res = save_local_api_key(req.provider, req.api_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if req.switch_to_llm_mode:
+        store.config.engine_mode = "openai_agentic" if "openai" in req.provider.lower() else "gemini_agentic"
+        store.persistence.save_config(store.config)
+    store._append_audit(
+        AuditEntry(
+            audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+            timestamp=utc_now_iso(),
+            incident_id="PLATFORM",
+            actor="AdminConfigure",
+            category="CONFIG_CHANGE",
+            action=f"Configured {res['env_var']} locally (value masked; mode={store.config.engine_mode})",
+            status="OK",
+        )
+    )
+    return get_llm_status(store.config)
 
 
 @app.get("/api/playbooks")

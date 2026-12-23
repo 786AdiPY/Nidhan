@@ -1,74 +1,237 @@
 from __future__ import annotations
 
+import os
+import urllib.request
+from pathlib import Path
 from typing import Any
 
-from backend.models import ConnectorConfig
+from backend.models import ConnectorConfig, utc_now_iso
+
+
+def probe_connector_status(conn: ConnectorConfig, test_live_network: bool = False) -> ConnectorConfig:
+    """
+    Honestly evaluate whether a connector has valid local/environment configuration
+    or live cluster access configured. Never reports DISCONNECTED connectors as CONNECTED.
+    """
+    cid = conn.connector_id
+
+    if cid == "conn-github":
+        tok = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN") or ""
+        if not tok.strip():
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (GITHUB_TOKEN unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — set GITHUB_TOKEN to inspect live repositories. Incident bundles work offline."
+            )
+            return conn
+        conn.credential_hint = "GITHUB_TOKEN=[REDACTED:ENV_SET]"
+        if test_live_network:
+            try:
+                req = urllib.request.Request(
+                    "https://api.github.com/rate_limit",
+                    headers={"Authorization": f"Bearer {tok.strip()}", "User-Agent": "Nidhan-ReadOnly"},
+                )
+                with urllib.request.urlopen(req, timeout=3) as resp:
+                    if resp.status == 200:
+                        conn.status = "CONNECTED"
+                        conn.last_probe_result = "GET api.github.com/rate_limit OK (200). Read-only proxy verified."
+                        return conn
+            except Exception as exc:
+                conn.status = "DEGRADED"
+                conn.last_probe_result = f"GITHUB_TOKEN set, but live endpoint unreachable: {str(exc)[:120]}"
+                return conn
+        conn.status = "CONNECTED"
+        conn.last_probe_result = "GITHUB_TOKEN configured (read-only mode)."
+        return conn
+
+    if cid == "conn-logs-metrics":
+        prom = os.getenv("PROMETHEUS_URL") or os.getenv("DATADOG_API_KEY") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or ""
+        if not prom.strip():
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (PROMETHEUS_URL / telemetry env unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — set PROMETHEUS_URL or GOOGLE_APPLICATION_CREDENTIALS for live telemetry queries."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "ENV_TELEMETRY_REF=[REDACTED]"
+        conn.last_probe_result = "Read-only telemetry source configured."
+        return conn
+
+    if cid == "conn-data-platform":
+        dsn = (
+            os.getenv("DATA_CATALOG_DSN")
+            or os.getenv("BIGQUERY_PROJECT")
+            or os.getenv("AIRFLOW_BASE_URL")
+            or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+            or ""
+        )
+        if not dsn.strip():
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (DATA_CATALOG_DSN / BIGQUERY_PROJECT unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — configure DATA_CATALOG_DSN, BIGQUERY_PROJECT, or AIRFLOW_BASE_URL for live catalog inspection."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "CATALOG_CREDENTIAL=[REDACTED]"
+        conn.last_probe_result = "Data catalog / lineage connection configured (read-only metadata)."
+        return conn
+
+    if cid == "conn-gcp-iam":
+        gcp_cred = os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or os.getenv("GCP_PROJECT_ID") or ""
+        if not gcp_cred.strip():
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (GOOGLE_APPLICATION_CREDENTIALS / GCP_PROJECT_ID unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — set GOOGLE_APPLICATION_CREDENTIALS or GCP_PROJECT_ID for live GCP/GKE audit logs."
+            )
+            return conn
+        if os.getenv("GOOGLE_APPLICATION_CREDENTIALS") and not Path(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "")).exists():
+            conn.status = "DEGRADED"
+            conn.credential_hint = "GOOGLE_APPLICATION_CREDENTIALS path missing"
+            conn.sample_resources = []
+            conn.last_probe_result = "Degraded — GOOGLE_APPLICATION_CREDENTIALS points to a missing file."
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "sa-ro-auditor@[REDACTED]"
+        conn.last_probe_result = "GCP read-only credentials configured (SetIamPolicy strictly blocked)."
+        return conn
+
+    if cid == "conn-aws-cloud":
+        has_keys = bool((os.getenv("AWS_ACCESS_KEY_ID") or "").strip() and (os.getenv("AWS_SECRET_ACCESS_KEY") or "").strip())
+        has_prof = bool((os.getenv("AWS_PROFILE") or "").strip())
+        if not (has_keys or has_prof):
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (AWS_ACCESS_KEY_ID / AWS_PROFILE unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — set AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY (or AWS_PROFILE) for live CloudWatch/EKS reads. "
+                "Webhook ingestion at /api/alerts/ingest/cloudwatch remains active."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "aws-ro-credentials@[REDACTED]"
+        conn.last_probe_result = "AWS read-only credentials configured (CloudWatch/EKS/RDS describe)."
+        return conn
+
+    if cid == "conn-azure-cloud":
+        has_sp = bool(
+            (os.getenv("AZURE_CLIENT_ID") or "").strip()
+            and (os.getenv("AZURE_TENANT_ID") or "").strip()
+            and (os.getenv("AZURE_CLIENT_SECRET") or "").strip()
+        )
+        has_sub = bool((os.getenv("AZURE_SUBSCRIPTION_ID") or "").strip())
+        if not (has_sp or has_sub):
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (AZURE_CLIENT_ID / AZURE_SUBSCRIPTION_ID unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — set AZURE_CLIENT_ID/TENANT_ID/SECRET (or AZURE_SUBSCRIPTION_ID) for live AKS/Azure Monitor reads. "
+                "Webhook ingestion at /api/alerts/ingest/azure_monitor remains active."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "sp-azure-ro@[REDACTED]"
+        conn.last_probe_result = "Azure Reader RBAC credentials configured."
+        return conn
+
+    if cid == "conn-kubernetes":
+        kubeconfig_env = (os.getenv("KUBECONFIG") or "").strip()
+        default_kc = Path.home() / ".kube" / "config"
+        in_cluster = Path("/var/run/secrets/kubernetes.io/serviceaccount/token")
+        kc_found = bool((kubeconfig_env and Path(kubeconfig_env).exists()) or default_kc.exists() or in_cluster.exists())
+        if not kc_found:
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "No kubeconfig found (~/.kube/config or KUBECONFIG)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — no local kubeconfig found. Supply KUBECONFIG for live cluster reads or ingest Kubernetes telemetry bundles."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "kubeconfig@[LOCAL_CONTEXT]"
+        conn.last_probe_result = "Local kubeconfig context detected (apply/delete/patch/scale blocked at proxy)."
+        return conn
+
+    if cid == "conn-comms-jira-slack":
+        comms_set = bool(
+            (os.getenv("JIRA_API_TOKEN") or "").strip()
+            or (os.getenv("SLACK_WEBHOOK_URL") or "").strip()
+            or (os.getenv("TEAMS_WEBHOOK_URL") or "").strip()
+        )
+        if not comms_set:
+            conn.status = "DISCONNECTED"
+            conn.credential_hint = "Not configured (JIRA_API_TOKEN / SLACK_WEBHOOK_URL unset)"
+            conn.sample_resources = []
+            conn.last_probe_result = (
+                "Not connected — external Slack/Teams/Jira credentials unset. Reports & drafts stage safely in local SQLite outbox."
+            )
+            return conn
+        conn.status = "CONNECTED"
+        conn.credential_hint = "comms-webhook@[REDACTED]"
+        conn.last_probe_result = "Collaboration notification & ticket credentials configured."
+        return conn
+
+    return conn
 
 
 def build_default_connectors() -> list[ConnectorConfig]:
     """
-    Strictly READ_ONLY multi-cloud, Kubernetes, repository, observability, and collaboration connectors,
-    modeled on Aurora's AWS / Azure / GCP / Kubectl / GitHub / Jira / Slack integration matrix.
+    Build multi-cloud, Kubernetes, repository, observability, and collaboration connectors
+    and probe their actual configuration/connectivity state honestly.
     """
-    return [
+    now = utc_now_iso()
+    base = [
         ConnectorConfig(
             connector_id="conn-github",
             name="GitHub Enterprise (Read-Only)",
             category="github",
             provider="github",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=["contents:read", "pull_requests:read", "commits:read", "metadata:read"],
-            endpoint="https://api.github.com/orgs/nidhan-data-platform",
-            credential_hint="ghp_[REDACTED:MASKED_SECRET_REF]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="GET /repos OK (200). Write scope PUT/POST/MERGE blocked at connector proxy.",
-            sample_resources=[
-                {"repo": "data-ingestion-cdc", "default_branch": "main", "latest_commit": "a94c21f8"},
-                {"repo": "analytics-sql-models", "default_branch": "main", "latest_commit": "c71e80b1"},
-                {"repo": "k8s-platform-manifests", "default_branch": "main", "latest_commit": "e3b91a04"},
-            ],
-            metadata={"safe_tools": ["read_git_diff", "fetch_config_history"]},
+            endpoint="https://api.github.com",
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"required_env": ["GITHUB_TOKEN"], "safe_tools": ["read_git_diff", "fetch_config_history"]},
         ),
         ConnectorConfig(
             connector_id="conn-logs-metrics",
             name="Cloud Logging & Prometheus Telemetry",
             category="logs_metrics",
             provider="prometheus_logging",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=["logging.entries:list", "monitoring.timeSeries:read", "alertmanager.alerts:read"],
-            endpoint="https://monitoring.googleapis.com/v3/projects/prod-data",
-            credential_hint="sa-ro-telemetry@[REDACTED]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="TimeSeries & log sink read probes healthy; alert mutation disabled.",
-            sample_resources=[
-                {"stream": "k8s-container-logs", "retention_days": 30, "status": "ACTIVE"},
-                {"stream": "dbt-cloud-run-logs", "retention_days": 90, "status": "ACTIVE"},
-                {"stream": "prometheus-pipeline-metrics", "scrape_interval": "15s", "status": "ACTIVE"},
-            ],
+            endpoint=os.getenv("PROMETHEUS_URL", "Not configured (set PROMETHEUS_URL)"),
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"required_env": ["PROMETHEUS_URL"]},
         ),
         ConnectorConfig(
             connector_id="conn-data-platform",
             name="Data Platform Lineage & Catalog (Airflow / dbt / BigQuery)",
             category="data_platform",
             provider="data_catalog",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=["bigquery.metadata:get", "bigquery.tables:list", "airflow.dags:read", "dbt.manifest:read"],
-            endpoint="https://datacatalog.googleapis.com/v1/projects/prod-data",
-            credential_hint="sa-ro-catalog@[REDACTED]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="Metadata catalog & DAG lineage graph readable; DDL/DML writes disabled.",
-            sample_resources=[
-                {"asset": "orders_raw", "type": "BigQuery Table", "owner": "cdc-team"},
-                {"asset": "dbt_finance_orders_mart", "type": "dbt Model", "owner": "analytics-eng"},
-                {"asset": "clickstream_enrichment_dag", "type": "Airflow DAG", "owner": "data-infra"},
-            ],
+            endpoint=os.getenv("AIRFLOW_BASE_URL", "Not configured (set DATA_CATALOG_DSN)"),
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"required_env": ["DATA_CATALOG_DSN", "BIGQUERY_PROJECT"]},
         ),
         ConnectorConfig(
             connector_id="conn-gcp-iam",
             name="GCP Services, GKE & IAM Audit (Read-Only)",
             category="cloud_gcp",
             provider="gcp",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=[
                 "cloudsql.instances:get",
                 "container.clusters:get",
@@ -76,23 +239,18 @@ def build_default_connectors() -> list[ConnectorConfig]:
                 "monitoring.timeSeries:read",
                 "iam.auditLogs:read",
             ],
-            endpoint="https://cloudresourcemanager.googleapis.com/v1/projects/prod-data",
-            credential_hint="sa-ro-auditor@[REDACTED]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="GCP asset, Cloud SQL & IAM audit read-only; SetIamPolicy strictly denied.",
-            sample_resources=[
-                {"resource": "orders-sql-01", "service": "Cloud SQL", "region": "asia-south1", "project": "prod-data"},
-                {"resource": "svc-etl-runner", "service": "IAM Principal", "status": "Monitored"},
-                {"resource": "gke-analytics-prod", "service": "GKE Cluster", "region": "asia-south1"},
-            ],
-            metadata={"webhook_endpoint": "/api/alerts/ingest/gcp_monitoring", "auth_mode": "ServiceAccountReadOnly"},
+            endpoint="https://cloudresourcemanager.googleapis.com/v1",
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"webhook_endpoint": "/api/alerts/ingest/gcp_monitoring", "required_env": ["GOOGLE_APPLICATION_CREDENTIALS"]},
         ),
         ConnectorConfig(
             connector_id="conn-aws-cloud",
             name="AWS CloudWatch, EKS, RDS & IAM (Read-Only)",
             category="cloud_aws",
             provider="aws",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=[
                 "cloudwatch:GetMetricData",
                 "cloudwatch:DescribeAlarms",
@@ -101,23 +259,18 @@ def build_default_connectors() -> list[ConnectorConfig]:
                 "ec2:DescribeInstances",
                 "iam:GetRolePolicy",
             ],
-            endpoint="https://monitoring.us-east-1.amazonaws.com",
-            credential_hint="arn:aws:iam::[REDACTED]:role/NidhanReadOnlyAudit",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="AWS STS ReadOnlyAudit verified; ec2:Terminate / rds:Modify / iam:PutRolePolicy denied.",
-            sample_resources=[
-                {"resource": "eks-checkout-prod", "service": "Amazon EKS", "region": "us-east-1", "nodes": 12},
-                {"resource": "orders-aurora-pg", "service": "Amazon RDS", "region": "us-east-1", "status": "AVAILABLE"},
-                {"resource": "HighPodOOMAndLatency", "service": "CloudWatch Alarm", "state": "MONITORING"},
-            ],
-            metadata={"webhook_endpoint": "/api/alerts/ingest/cloudwatch", "auth_mode": "STSAssumeRoleReadOnly"},
+            endpoint="https://monitoring.amazonaws.com",
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"webhook_endpoint": "/api/alerts/ingest/cloudwatch", "required_env": ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]},
         ),
         ConnectorConfig(
             connector_id="conn-azure-cloud",
             name="Azure Monitor, AKS & Resource Graph (Read-Only)",
             category="cloud_azure",
             provider="azure",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=[
                 "Microsoft.Insights/metrics/read",
                 "Microsoft.Insights/alertRules/read",
@@ -125,23 +278,18 @@ def build_default_connectors() -> list[ConnectorConfig]:
                 "Microsoft.Sql/servers/read",
                 "Microsoft.Authorization/roleAssignments/read",
             ],
-            endpoint="https://management.azure.com/subscriptions/[REDACTED]",
-            credential_hint="sp-nidhan-ro@[REDACTED].onmicrosoft.com",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="Azure Reader RBAC verified; write & deployment scopes excluded at subscription level.",
-            sample_resources=[
-                {"resource": "aks-core-eastus", "service": "Azure AKS", "region": "eastus", "nodes": 8},
-                {"resource": "ledger-azsql-prod", "service": "Azure SQL", "region": "eastus", "tier": "GeneralPurpose"},
-                {"resource": "payments-latency-sev1", "service": "Azure Monitor Rule", "schema": "CommonAlertSchema"},
-            ],
-            metadata={"webhook_endpoint": "/api/alerts/ingest/azure_monitor", "auth_mode": "ClientSecretReaderRBAC"},
+            endpoint="https://management.azure.com",
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"webhook_endpoint": "/api/alerts/ingest/azure_monitor", "required_env": ["AZURE_CLIENT_ID", "AZURE_TENANT_ID"]},
         ),
         ConnectorConfig(
             connector_id="conn-kubernetes",
             name="Kubernetes Cluster Telemetry & Config Proxy (Read-Only)",
             category="kubernetes",
             provider="kubernetes",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=[
                 "pods:get,list,logs",
                 "deployments:get,list",
@@ -150,35 +298,27 @@ def build_default_connectors() -> list[ConnectorConfig]:
                 "hpa:get,list",
                 "configmaps:get,list",
             ],
-            endpoint="https://k8s-bridge.internal.nidhan.ops/readonly",
-            credential_hint="kubeconfig-ro-context@[REDACTED]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="Read-only kubectl telemetry proxy healthy; apply/delete/patch/scale blocked.",
-            sample_resources=[
-                {"cluster": "eks-checkout-prod", "namespace": "checkout", "workloads": 14, "provider": "aws_eks"},
-                {"cluster": "aks-core-eastus", "namespace": "payments", "workloads": 9, "provider": "azure_aks"},
-                {"cluster": "gke-analytics-prod", "namespace": "data-platform", "workloads": 11, "provider": "gcp_gke"},
-            ],
-            metadata={"blocked_verbs": ["apply", "delete", "patch", "scale", "cordon", "drain", "exec"]},
+            endpoint=os.getenv("KUBECONFIG", "~/.kube/config"),
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"blocked_verbs": ["apply", "delete", "patch", "scale", "cordon", "drain", "exec"], "required_env": ["KUBECONFIG"]},
         ),
         ConnectorConfig(
             connector_id="conn-comms-jira-slack",
             name="Jira, Slack & Teams Collaboration Outbox (Gated)",
             category="ticketing_chat",
             provider="jira_slack_teams",
-            status="CONNECTED",
+            status="DISCONNECTED",
             scopes=["jira:read,draft_ticket", "slack:channels:read,notify", "teams:webhook:notify"],
-            endpoint="https://actions.nidhan.ops/outbox",
-            credential_hint="bot-token-[REDACTED]",
-            last_tested_at="2026-12-22T08:00:00Z",
-            last_probe_result="Incident report export, ticket drafting & notification formatting ready (no code/infra writes).",
-            sample_resources=[
-                {"integration": "Jira / OPS", "mode": "Drafted Pending Human Gate"},
-                {"integration": "Slack / #incident-response", "mode": "Sanitized Digest Outbox"},
-                {"integration": "MS Teams / SRE Channel", "mode": "Adaptive Card Outbox"},
-            ],
+            endpoint="local://sqlite/outbox",
+            credential_hint="Unconfigured",
+            last_tested_at=now,
+            sample_resources=[],
+            metadata={"required_env": ["SLACK_WEBHOOK_URL", "JIRA_API_TOKEN"]},
         ),
     ]
+    return [probe_connector_status(c, test_live_network=False) for c in base]
 
 
 def collect_multicloud_bundle_context(

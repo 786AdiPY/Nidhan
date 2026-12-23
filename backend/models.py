@@ -353,8 +353,14 @@ class ConnectorConfig(BaseModel):
 
 
 class PlatformConfig(BaseModel):
-    engine_mode: Literal["deterministic_framework", "gemini_augmented", "openai_augmented"] = "deterministic_framework"
-    model_name: str = "nidhan-deterministic-reasoner-v1"
+    engine_mode: Literal[
+        "gemini_agentic",
+        "openai_agentic",
+        "gemini_augmented",
+        "openai_augmented",
+        "deterministic_framework",
+    ] = "gemini_agentic"
+    model_name: str = "nidhan-deterministic-fallback-v1"
     llm_model_id: str = "gemini-2.5-flash"
     seed: int = 2027
     temperature: float = 0.0

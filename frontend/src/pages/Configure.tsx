@@ -1,20 +1,27 @@
 import React, { useState } from "react";
-import { CheckCircle2, Lock, Plus, Save, Settings } from "lucide-react";
-import type { PlatformConfig, PlaybookDefinition } from "../types";
+import { AlertTriangle, CheckCircle2, KeyRound, Lock, Plus, Save, Settings } from "lucide-react";
+import type { LlmStatus, PlatformConfig, PlaybookDefinition } from "../types";
 
 export function Configure({
   config,
+  llmStatus,
   playbooks,
   onSaveConfig,
+  onSaveApiKey,
   onAddPlaybook,
 }: {
   config: PlatformConfig | null;
+  llmStatus: LlmStatus | null;
   playbooks: PlaybookDefinition[];
   onSaveConfig: (cfg: PlatformConfig) => Promise<void>;
+  onSaveApiKey: (provider: string, apiKey: string) => Promise<void>;
   onAddPlaybook: (pb: PlaybookDefinition) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<PlatformConfig | null>(config);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [apiKeyProvider, setApiKeyProvider] = useState<"gemini" | "openai">("gemini");
+  const [savingKey, setSavingKey] = useState(false);
   const [newClassId, setNewClassId] = useState("");
   const [newClassName, setNewClassName] = useState("");
   const [newKeywords, setNewKeywords] = useState("");
@@ -31,6 +38,19 @@ export function Configure({
     await onSaveConfig(draft);
     setSavedBanner("Platform settings saved & recorded in Audit Log.");
     setTimeout(() => setSavedBanner(null), 3500);
+  };
+
+  const submitApiKey = async () => {
+    if (!apiKeyInput.trim()) return;
+    setSavingKey(true);
+    try {
+      await onSaveApiKey(apiKeyProvider, apiKeyInput.trim());
+      setApiKeyInput("");
+      setSavedBanner(`${apiKeyProvider.toUpperCase()} API key configured locally in .env and LLM agent mode enabled.`);
+      setTimeout(() => setSavedBanner(null), 4000);
+    } finally {
+      setSavingKey(false);
+    }
   };
 
   const submitPlaybook = async (e: React.FormEvent) => {
@@ -98,7 +118,28 @@ export function Configure({
       {/* Engine, Budgets, Guardrails */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 text-[13px]">
         <div className="p-6 rounded-xl panel-surface space-y-4">
-          <h2 className="text-base font-bold text-[#162544]">Model & Reproducibility</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#162544]">LLM Agents & Reproducibility</h2>
+            {llmStatus?.key_configured ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-[11px] font-semibold">
+                LLM LIVE ({llmStatus.provider.toUpperCase()})
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-semibold">
+                NO KEY · FALLBACK
+              </span>
+            )}
+          </div>
+
+          {llmStatus && !llmStatus.key_configured && draft.engine_mode !== "deterministic_framework" && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+              <span>
+                Add a <strong>Gemini</strong> or <strong>OpenAI</strong> API key below (or in <code>.env</code>) to run full live LLM multi-agent reasoning across Detection, Hypothesis/Challenger, and RCA.
+              </span>
+            </div>
+          )}
+
           <div>
             <label className="block text-[#475569] font-medium mb-1">Reasoning Engine Mode</label>
             <select
@@ -106,18 +147,54 @@ export function Configure({
               onChange={(e) => setDraft({ ...draft, engine_mode: e.target.value as PlatformConfig["engine_mode"] })}
               className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] focus:outline-none focus:border-[#4489BE]"
             >
-              <option value="deterministic_framework">Deterministic Offline Framework (Zero-Key)</option>
-              <option value="gemini_augmented">Gemini API Augmented (Sanitized Context)</option>
-              <option value="openai_augmented">OpenAI API Augmented (Sanitized Context)</option>
+              <option value="gemini_agentic">Gemini LLM Multi-Agent Pipeline (Primary)</option>
+              <option value="openai_agentic">OpenAI LLM Multi-Agent Pipeline (Primary)</option>
+              <option value="gemini_augmented">Gemini Augmented Hybrid</option>
+              <option value="openai_augmented">OpenAI Augmented Hybrid</option>
+              <option value="deterministic_framework">Deterministic Fallback (No-Key Offline Tests)</option>
             </select>
           </div>
           <div>
-            <label className="block text-[#475569] font-medium mb-1">LLM Model ID (when augmented)</label>
+            <label className="block text-[#475569] font-medium mb-1">LLM Model ID</label>
             <input
               value={draft.llm_model_id}
               onChange={(e) => setDraft({ ...draft, llm_model_id: e.target.value })}
               className="w-full px-3.5 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono focus:outline-none focus:border-[#4489BE]"
             />
+          </div>
+          <div className="p-3.5 rounded-xl panel-inset space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#162544]">
+              <span className="flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-[#2C4A8F]" />
+                Configure Local LLM API Key
+              </span>
+              <span className="font-mono text-[11px] text-[#526580]">Saved to .env</span>
+            </div>
+            <div className="flex gap-2">
+              <select
+                value={apiKeyProvider}
+                onChange={(e) => setApiKeyProvider(e.target.value as "gemini" | "openai")}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-[#CBD8E6] text-xs font-medium text-[#162544]"
+              >
+                <option value="gemini">Gemini</option>
+                <option value="openai">OpenAI</option>
+              </select>
+              <input
+                type="password"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder={apiKeyProvider === "gemini" ? "Paste GEMINI_API_KEY..." : "Paste OPENAI_API_KEY..."}
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-[#CBD8E6] text-xs font-mono text-[#162544]"
+              />
+              <button
+                type="button"
+                disabled={!apiKeyInput.trim() || savingKey}
+                onClick={submitApiKey}
+                className="px-3 py-1.5 rounded-lg bg-[#2C4A8F] hover:bg-[#162544] disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
+              >
+                {savingKey ? "Saving..." : "Set Key"}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

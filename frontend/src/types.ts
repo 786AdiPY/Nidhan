@@ -324,7 +324,16 @@ export interface PlaybookDefinition {
 export interface ConnectorConfig {
   connector_id: string;
   name: string;
-  category: "github" | "logs_metrics" | "data_platform" | "cloud_gcp";
+  category:
+    | "github"
+    | "logs_metrics"
+    | "data_platform"
+    | "cloud_gcp"
+    | "cloud_aws"
+    | "cloud_azure"
+    | "kubernetes"
+    | "ticketing_chat";
+  provider?: string;
   status: "CONNECTED" | "DEGRADED" | "DISCONNECTED";
   access_mode: "READ_ONLY";
   scopes: string[];
@@ -333,10 +342,26 @@ export interface ConnectorConfig {
   last_tested_at?: string | null;
   last_probe_result: string;
   sample_resources: Array<Record<string, unknown>>;
+  metadata?: Record<string, unknown>;
+}
+
+export interface LlmStatus {
+  engine_mode: string;
+  provider: "gemini" | "openai" | "deterministic";
+  model_id: string;
+  key_configured: boolean;
+  gemini_key_present: boolean;
+  openai_key_present: boolean;
+  fallback_active: boolean;
 }
 
 export interface PlatformConfig {
-  engine_mode: "deterministic_framework" | "gemini_augmented" | "openai_augmented";
+  engine_mode:
+    | "gemini_agentic"
+    | "openai_agentic"
+    | "gemini_augmented"
+    | "openai_augmented"
+    | "deterministic_framework";
   model_name: string;
   llm_model_id: string;
   seed: number;

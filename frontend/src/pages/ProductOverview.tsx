@@ -13,9 +13,10 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import type { DashboardSummary } from "../types";
+import type { ConnectorConfig, DashboardSummary, LlmStatus } from "../types";
 import type { ExperienceMode, OpsPageId } from "../components/SidebarNav";
 import { Pipeline3D, WaveDivider, Waves } from "../components/SeaVisuals";
+import { Terminal } from "lucide-react";
 
 const CREAM = "#F0F0E1";
 const WHITE = "#FFFFFF";
@@ -202,7 +203,25 @@ function FloatingOutcomeCard({
   );
 }
 
-function LensPreview({ lens, onOpenOps }: { lens: (typeof WORKFLOW_LENSES)[number]; onOpenOps: () => void }) {
+function LensPreview({
+  lens,
+  summary,
+  llmStatus,
+  connectors,
+  onOpenOps,
+  onOpenTesting,
+}: {
+  lens: (typeof WORKFLOW_LENSES)[number];
+  summary: DashboardSummary | null;
+  llmStatus: LlmStatus | null;
+  connectors: ConnectorConfig[];
+  onOpenOps: () => void;
+  onOpenTesting: () => void;
+}) {
+  const recentLines = (summary?.recent_activity ?? []).slice(0, 4);
+  const connectedCount = connectors.filter((c) => c.status === "CONNECTED").length;
+  const totalConnectors = connectors.length || 8;
+
   return (
     <div key={lens.id} className="sea-swap p-5 md:p-7">
       <div
@@ -227,20 +246,44 @@ function LensPreview({ lens, onOpenOps }: { lens: (typeof WORKFLOW_LENSES)[numbe
         ))}
       </div>
 
-      <div className="mt-4 flex h-24 items-end gap-2 rounded-xl border border-[#DCE5EE] bg-[#FAFAF4] p-3">
-        {lens.bars.concat(lens.bars.slice().reverse()).map((h, j) => (
-          <span
-            key={j}
-            className="sea-grow flex-1 rounded-md"
-            style={
-              {
-                height: `${h}%`,
-                background: j % 2 === 0 ? lens.color : "#84D8EB",
-                "--d": `${j * 0.04}s`,
-              } as CSSProperties
-            }
-          />
-        ))}
+      {/* Live Agent Console Output Preview */}
+      <div className="mt-4 rounded-2xl border border-[#1E335A] bg-[#162544] p-4 text-left text-xs font-mono text-[#E2E8F0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/10">
+          <span className="inline-flex items-center gap-1.5 text-[#84D8EB] font-semibold">
+            <Terminal className="w-3.5 h-3.5" />
+            Live Agent Console
+          </span>
+          <div className="flex items-center gap-2 text-[11px]">
+            <span
+              className={`px-2 py-0.5 rounded-full border ${
+                llmStatus?.key_configured
+                  ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-200"
+                  : "bg-amber-500/20 border-amber-400/40 text-amber-200"
+              }`}
+            >
+              {llmStatus?.key_configured
+                ? `LLM: ${llmStatus.model_id}`
+                : `${llmStatus?.provider?.toUpperCase() ?? "LLM"} Fallback (No Key)`}
+            </span>
+            <span className="px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-[#CBD8E6]">
+              Connectors: {connectedCount}/{totalConnectors}
+            </span>
+          </div>
+        </div>
+        <div className="space-y-1.5 max-h-28 overflow-y-auto leading-relaxed">
+          {recentLines.length > 0 ? (
+            recentLines.map((ev, i) => (
+              <div key={ev.event_id || i} className="truncate">
+                <span className="text-[#84D8EB]">[{ev.agent}]</span>{" "}
+                <span className="text-white/90">{ev.message}</span>
+              </div>
+            ))
+          ) : (
+            <div className="text-white/75">
+              [AgentOrchestrator] Ready — awaiting abnormal signal or webhook event (read-only mode enforced).
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -254,15 +297,25 @@ function LensPreview({ lens, onOpenOps }: { lens: (typeof WORKFLOW_LENSES)[numbe
         </div>
       </div>
 
-      <div className="mt-4 flex items-center justify-between rounded-full border border-[#D5E0EB] bg-[#F7F8F0] py-1.5 pr-1.5 pl-4 text-sm text-[#475569]">
-        <span>Inspect live telemetry & claim grounding…</span>
-        <button
-          type="button"
-          onClick={onOpenOps}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#2C4A8F] hover:bg-[#162544] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
-        >
-          Open Console <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D5E0EB] bg-[#F7F8F0] px-4 py-2 text-sm text-[#475569]">
+        <span>Inspect live telemetry, RCA & benchmarks…</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenTesting}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#EAEAD8] border border-[#CBD8E6] px-3.5 py-1.5 text-xs font-semibold text-[#2C4A8F] cursor-pointer transition-colors"
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            Test & Eval
+          </button>
+          <button
+            type="button"
+            onClick={onOpenOps}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#2C4A8F] hover:bg-[#162544] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer transition-colors"
+          >
+            Open Console <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -270,10 +323,14 @@ function LensPreview({ lens, onOpenOps }: { lens: (typeof WORKFLOW_LENSES)[numbe
 
 export function ProductOverview({
   summary,
+  llmStatus,
+  connectors,
   onNavigate,
   onOpenIngest,
 }: {
   summary: DashboardSummary | null;
+  llmStatus: LlmStatus | null;
+  connectors: ConnectorConfig[];
   onNavigate: (mode: ExperienceMode, page?: OpsPageId) => void;
   onOpenIngest: () => void;
 }) {
@@ -331,28 +388,29 @@ export function ProductOverview({
               onClick={() => onNavigate("agent_ops", "overview")}
               className="group inline-flex items-center gap-2 rounded-full bg-[#162544] hover:bg-[#2C4A8F] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_-12px_rgba(22,37,68,0.55)] transition-all hover:-translate-y-0.5 cursor-pointer"
             >
-              Open Agent Ops
+              <Terminal className="w-4 h-4 text-[#84D8EB]" />
+              Open Console
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </button>
 
             <button
               type="button"
+              onClick={() => onNavigate("testing")}
+              className="inline-flex items-center gap-2 rounded-full border border-[#4489BE]/40 bg-white/95 hover:bg-[#E3F4F8] px-7 py-3.5 text-sm font-semibold text-[#2C4A8F] shadow-xs backdrop-blur transition-all hover:-translate-y-0.5 cursor-pointer"
+            >
+              <FlaskConical className="w-4 h-4 text-[#4489BE]" />
+              Test &amp; Eval
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenIngest}
-              className="inline-flex items-center gap-2 rounded-full border border-[#CBD8E6] bg-white/85 hover:border-[#4489BE] px-7 py-3.5 text-sm font-semibold text-[#162544] backdrop-blur transition-all hover:-translate-y-0.5 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-[#CBD8E6] bg-white/85 hover:border-[#4489BE] px-6 py-3.5 text-sm font-semibold text-[#162544] backdrop-blur transition-all hover:-translate-y-0.5 cursor-pointer"
             >
               <span className="grid size-5 place-items-center rounded-full bg-[#4489BE] text-white">
                 <Play className="w-2.5 h-2.5 fill-current" />
               </span>
               Submit Signal
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigate("testing")}
-              className="inline-flex items-center gap-2 rounded-full border border-transparent hover:border-[#CBD8E6] px-5 py-3.5 text-sm font-medium text-[#2C4A8F] hover:bg-white/60 transition-colors cursor-pointer"
-            >
-              <FlaskConical className="w-4 h-4" />
-              Benchmarks
             </button>
           </div>
         </div>
@@ -467,7 +525,7 @@ export function ProductOverview({
           className="pointer-events-none absolute top-1/2 -right-36 h-[480px] w-[480px] -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(132,216,235,0.28),transparent)]"
         />
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 lg:grid-cols-[0.82fr_1.18fr]">
-          <div>
+          <div className="min-w-0">
             <p className="text-sm font-semibold text-[#4489BE]">8-agent verification workflow</p>
             <h2 className="mt-3 text-[clamp(32px,4.4vw,52px)] leading-[1.05] font-semibold tracking-[-0.035em] text-[#162544]">
               One signal.
@@ -515,7 +573,7 @@ export function ProductOverview({
           </div>
 
           <div
-            className="rounded-[28px] border border-[#D5E0EB] bg-white shadow-[0_32px_80px_-38px_rgba(22,37,68,0.28)]"
+            className="min-w-0 rounded-[28px] border border-[#D5E0EB] bg-white shadow-[0_32px_80px_-38px_rgba(22,37,68,0.28)]"
             role="tabpanel"
           >
             <div className="flex items-center gap-2 border-b border-[#E2E8F0] px-5 py-3.5">
@@ -523,10 +581,17 @@ export function ProductOverview({
                 <span key={c} className="size-2.5 rounded-full" style={{ background: c }} />
               ))}
               <span className="mx-auto rounded-full bg-[#F0F0E1] px-4 py-1 font-mono text-xs text-[#475569]">
-                nidhan.ops/trace · {activeLens.slug}
+                nidhan.ops/console · {activeLens.slug}
               </span>
             </div>
-            <LensPreview lens={activeLens} onOpenOps={() => onNavigate("agent_ops", "investigation")} />
+            <LensPreview
+              lens={activeLens}
+              summary={summary}
+              llmStatus={llmStatus}
+              connectors={connectors}
+              onOpenOps={() => onNavigate("agent_ops", "investigation")}
+              onOpenTesting={() => onNavigate("testing")}
+            />
           </div>
         </div>
       </section>
@@ -602,7 +667,7 @@ export function ProductOverview({
             incident <span className="text-[#84D8EB]">traceable.</span>
           </h2>
           <p className="mx-auto mt-5 max-w-lg text-base text-[#E2E8F0]">
-            Run live deterministic investigations or benchmark custom bundles with zero unapproved writes.
+            Run LLM-driven agent investigations or benchmark custom bundles with zero unapproved writes.
           </p>
           <div className="mt-9 flex flex-wrap justify-center gap-3">
             <button
@@ -610,14 +675,14 @@ export function ProductOverview({
               onClick={() => onNavigate("agent_ops", "overview")}
               className="rounded-full bg-white hover:bg-[#F0F0E1] px-7 py-3.5 text-sm font-semibold text-[#162544] transition-all hover:-translate-y-0.5 cursor-pointer"
             >
-              Open Agent Ops →
+              Open Console →
             </button>
             <button
               type="button"
               onClick={() => onNavigate("testing")}
               className="rounded-full border border-white/30 hover:bg-white/10 px-7 py-3.5 text-sm font-semibold text-white transition-all hover:-translate-y-0.5 cursor-pointer"
             >
-              Testing & Evaluation
+              Test &amp; Eval
             </button>
           </div>
         </div>

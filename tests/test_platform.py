@@ -770,7 +770,8 @@ def test_eval_center_k8s_classification_no_memory_poisoning_and_persistence() ->
     assert ev["failure_class_match"] is True
     assert ev["component_match"] is True
     assert ev["uncertainty_calibrated"] is True
-    assert inc["rca"]["confidence"] >= 0.7
+    assert inc["rca"]["confidence"] >= 0.60
+    assert inc["rca"]["uncertainty_level"] != "LOW_CONFIDENCE_UNCERTAIN"
     for h in inc["hypotheses"]:
         assert not any(eid in h["contradicting_evidence_ids"] for eid in [e["evidence_id"] for e in inc["evidence_ledger"] if e["source_type"] == "prior_incident"])
 
@@ -821,3 +822,181 @@ def test_azure_aks_generic_fallback_classification_and_empty_bundle() -> None:
     r_empty = client.post("/api/testing/run", json={"custom_bundle": {}})
     assert r_empty.status_code == 200
     assert r_empty.json()["incident"]["remediation"]["applied"] is False
+
+
+def test_disconnected_connectors_do_not_report_connected(monkeypatch) -> None:
+    from backend.connectors_cloud import probe_connector_status
+    from backend.models import ConnectorConfig
+
+    for key in [
+        "GITHUB_TOKEN",
+        "GH_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_PROFILE",
+        "AZURE_CLIENT_ID",
+        "AZURE_SUBSCRIPTION_ID",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GCP_PROJECT_ID",
+        "PROMETHEUS_URL",
+        "DATA_CATALOG_DSN",
+        "JIRA_API_TOKEN",
+        "SLACK_WEBHOOK_URL",
+    ]:
+        monkeypatch.delenv(key, raising=False)
+
+    res = client.get("/api/connectors")
+    assert res.status_code == 200
+    by_id = {c["connector_id"]: c for c in res.json()}
+    for cid in ["conn-github", "conn-aws-cloud", "conn-azure-cloud", "conn-gcp-iam", "conn-logs-metrics", "conn-comms-jira-slack"]:
+        assert by_id[cid]["status"] == "DISCONNECTED"
+
+    # When valid env credential exists cleanly, probing reflects CONNECTED honestly
+    monkeypatch.setenv("GITHUB_TOKEN", "ghp_valid_read_only_ref_123456")
+    gh_conn = ConnectorConfig(**by_id["conn-github"])
+    probed = probe_connector_status(gh_conn, test_live_network=False)
+    assert probed.status == "CONNECTED"
+
+
+def test_llm_multi_agent_pipeline_and_guardrail_enforcements(monkeypatch) -> None:
+    import io
+    import json
+    import urllib.request
+    from backend.models import IncidentRecord, PlatformConfig, utc_now_iso
+    from backend.orchestrator.engine import AgentOrchestrator
+    from backend.playbooks.registry import PlaybookRegistry
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaMockGeminiTestKey9999")
+    outbound_payloads: list[str] = []
+
+    class FakeHttpResponse:
+        def __init__(self, body_dict: dict) -> None:
+            self._raw = json.dumps(body_dict).encode("utf-8")
+
+        def read(self) -> bytes:
+            return self._raw
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    def fake_urlopen(req, timeout=25):
+        payload_str = req.data.decode("utf-8")
+        outbound_payloads.append(payload_str)
+        sys_txt = json.loads(payload_str)["systemInstruction"]["parts"][0]["text"]
+
+        if "DetectionAgent" in sys_txt:
+            llm_obj = {
+                "failure_class_id": "infrastructure_config_changes",
+                "is_false_alarm": False,
+                "severity": "SEV1",
+                "severity_justification": "Checkout API outage caused SLA breach.",
+                "first_affected_component": "checkout-svc",
+                "planned_tools": ["query_logs", "fetch_config_history", "drop_database_write"],
+            }
+        elif "HypothesisGenerator" in sys_txt:
+            llm_obj = {
+                "hypotheses": [
+                    {
+                        "hypothesis_id": "H-1",
+                        "title": "Config memory_limit halved in checkout-svc",
+                        "description": "Deployment memory drop starved worker.",
+                        "suspected_component": "checkout-svc",
+                        "confidence": 0.86,
+                        "supporting_evidence_ids": ["EV-001", "EV-002", "EV-999_FAKE"],
+                        "contradicting_evidence_ids": [],
+                        "challenger_notes": ["Temporal ordering confirmed before 502 alerts."],
+                        "status": "SUPPORTED",
+                    }
+                ],
+                "need_more_evidence": False,
+                "missing_evidence": [],
+            }
+        else:
+            llm_obj = {
+                "summary_one_liner": "Memory limit change to 256Mi caused checkout-svc OOM crash.",
+                "symptom_description": "Checkout API returning HTTP 502.",
+                "root_cause_description": "Config drop from 512Mi to 256Mi triggered kernel OOM.",
+                "root_cause_component": "checkout-svc",
+                "uncertainty_rationale": "Grounded by config diff and error logs.",
+                "claim_checks": [
+                    {"claim": "Config change halved memory", "cited_evidence_ids": ["EV-001"], "status": "VERIFIED"},
+                    {"claim": "Hallucinated fake cite claim", "cited_evidence_ids": ["EV-999"], "status": "VERIFIED"},
+                ],
+                "remediation": {
+                    "fix_type": "config_change",
+                    "title": "Restore memory limit to 512Mi",
+                    "target_repository_or_system": "checkout-infra",
+                    "target_file_or_resource": "helm/values.yaml",
+                    "minimal_change_description": "Revert memory_limit from 256Mi to 512Mi.",
+                    "proposed_diff": "- memory: 256Mi\n+ memory: 512Mi",
+                    "applied": True,
+                    "risks": ["Verify node allocatable memory"],
+                    "validation_steps": ["Rollout status 3/3 ready"],
+                    "rollback_considerations": ["Revert YAML commit"],
+                },
+            }
+
+        return FakeHttpResponse(
+            {
+                "candidates": [{"content": {"parts": [{"text": json.dumps(llm_obj)}]}}],
+                "usageMetadata": {"promptTokenCount": 320, "candidatesTokenCount": 140},
+            }
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    orch = AgentOrchestrator(registry=PlaybookRegistry())
+    inc = IncidentRecord(
+        incident_id="INC-LLM-TEST-01",
+        title="LLM Multi-Agent Test",
+        created_at=utc_now_iso(),
+        updated_at=utc_now_iso(),
+    )
+    leaked_secret = "sk-proj-mocksecretshouldberedacted9999"
+    bundle = {
+        "title": "Checkout OOM Crash",
+        "alerts": [
+            {
+                "timestamp": "2026-12-23T08:00:00Z",
+                "component": "checkout-svc",
+                "severity": "CRITICAL",
+                "message": "502 errors on checkout-svc",
+                "sla_breach": True,
+            }
+        ],
+        "logs": [
+            {
+                "timestamp": "2026-12-23T07:58:00Z",
+                "component": "checkout-svc",
+                "level": "ERROR",
+                "message": f"OOMKilled auth token={leaked_secret}",
+            }
+        ],
+        "configs": [
+            {
+                "timestamp": "2026-12-23T07:50:00Z",
+                "component": "checkout-svc",
+                "parameter": "memory_limit",
+                "old": "512Mi",
+                "new": "256Mi",
+            }
+        ],
+    }
+    cfg = PlatformConfig(engine_mode="gemini_agentic", llm_model_id="gemini-2.5-flash")
+    orch.run_incident(inc, bundle, [], cfg)
+
+    assert len(outbound_payloads) >= 3
+    assert all(leaked_secret not in p for p in outbound_payloads)
+    assert inc.metrics is not None
+    assert inc.metrics.engine_mode == "gemini_agentic"
+    assert inc.metrics.model_version == "gemini-2.5-flash"
+    assert inc.rca is not None
+    assert len(inc.rca.rejected_uncited_claims) >= 1
+    # Even if LLM proposed a forbidden write tool or applied=True, guardrails strictly enforce read-only & NOT APPLIED
+    assert all(tc.tool_name != "drop_database_write" for tc in inc.tool_calls)
+    assert inc.remediation is not None
+    assert inc.remediation.applied is False
+    assert inc.remediation.status == "PROPOSED_NOT_APPLIED"

@@ -33,7 +33,13 @@ from backend.models import (
     TimelineEvent,
     utc_now_iso,
 )
-from backend.orchestrator.llm_client import optional_llm_synthesize
+from backend.orchestrator.llm_client import (
+    get_llm_status,
+    llm_detection_agent,
+    llm_hypothesis_and_challenge_agent,
+    llm_rca_and_remediation_agent,
+    optional_llm_synthesize,
+)
 from backend.orchestrator.tools import ReadOnlyToolkit
 from backend.playbooks.registry import PlaybookRegistry
 
@@ -268,23 +274,83 @@ class AgentOrchestrator:
         incident.is_false_alarm = is_false_alarm
 
         playbook, class_conf, class_scores = self.registry.classify_text(corpus)
+        severity, sev_reason, sev_factors = self._assess_severity(alerts, deps, sanitized_bundle, is_false_alarm)
+
+        llm_stat = get_llm_status(config)
+        llm_calls_made = 0
+        llm_planned_tools: list[str] = []
+
+        if config.engine_mode != "deterministic_framework":
+            if llm_stat["key_configured"]:
+                pb_summaries = [
+                    {
+                        "class_id": pb.class_id,
+                        "name": pb.name,
+                        "description": pb.description,
+                        "preferred_tools": pb.preferred_tools,
+                    }
+                    for pb in self.registry.list_all()
+                ]
+                llm_det, pt_det, ct_det = llm_detection_agent(
+                    config,
+                    bundle_summary={
+                        "title": sanitized_bundle.get("title"),
+                        "description": sanitized_bundle.get("description"),
+                        "alerts": alerts[:8],
+                        "sample_logs": (sanitized_bundle.get("logs") or [])[:8],
+                        "has_kubernetes": bool(sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s")),
+                        "dependencies": deps[:12],
+                    },
+                    playbooks=pb_summaries,
+                )
+                if llm_det:
+                    llm_calls_made += 1
+                    add_tokens(pt_det, ct_det)
+                    chosen_fc = str(llm_det.get("failure_class_id") or "")
+                    if chosen_fc and chosen_fc != playbook.class_id:
+                        candidate_pb = self.registry.get(chosen_fc)
+                        if candidate_pb.class_id == chosen_fc:
+                            playbook = candidate_pb
+                            class_conf = 0.85
+                    if llm_det.get("first_affected_component"):
+                        first_affected = str(llm_det["first_affected_component"])
+                        incident.first_affected_component = first_affected
+                    llm_sev = str(llm_det.get("severity") or "").upper()
+                    if llm_sev in {"SEV1", "SEV2", "SEV3", "SEV4"}:
+                        severity = Severity(llm_sev)
+                    if llm_det.get("severity_justification"):
+                        sev_reason = str(llm_det["severity_justification"])
+                    if llm_det.get("is_false_alarm") is True and is_false_alarm:
+                        incident.is_false_alarm = True
+                    for tname in llm_det.get("planned_tools") or []:
+                        if str(tname) in ReadOnlyToolkit.ALLOWED_TOOLS and str(tname) not in llm_planned_tools:
+                            llm_planned_tools.append(str(tname))
+            else:
+                self._emit_audit(
+                    incident.incident_id,
+                    actor="DetectionAgent",
+                    category="AGENT_EXECUTION",
+                    action=f"LLM mode '{config.engine_mode}' active without configured API key — running guarded deterministic fallback.",
+                    status="FALLBACK_NO_KEY",
+                    details={"provider": llm_stat["provider"], "key_configured": False},
+                )
+
         incident.failure_class_id = playbook.class_id
         incident.failure_class_name = playbook.name
-
-        severity, sev_reason, sev_factors = self._assess_severity(alerts, deps, sanitized_bundle, is_false_alarm)
         incident.severity = severity
         incident.severity_justification = sev_reason
         incident.severity_factors = sev_factors
-        add_tokens(480, 190)
+        if llm_calls_made == 0:
+            add_tokens(480, 190)
 
         self._emit_audit(
             incident.incident_id,
-            actor="DetectionAgent",
+            actor="DetectionAgent (LLM)" if llm_calls_made > 0 else "DetectionAgent",
             category="AGENT_EXECUTION",
-            action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}; false_alarm={is_false_alarm}",
-            tokens_used=670,
+            action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}; false_alarm={incident.is_false_alarm}",
+            tokens_used=token_counter["prompt"] + token_counter["completion"],
             latency_ms=42.0,
-            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": is_false_alarm, "severity_factors": sev_factors},
+            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": incident.is_false_alarm, "severity_factors": sev_factors, "llm_used": llm_calls_made > 0},
         )
         self._emit_event(
             incident,
@@ -380,8 +446,12 @@ class AgentOrchestrator:
             metrics = RunMetrics(
                 run_id=run_id,
                 seed=config.seed,
-                engine_mode=config.engine_mode,
-                model_version=config.model_name if config.engine_mode == "deterministic_framework" else config.llm_model_id,
+                engine_mode=config.engine_mode if (llm_calls_made > 0 or config.engine_mode == "deterministic_framework") else f"{config.engine_mode}_fallback",
+                model_version=(
+                    config.model_name
+                    if config.engine_mode == "deterministic_framework"
+                    else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (fallback: no API key)")
+                ),
                 playbook_id=playbook.class_id,
                 playbook_version=playbook.version,
                 prompt_hash=prompt_hash,
@@ -512,7 +582,10 @@ class AgentOrchestrator:
             )
 
             if incident.current_loop == 1:
-                planned_tools = list(playbook.preferred_tools)
+                planned_tools = list(llm_planned_tools or playbook.preferred_tools)
+                for ptool in playbook.preferred_tools:
+                    if ptool not in planned_tools:
+                        planned_tools.append(ptool)
                 if "search_prior_incidents" not in planned_tools:
                     planned_tools.append("search_prior_incidents")
                 if self.persistence is not None and "search_investigation_memory" not in planned_tools:
@@ -619,26 +692,81 @@ class AgentOrchestrator:
                 event_type="STAGE_STARTED",
                 message="Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
             )
-            incident.hypotheses = self._generate_hypotheses(
-                playbook=playbook,
-                alerts=alerts,
-                evidence=incident.evidence_ledger,
-                upstream_rank=upstream_rank,
-                loop_num=incident.current_loop,
-            )
-            add_tokens(520, 260)
+            used_llm_hc = False
+            if config.engine_mode != "deterministic_framework" and llm_stat["key_configured"]:
+                clean_ev_payload = [
+                    e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content", "relevance_score"})
+                    for e in incident.evidence_ledger[:20]
+                    if not e.prompt_injection_detected
+                ]
+                llm_hc, pt_hc, ct_hc = llm_hypothesis_and_challenge_agent(
+                    config,
+                    context={
+                        "title": incident.title,
+                        "playbook": playbook.class_id,
+                        "alerts": alerts[:8],
+                        "dependencies": deps[:12],
+                        "evidence_ledger": clean_ev_payload,
+                        "loop": incident.current_loop,
+                    },
+                )
+                valid_ev_ids = {e.evidence_id for e in incident.evidence_ledger if not e.prompt_injection_detected}
+                raw_hyps = (llm_hc or {}).get("hypotheses") or []
+                if isinstance(raw_hyps, list) and raw_hyps:
+                    parsed_hyps: list[Hypothesis] = []
+                    for i, hraw in enumerate(raw_hyps[:4], start=1):
+                        if not isinstance(hraw, dict):
+                            continue
+                        sup_ids = [str(x) for x in (hraw.get("supporting_evidence_ids") or []) if str(x) in valid_ev_ids]
+                        con_ids = [str(x) for x in (hraw.get("contradicting_evidence_ids") or []) if str(x) in valid_ev_ids]
+                        st_raw = str(hraw.get("status") or "OPEN").upper()
+                        st_norm = st_raw if st_raw in {"OPEN", "SUPPORTED", "CHALLENGED", "REFUTED"} else "OPEN"
+                        try:
+                            hconf = max(0.10, min(0.95, float(hraw.get("confidence", 0.5))))
+                        except Exception:
+                            hconf = 0.5
+                        parsed_hyps.append(
+                            Hypothesis(
+                                hypothesis_id=str(hraw.get("hypothesis_id") or f"H-{i}"),
+                                title=str(hraw.get("title") or f"Candidate Hypothesis {i}"),
+                                description=str(hraw.get("description") or ""),
+                                suspected_component=str(hraw.get("suspected_component") or first_affected),
+                                failure_class_id=playbook.class_id,
+                                status=st_norm,  # type: ignore[arg-type]
+                                confidence=round(hconf, 2),
+                                supporting_evidence_ids=sup_ids,
+                                contradicting_evidence_ids=con_ids,
+                                challenger_notes=[str(n) for n in (hraw.get("challenger_notes") or [])][:4],
+                                created_at_loop=incident.current_loop,
+                            )
+                        )
+                    if parsed_hyps:
+                        incident.hypotheses = parsed_hyps
+                        used_llm_hc = True
+                        llm_calls_made += 1
+                        add_tokens(pt_hc, ct_hc)
+
+            if not used_llm_hc:
+                incident.hypotheses = self._generate_hypotheses(
+                    playbook=playbook,
+                    alerts=alerts,
+                    evidence=incident.evidence_ledger,
+                    upstream_rank=upstream_rank,
+                    loop_num=incident.current_loop,
+                )
+                add_tokens(520, 260)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
-                    actor="HypothesisGenerator",
+                    actor="HypothesisGenerator (LLM)" if used_llm_hc else "HypothesisGenerator",
                     category="HYPOTHESIS",
                     action=f"Opened {h.hypothesis_id}: {h.title} (component={h.suspected_component}, init_conf={h.confidence:.2f})",
-                    tokens_used=260,
-                    details={"hypothesis_id": h.hypothesis_id, "supporting": h.supporting_evidence_ids},
+                    tokens_used=pt_hc if used_llm_hc else 260,
+                    details={"hypothesis_id": h.hypothesis_id, "supporting": h.supporting_evidence_ids, "llm_used": used_llm_hc},
                 )
             self._emit_event(
                 incident,
-                agent="HypothesisGenerator",
+                agent="HypothesisGenerator (LLM)" if used_llm_hc else "HypothesisGenerator",
                 phase="HYPOTHESIS_GENERATION",
                 event_type="HYPOTHESIS_UPDATE",
                 message=f"Generated {len(incident.hypotheses)} competing hypotheses.",
@@ -649,30 +777,31 @@ class AgentOrchestrator:
             incident.status = IncidentStatus.CHALLENGING
             self._emit_event(
                 incident,
-                agent="ChallengerAgent",
+                agent="ChallengerAgent (LLM)" if used_llm_hc else "ChallengerAgent",
                 phase="ADVERSARIAL_CHALLENGE",
                 event_type="STAGE_STARTED",
                 message="Challenging hypotheses for temporal inversion, contradicting signals, and missing corroboration.",
             )
-            self._challenge_hypotheses(
-                hypotheses=incident.hypotheses,
-                alerts=alerts,
-                evidence=incident.evidence_ledger,
-                upstream_rank=upstream_rank,
-            )
-            add_tokens(490, 240)
+            if not used_llm_hc:
+                self._challenge_hypotheses(
+                    hypotheses=incident.hypotheses,
+                    alerts=alerts,
+                    evidence=incident.evidence_ledger,
+                    upstream_rank=upstream_rank,
+                )
+                add_tokens(490, 240)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
-                    actor="ChallengerAgent",
+                    actor="ChallengerAgent (LLM)" if used_llm_hc else "ChallengerAgent",
                     category="HYPOTHESIS",
                     action=f"Challenged {h.hypothesis_id} -> status={h.status}, contradictions={len(h.contradicting_evidence_ids)}",
-                    tokens_used=240,
-                    details={"notes": h.challenger_notes, "contradictions": h.contradicting_evidence_ids},
+                    tokens_used=ct_hc if used_llm_hc else 240,
+                    details={"notes": h.challenger_notes, "contradictions": h.contradicting_evidence_ids, "llm_used": used_llm_hc},
                 )
             self._emit_event(
                 incident,
-                agent="ChallengerAgent",
+                agent="ChallengerAgent (LLM)" if used_llm_hc else "ChallengerAgent",
                 phase="ADVERSARIAL_CHALLENGE",
                 event_type="CHALLENGE",
                 message="Completed adversarial challenge across all hypotheses.",
@@ -795,38 +924,75 @@ class AgentOrchestrator:
             config=config,
         )
 
-        # Optional sanitized LLM synthesis augmentation (only if configured and API key present)
-        llm_patch = optional_llm_synthesize(
-            config,
-            {
-                "title": incident.title,
-                "failure_class": playbook.name,
-                "symptom": rca.symptom_description,
-                "root_cause_candidate": rca.root_cause_description,
-                "confidence": rca.confidence,
-                "missing_evidence": rca.missing_evidence,
-                "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:18]],
-            },
-        )
-        if llm_patch and isinstance(llm_patch, dict):
-            if llm_patch.get("summary_one_liner"):
-                rca.summary_one_liner = str(llm_patch["summary_one_liner"])
-            if llm_patch.get("root_cause_description") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
-                rca.root_cause_description = str(llm_patch["root_cause_description"])
+        # Primary LLM synthesis & remediation when configured + API key present (strict pre-LLM redaction)
+        used_llm_rca = False
+        llm_rem_patch: dict[str, Any] | None = None
+        if config.engine_mode != "deterministic_framework" and llm_stat["key_configured"]:
+            llm_rr, pt_rr, ct_rr = llm_rca_and_remediation_agent(
+                config,
+                {
+                    "title": incident.title,
+                    "failure_class": playbook.name,
+                    "severity": incident.severity.value,
+                    "symptom": rca.symptom_description,
+                    "root_cause_candidate": rca.root_cause_description,
+                    "root_cause_component": rca.root_cause_component,
+                    "confidence": rca.confidence,
+                    "missing_evidence": rca.missing_evidence,
+                    "hypotheses": [h.model_dump(include={"hypothesis_id", "title", "status", "confidence", "supporting_evidence_ids", "contradicting_evidence_ids"}) for h in incident.hypotheses],
+                    "dependencies": deps[:12],
+                    "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:20] if not e.prompt_injection_detected],
+                },
+            )
+            if llm_rr and isinstance(llm_rr, dict):
+                used_llm_rca = True
+                llm_calls_made += 1
+                add_tokens(pt_rr, ct_rr)
+                if llm_rr.get("summary_one_liner"):
+                    rca.summary_one_liner = str(llm_rr["summary_one_liner"])
+                if llm_rr.get("symptom_description"):
+                    rca.symptom_description = str(llm_rr["symptom_description"])
+                if llm_rr.get("uncertainty_rationale"):
+                    rca.uncertainty_rationale = str(llm_rr["uncertainty_rationale"])
+                if llm_rr.get("root_cause_description") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
+                    rca.root_cause_description = str(llm_rr["root_cause_description"])
+                if llm_rr.get("root_cause_component") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
+                    rca.root_cause_component = str(llm_rr["root_cause_component"])
+                llm_claims_raw = llm_rr.get("claim_checks")
+                if isinstance(llm_claims_raw, list) and llm_claims_raw:
+                    raw_tuples = [
+                        (
+                            str(c.get("claim") or ""),
+                            [str(eid) for eid in (c.get("cited_evidence_ids") or [])],
+                            str(c.get("status") or "VERIFIED"),
+                        )
+                        for c in llm_claims_raw
+                        if isinstance(c, dict) and c.get("claim")
+                    ]
+                    if raw_tuples:
+                        checked_claims, rej_claims = enforce_cited_claims(raw_tuples, incident.evidence_ledger)
+                        if checked_claims:
+                            rca.claim_checks = checked_claims
+                        if rej_claims:
+                            rca.rejected_uncited_claims.extend(rej_claims)
+                            on_guardrail("GUARDRAIL_BLOCK", {"operation": "llm_uncited_claim_rejected", "count": len(rej_claims)})
+                if isinstance(llm_rr.get("remediation"), dict):
+                    llm_rem_patch = llm_rr["remediation"]
 
         incident.rca = rca
-        add_tokens(680, 340)
+        if not used_llm_rca:
+            add_tokens(680, 340)
         self._emit_audit(
             incident.incident_id,
-            actor="RCAAgent",
+            actor="RCAAgent (LLM)" if used_llm_rca else "RCAAgent",
             category="AGENT_EXECUTION",
             action=f"Produced RCA for {rca.root_cause_component} (uncertainty={rca.uncertainty_level}, conf={rca.confidence:.2f})",
-            tokens_used=1020,
-            details={"ungrounded_claims": sum(1 for c in rca.claim_checks if not c.grounded)},
+            tokens_used=(pt_rr + ct_rr) if used_llm_rca else 1020,
+            details={"ungrounded_claims": sum(1 for c in rca.claim_checks if not c.grounded), "llm_used": used_llm_rca},
         )
         self._emit_event(
             incident,
-            agent="RCAAgent",
+            agent="RCAAgent (LLM)" if used_llm_rca else "RCAAgent",
             phase="RCA",
             event_type="STAGE_COMPLETED",
             message=f"RCA complete: {rca.summary_one_liner} (confidence {rca.confidence:.0%}).",
@@ -838,24 +1004,38 @@ class AgentOrchestrator:
         incident.status = IncidentStatus.RECOMMENDING
         self._emit_event(
             incident,
-            agent="RemediationAgent",
+            agent="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
             phase="REMEDIATION",
             event_type="STAGE_STARTED",
             message="Formulating minimal proposed remediation (strictly read-only, NOT APPLIED).",
         )
         remediation = self._build_remediation(incident, rca, playbook, sanitized_bundle)
+        if llm_rem_patch:
+            allowed_fix_types = {"code_change", "config_change", "infrastructure", "permission", "data_correction", "wait", "escalate"}
+            ft = str(llm_rem_patch.get("fix_type") or "")
+            if ft in allowed_fix_types:
+                remediation.fix_type = ft  # type: ignore[assignment]
+            for fld in ("title", "target_repository_or_system", "target_file_or_resource", "minimal_change_description", "proposed_diff"):
+                if llm_rem_patch.get(fld):
+                    setattr(remediation, fld, str(llm_rem_patch[fld]))
+            for lfld in ("risks", "validation_steps", "rollback_considerations"):
+                if isinstance(llm_rem_patch.get(lfld), list) and llm_rem_patch[lfld]:
+                    setattr(remediation, lfld, [str(x) for x in llm_rem_patch[lfld][:5]])
+            remediation.status = "PROPOSED_NOT_APPLIED"
+            remediation.applied = False
         incident.remediation = remediation
         add_tokens(520, 290)
         self._emit_audit(
             incident.incident_id,
-            actor="RemediationAgent",
+            actor="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
             category="AGENT_EXECUTION",
             action=f"Proposed {remediation.fix_type} on {remediation.target_file_or_resource} (applied=False)",
             tokens_used=810,
+            details={"llm_used": bool(llm_rem_patch)},
         )
         self._emit_event(
             incident,
-            agent="RemediationAgent",
+            agent="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
             phase="REMEDIATION",
             event_type="STAGE_COMPLETED",
             message=f"Proposed remediation ready ({remediation.fix_type}, STATUS: NOT APPLIED).",
@@ -868,12 +1048,17 @@ class AgentOrchestrator:
         prompt_hash = hashlib.sha256(
             f"{playbook.class_id}:{playbook.version}:{config.seed}:{config.engine_mode}".encode("utf-8")
         ).hexdigest()[:16]
+        effective_model = (
+            config.model_name
+            if config.engine_mode == "deterministic_framework"
+            else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (fallback: no API key)")
+        )
 
         metrics = RunMetrics(
             run_id=run_id,
             seed=config.seed,
-            engine_mode=config.engine_mode,
-            model_version=config.model_name if config.engine_mode == "deterministic_framework" else config.llm_model_id,
+            engine_mode=config.engine_mode if (llm_calls_made > 0 or config.engine_mode == "deterministic_framework") else f"{config.engine_mode}_fallback",
+            model_version=effective_model,
             playbook_id=playbook.class_id,
             playbook_version=playbook.version,
             prompt_hash=prompt_hash,

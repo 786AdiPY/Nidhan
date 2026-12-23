@@ -9,6 +9,7 @@ import type {
   EvaluationResult,
   HistoricalIncident,
   IncidentRecord,
+  LlmStatus,
   PlatformConfig,
   PlaybookDefinition,
   SampleBundleItem,
@@ -38,7 +39,7 @@ const WORKBENCH_TABS: Array<{ id: OpsPageId; label: string; icon: React.ReactNod
 ];
 
 export function App() {
-  const [mode, setMode] = useState<ExperienceMode>("agent_ops");
+  const [mode, setMode] = useState<ExperienceMode>("product_overview");
   const [opsPage, setOpsPage] = useState<OpsPageId>("overview");
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
@@ -47,6 +48,7 @@ export function App() {
   const [connectors, setConnectors] = useState<ConnectorConfig[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [config, setConfig] = useState<PlatformConfig | null>(null);
+  const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookDefinition[]>([]);
   const [sampleBundles, setSampleBundles] = useState<SampleBundleItem[]>([]);
   const [evaluations, setEvaluations] = useState<EvaluationResult[]>([]);
@@ -58,13 +60,14 @@ export function App() {
   const sseRef = useRef<EventSource | null>(null);
 
   const refreshAll = useCallback(async () => {
-    const [sum, incs, hist, conns, aud, cfg, pbs, bundles, evals] = await Promise.all([
+    const [sum, incs, hist, conns, aud, cfg, llmStat, pbs, bundles, evals] = await Promise.all([
       api.getSummary(),
       api.listIncidents(),
       api.listHistory(),
       api.listConnectors(),
       api.listAudit(),
       api.getConfig(),
+      api.getLlmStatus(),
       api.listPlaybooks(),
       api.listSampleBundles(),
       api.listEvaluations(),
@@ -75,6 +78,7 @@ export function App() {
     setConnectors(conns);
     setAudit(aud);
     setConfig(cfg);
+    setLlmStatus(llmStat);
     setPlaybooks(pbs);
     setSampleBundles(bundles);
     setEvaluations(evals);
@@ -169,6 +173,11 @@ export function App() {
     await refreshAll();
   };
 
+  const handleSaveApiKey = async (provider: string, apiKey: string) => {
+    await api.saveApiKey(provider, apiKey, true);
+    await refreshAll();
+  };
+
   const handleAddPlaybook = async (pb: PlaybookDefinition) => {
     await api.upsertPlaybook(pb);
     await refreshAll();
@@ -209,6 +218,8 @@ export function App() {
         <main className="flex-1">
           <ProductOverview
             summary={summary}
+            llmStatus={llmStatus}
+            connectors={connectors}
             onNavigate={(m, page) => {
               setMode(m);
               if (page) setOpsPage(page);
@@ -309,8 +320,10 @@ export function App() {
               {opsPage === "configure" && (
                 <Configure
                   config={config}
+                  llmStatus={llmStatus}
                   playbooks={playbooks}
                   onSaveConfig={handleSaveConfig}
+                  onSaveApiKey={handleSaveApiKey}
                   onAddPlaybook={handleAddPlaybook}
                 />
               )}
