@@ -11,7 +11,18 @@ import type {
   SampleBundleItem,
 } from "./types";
 
-export const API_BASE = (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, "");
+const DEFAULT_VERCEL_API_BASE = "https://nirnay-1uup.onrender.com";
+
+function resolveApiBase(): string {
+  const configured = (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, "");
+  if (configured) return configured;
+  if (typeof window !== "undefined" && window.location.hostname.endsWith(".vercel.app")) {
+    return DEFAULT_VERCEL_API_BASE;
+  }
+  return "";
+}
+
+export const API_BASE = resolveApiBase();
 
 export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
