@@ -302,6 +302,11 @@
   animation: lx-glow 2.4s ease-in-out infinite;
 }
 
+@keyframes drawerIn {
+  from { transform: translateX(100%); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sea-in, .sea-float, .sea-flow, .sea-scan, .sea-grow, .sea-swap, .sea-pulse, .lx-flow, .lx-hover, .lx-glow {
     animation: none !important;
