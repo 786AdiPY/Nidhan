@@ -7,12 +7,14 @@ import {
   FlaskConical,
   Inbox,
   LayoutDashboard,
+  Moon,
   Plug,
   Plus,
   ScrollText,
   Search,
   Settings,
   ShieldCheck,
+  Sun,
   Wrench,
   X,
 } from "lucide-react";
@@ -20,6 +22,7 @@ import type { IncidentRecord } from "../types";
 import type { ExperienceMode, OpsPageId } from "./SidebarNav";
 import { SeverityBadge } from "./EvidenceBadge";
 import { useFocusReturn, usePresence } from "../hooks/motion";
+import { toggleTheme, useTheme } from "../hooks/theme";
 
 interface CommandItem {
   id: string;
@@ -51,6 +54,7 @@ export function CommandPalette({
   const { mounted, state } = usePresence(open, 180);
   const inputRef = useRef<HTMLInputElement>(null);
   useFocusReturn(open && mounted, inputRef);
+  const theme = useTheme();
 
   useEffect(() => {
     if (open) {
@@ -66,10 +70,21 @@ export function CommandPalette({
         group: "Quick Actions",
         label: "Ingest Abnormal Signal or Bundle",
         sublabel: "Launch 8-agent live investigation",
-        icon: <Plus className="w-4 h-4 text-[#2C4A8F]" />,
+        icon: <Plus className="w-4 h-4 text-accent-soft" />,
         action: () => {
           onClose();
           onOpenIngest();
+        },
+      },
+      {
+        id: "toggle-theme",
+        group: "Quick Actions",
+        label: theme === "dark" ? "Switch to light mode" : "Switch to dark mode",
+        sublabel: "Appearance",
+        icon: theme === "dark" ? <Sun className="w-4 h-4 text-accent-soft" /> : <Moon className="w-4 h-4 text-accent-soft" />,
+        action: () => {
+          onClose();
+          toggleTheme();
         },
       },
       {
@@ -77,7 +92,7 @@ export function CommandPalette({
         group: "Experiences",
         label: "Product Overview",
         sublabel: "Architecture, 8 agents, capabilities & guardrails",
-        icon: <ShieldCheck className="w-4 h-4 text-emerald-700" />,
+        icon: <ShieldCheck className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("product_overview");
           onClose();
@@ -88,7 +103,7 @@ export function CommandPalette({
         group: "Experiences",
         label: "Testing & Evaluation Workspace",
         sublabel: "Run curated bundles, upload JSON, compare ground truth",
-        icon: <FlaskConical className="w-4 h-4 text-[#4489BE]" />,
+        icon: <FlaskConical className="w-4 h-4 text-accent" />,
         action: () => {
           onNavigate("testing");
           onClose();
@@ -99,7 +114,7 @@ export function CommandPalette({
         group: "Agent Ops Pages",
         label: "Overview",
         sublabel: "KPIs, severity distribution, active queue",
-        icon: <LayoutDashboard className="w-4 h-4 text-[#2C4A8F]" />,
+        icon: <LayoutDashboard className="w-4 h-4 text-accent-soft" />,
         action: () => {
           onNavigate("agent_ops", "overview");
           onClose();
@@ -110,7 +125,7 @@ export function CommandPalette({
         group: "Agent Ops Pages",
         label: "Incident Inbox",
         sublabel: "Correlated alerts, failure class & triage",
-        icon: <Inbox className="w-4 h-4 text-[#4489BE]" />,
+        icon: <Inbox className="w-4 h-4 text-accent" />,
         action: () => {
           onNavigate("agent_ops", "inbox");
           onClose();
@@ -121,7 +136,7 @@ export function CommandPalette({
         group: "Agent Ops Pages",
         label: "Investigation",
         sublabel: "Workflow graph, Causal Graph & RCA, evidence & timeline",
-        icon: <Activity className="w-4 h-4 text-[#2C4A8F]" />,
+        icon: <Activity className="w-4 h-4 text-accent-soft" />,
         action: () => {
           onNavigate("agent_ops", "investigation");
           onClose();
@@ -132,7 +147,7 @@ export function CommandPalette({
         group: "Agent Ops Pages",
         label: "Remediation",
         sublabel: "Non-applied diff, risks, validation & rollback",
-        icon: <Wrench className="w-4 h-4 text-amber-700" />,
+        icon: <Wrench className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "remediation");
           onClose();
@@ -143,7 +158,7 @@ export function CommandPalette({
         group: "Agent Ops Pages",
         label: "Approval Centre",
         sublabel: "Human-in-the-loop gate & JSON package export",
-        icon: <CheckSquare className="w-4 h-4 text-emerald-700" />,
+        icon: <CheckSquare className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "approval");
           onClose();
@@ -153,7 +168,7 @@ export function CommandPalette({
         id: "ops-hist",
         group: "Governance",
         label: "History",
-        icon: <Archive className="w-4 h-4 text-[#475569]" />,
+        icon: <Archive className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "history");
           onClose();
@@ -163,7 +178,7 @@ export function CommandPalette({
         id: "ops-conn",
         group: "Governance",
         label: "Connectors",
-        icon: <Plug className="w-4 h-4 text-[#475569]" />,
+        icon: <Plug className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "connectors");
           onClose();
@@ -173,7 +188,7 @@ export function CommandPalette({
         id: "ops-audit",
         group: "Governance",
         label: "Audit Log",
-        icon: <ScrollText className="w-4 h-4 text-[#475569]" />,
+        icon: <ScrollText className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "audit");
           onClose();
@@ -183,7 +198,7 @@ export function CommandPalette({
         id: "ops-cfg",
         group: "Governance",
         label: "Configure",
-        icon: <Settings className="w-4 h-4 text-[#475569]" />,
+        icon: <Settings className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "configure");
           onClose();
@@ -196,7 +211,7 @@ export function CommandPalette({
       group: "Active Incidents",
       label: `${inc.incident_id} — ${inc.title}`,
       sublabel: `${inc.failure_class_name} · ${inc.first_affected_component}`,
-      icon: <Activity className="w-4 h-4 text-rose-600" />,
+      icon: <Activity className="w-4 h-4 text-mute" />,
       badge: <SeverityBadge severity={inc.severity} />,
       action: () => {
         onSelectIncident(inc.incident_id, "investigation");
@@ -208,7 +223,7 @@ export function CommandPalette({
     const q = query.toLowerCase().trim();
     if (!q) return all;
     return all.filter((i) => `${i.label} ${i.sublabel ?? ""} ${i.group}`.toLowerCase().includes(q));
-  }, [incidents, query, onClose, onNavigate, onOpenIngest, onSelectIncident]);
+  }, [incidents, query, theme, onClose, onNavigate, onOpenIngest, onSelectIncident]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -238,28 +253,28 @@ export function CommandPalette({
 
   return (
     <div
-      className="overlay-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 bg-[#162544]/35 backdrop-blur-xs p-4"
+      className="overlay-backdrop fixed inset-0 z-50 flex items-start justify-center pt-20 bg-scrim backdrop-blur-xs p-4"
       data-state={state}
       onClick={onClose}
     >
       <div
-        className="modal-panel w-full max-w-2xl rounded-2xl bg-white border border-[#D5E0EB] shadow-2xl overflow-hidden"
+        className="modal-panel w-full max-w-2xl rounded-2xl bg-surface border border-line shadow-2xl overflow-hidden"
         data-state={state}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-[#E2E8F0] bg-[#FAFBF5]">
-          <Search className="w-4 h-4 text-[#4489BE] shrink-0" />
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-line bg-surface-1">
+          <Search className="w-4 h-4 text-accent shrink-0" />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search incident, view, or quick action..."
-            className="flex-1 bg-transparent text-sm text-[#162544] placeholder:text-[#64748B] focus:outline-none"
+            className="flex-1 bg-transparent text-sm text-ink placeholder:text-mute-3 focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#526580] hover:text-[#162544] hover:bg-[#EAEAD8] cursor-pointer"
+            className="p-1.5 rounded-lg text-mute-2 hover:text-ink hover:bg-hover cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -267,7 +282,7 @@ export function CommandPalette({
 
         <div className="max-h-96 overflow-y-auto p-2.5 space-y-1">
           {items.length === 0 ? (
-            <div className="py-10 text-center text-sm text-[#526580]">No matching commands or incidents.</div>
+            <div className="py-10 text-center text-sm text-mute-2">No matching commands or incidents.</div>
           ) : (
             items.map((item, idx) => {
               const selected = idx === activeIdx;
@@ -279,21 +294,21 @@ export function CommandPalette({
                   onClick={item.action}
                   className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                     selected
-                      ? "bg-[#84D8EB]/30 border border-[#4489BE]/40"
-                      : "border border-transparent hover:bg-[#F7F8F0]"
+                      ? "bg-accent/10 border border-accent/40"
+                      : "border border-transparent hover:bg-inset"
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2 rounded-lg bg-[#F7F8F0] border border-[#DCE5EE] shrink-0">{item.icon}</div>
+                    <div className="p-2 rounded-lg bg-inset border border-line shrink-0">{item.icon}</div>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-[#162544] truncate">{item.label}</div>
-                      {item.sublabel && <div className="text-xs text-[#526580] truncate">{item.sublabel}</div>}
+                      <div className="text-[13px] font-medium text-ink truncate">{item.label}</div>
+                      {item.sublabel && <div className="text-xs text-mute-2 truncate">{item.sublabel}</div>}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {item.badge}
-                    <span className="text-xs font-mono text-[#64748B] hidden sm:inline">{item.group}</span>
-                    {selected && <ArrowRight className="w-3.5 h-3.5 text-[#2C4A8F]" />}
+                    <span className="text-xs font-mono text-mute-3 hidden sm:inline">{item.group}</span>
+                    {selected && <ArrowRight className="w-3.5 h-3.5 text-accent-soft" />}
                   </div>
                 </button>
               );
@@ -301,7 +316,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="px-5 py-2.5 border-t border-[#E2E8F0] bg-[#FAFBF5] flex items-center justify-between text-xs font-mono text-[#526580]">
+        <div className="px-5 py-2.5 border-t border-line bg-surface-1 flex items-center justify-between text-xs font-mono text-mute-2">
           <span>↑↓ Navigate · ↵ Open · Esc Close</span>
           <span>NIRNAY Command Palette</span>
         </div>

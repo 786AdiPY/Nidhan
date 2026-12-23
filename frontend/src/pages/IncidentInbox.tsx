@@ -15,6 +15,8 @@ import {
 import type { IncidentRecord } from "../types";
 import type { OpsPageId } from "../components/SidebarNav";
 import { SeverityBadge, StatusBadge } from "../components/EvidenceBadge";
+import { PageHeader } from "../components/PageHeader";
+import { EmptyState } from "../components/EmptyState";
 import { IncidentDrawer, IncidentPipelineMini } from "../components/IncidentDrawer";
 
 type SortKey = "id" | "severity" | "confidence" | "alerts";
@@ -23,7 +25,7 @@ type ViewMode = "table" | "board";
 const SEV_RANK: Record<string, number> = { SEV1: 4, SEV2: 3, SEV3: 2, SEV4: 1 };
 
 const BOARD_LANES: Array<{ key: string; label: string; statuses: string[]; accent: string }> = [
-  { key: "active", label: "Investigating", statuses: ["QUEUED", "DETECTING", "INVESTIGATING", "DIAGNOSING", "CHALLENGING", "VERIFYING", "RECOMMENDING"], accent: "border-t-[#4489BE]" },
+  { key: "active", label: "Investigating", statuses: ["QUEUED", "DETECTING", "INVESTIGATING", "DIAGNOSING", "CHALLENGING", "VERIFYING", "RECOMMENDING"], accent: "border-t-accent" },
   { key: "pending", label: "Pending Human Gate", statuses: ["PENDING_APPROVAL", "NEEDS_MORE_INFO"], accent: "border-t-amber-500" },
   { key: "approved", label: "Approved", statuses: ["APPROVED"], accent: "border-t-emerald-600" },
   { key: "closed", label: "Rejected / False Alarm", statuses: ["REJECTED", "FALSE_ALARM"], accent: "border-t-rose-500" },
@@ -102,9 +104,9 @@ export function IncidentInbox({
   const renderSortIcon = (key: SortKey) => {
     if (sortKey !== key) return <ArrowUpDown className="w-3 h-3 opacity-45" />;
     return sortDir === "asc" ? (
-      <ArrowUp className="w-3 h-3 text-[#2C4A8F]" />
+      <ArrowUp className="w-3 h-3 text-accent-soft" />
     ) : (
-      <ArrowDown className="w-3 h-3 text-[#2C4A8F]" />
+      <ArrowDown className="w-3 h-3 text-accent-soft" />
     );
   };
 
@@ -112,23 +114,22 @@ export function IncidentInbox({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#162544] tracking-tight">Incident Inbox</h1>
-          <p className="text-sm text-[#475569] mt-1">
-            Click any row to quick-peek evidence & root cause, or switch to board view for gate triage.
-          </p>
-        </div>
+      <PageHeader
+        page="inbox"
+        section="Operations"
+        title="Incident Inbox"
+        description="Click any row to quick-peek evidence & root cause, or switch to board view for gate triage."
+        actions={
         <div className="flex items-center gap-2.5">
           {/* View Mode Toggle */}
-          <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#D5E0EB]">
+          <div className="flex items-center gap-1 bg-surface p-1 rounded-xl border border-line">
             <button
               type="button"
               onClick={() => setViewMode("table")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
                 viewMode === "table"
-                  ? "bg-[#F0F0E1] text-[#2C4A8F] border border-[#CBD8E6]"
-                  : "text-[#526580] hover:text-[#162544] border border-transparent"
+                  ? "bg-canvas text-accent-soft border border-line-strong"
+                  : "text-mute-2 hover:text-ink border border-transparent"
               }`}
             >
               <Table2 className="w-3.5 h-3.5" />
@@ -139,8 +140,8 @@ export function IncidentInbox({
               onClick={() => setViewMode("board")}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
                 viewMode === "board"
-                  ? "bg-[#F0F0E1] text-[#2C4A8F] border border-[#CBD8E6]"
-                  : "text-[#526580] hover:text-[#162544] border border-transparent"
+                  ? "bg-canvas text-accent-soft border border-line-strong"
+                  : "text-mute-2 hover:text-ink border border-transparent"
               }`}
             >
               <Columns3 className="w-3.5 h-3.5" />
@@ -150,30 +151,31 @@ export function IncidentInbox({
           <button
             type="button"
             onClick={onOpenIngest}
-            className="px-4 py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] text-white font-semibold text-[13px] flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+            className="px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
           >
             <Plus className="w-4 h-4" />
             Ingest Signal
           </button>
         </div>
-      </div>
+        }
+      />
 
       {/* Interactive Filter Surface */}
       <div className="p-4 rounded-xl panel-surface space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-2.5" />
+            <Search className="w-4 h-4 text-mute-3 absolute left-3.5 top-2.5" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search incident ID, component, or failure class..."
-              className="w-full pl-10 pr-8 py-2 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[13px] text-[#162544] placeholder:text-[#64748B] focus:outline-none focus:border-[#4489BE]"
+              className="w-full pl-10 pr-8 py-2 rounded-lg bg-inset border border-line-strong text-[13px] text-ink placeholder:text-mute-3 focus:outline-none focus:border-accent"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-2.5 top-2.5 text-[#64748B] hover:text-[#162544] cursor-pointer"
+                className="absolute right-2.5 top-2.5 text-mute-3 hover:text-ink cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -198,14 +200,14 @@ export function IncidentInbox({
                   onClick={() => setQuickFilter(chip.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 border cursor-pointer transition-all ${
                     active
-                      ? "bg-[#2C4A8F] text-white border-[#2C4A8F]"
-                      : "bg-[#F7F8F0] text-[#334155] border-[#DCE5EE] hover:border-[#4489BE]"
+                      ? "bg-accent/10 text-accent-soft border-accent/60"
+                      : "bg-inset text-ink-2 border-line hover:border-accent"
                   }`}
                 >
                   {chip.label}
                   <span
                     className={`px-1.5 py-0.2 rounded-full font-mono text-[10px] ${
-                      active ? "bg-white/20 text-white" : "bg-white text-[#526580]"
+                      active ? "bg-accent/20 text-accent-soft" : "bg-surface text-mute-2"
                     }`}
                   >
                     {chip.count}
@@ -216,9 +218,9 @@ export function IncidentInbox({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EAEFF5]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line-soft">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] mr-1">Severity</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-mute-3 mr-1">Severity</span>
             {(["ALL", "SEV1", "SEV2", "SEV3", "SEV4"] as const).map((sev) => {
               const active = sevFilter === sev;
               return (
@@ -228,8 +230,8 @@ export function IncidentInbox({
                   onClick={() => setSevFilter(sev)}
                   className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold border cursor-pointer transition-colors ${
                     active
-                      ? "bg-[#84D8EB]/35 text-[#162544] border-[#4489BE]"
-                      : "bg-white text-[#526580] border-[#DCE5EE] hover:border-[#4489BE]"
+                      ? "bg-accent/10 text-ink border-accent"
+                      : "bg-surface text-mute-2 border-line hover:border-accent"
                   }`}
                 >
                   {sev} <span className="font-normal opacity-75">({counts.bySev[sev] ?? 0})</span>
@@ -238,9 +240,9 @@ export function IncidentInbox({
             })}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[#64748B]">
+          <div className="flex items-center gap-3 text-xs text-mute-3">
             <span className="font-mono tabular-nums">
-              Showing <strong className="text-[#162544]">{filtered.length}</strong> of {incidents.length}
+              Showing <strong className="text-ink">{filtered.length}</strong> of {incidents.length}
             </span>
             {hasFilters && (
               <button
@@ -250,7 +252,7 @@ export function IncidentInbox({
                   setSevFilter("ALL");
                   setQuickFilter("ALL");
                 }}
-                className="text-[#2C4A8F] hover:text-[#4489BE] font-semibold cursor-pointer"
+                className="text-accent-soft hover:text-accent font-semibold cursor-pointer"
               >
                 Reset
               </button>
@@ -264,12 +266,12 @@ export function IncidentInbox({
         <div className="rounded-xl panel-surface overflow-x-auto">
           <table className="w-full min-w-[880px] table-fixed text-left border-collapse text-[13px]">
             <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#FAFBF5] text-[#526580] font-semibold text-xs uppercase tracking-wide">
+              <tr className="border-b border-line bg-surface-1 text-mute-2 font-semibold text-xs uppercase tracking-wide">
                 <th className="w-[30%] py-3.5 px-4">
                   <button
                     type="button"
                     onClick={() => toggleSort("id")}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:text-[#162544]"
+                    className="inline-flex items-center gap-1 cursor-pointer hover:text-ink"
                   >
                     Incident {renderSortIcon("id")}
                   </button>
@@ -278,7 +280,7 @@ export function IncidentInbox({
                   <button
                     type="button"
                     onClick={() => toggleSort("severity")}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:text-[#162544]"
+                    className="inline-flex items-center gap-1 cursor-pointer hover:text-ink"
                   >
                     Severity {renderSortIcon("severity")}
                   </button>
@@ -287,7 +289,7 @@ export function IncidentInbox({
                   <button
                     type="button"
                     onClick={() => toggleSort("alerts")}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:text-[#162544]"
+                    className="inline-flex items-center gap-1 cursor-pointer hover:text-ink"
                   >
                     First Affected {renderSortIcon("alerts")}
                   </button>
@@ -296,7 +298,7 @@ export function IncidentInbox({
                   <button
                     type="button"
                     onClick={() => toggleSort("confidence")}
-                    className="inline-flex items-center gap-1 cursor-pointer hover:text-[#162544]"
+                    className="inline-flex items-center gap-1 cursor-pointer hover:text-ink"
                   >
                     Confidence {renderSortIcon("confidence")}
                   </button>
@@ -305,32 +307,32 @@ export function IncidentInbox({
                 <th className="w-[14%] py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#EAEFF5]">
+            <tbody className="divide-y divide-line-soft">
               {filtered.map((inc) => {
                 const conf = inc.rca ? Math.round(inc.rca.confidence * 100) : null;
                 return (
                   <tr
                     key={inc.incident_id}
                     onClick={() => setPeekIncident(inc)}
-                    className="hover:bg-[#F7F8F0] transition-colors cursor-pointer group"
+                    className="hover:bg-inset transition-colors cursor-pointer group"
                   >
                     <td className="py-4 px-4">
                       <div className="flex items-center gap-2 truncate">
-                        <span className="font-mono text-xs font-bold text-[#2C4A8F] group-hover:underline shrink-0">
+                        <span className="font-mono text-xs font-bold text-accent-soft group-hover:underline shrink-0">
                           {inc.incident_id}
                         </span>
-                        <span className="text-xs text-[#64748B] truncate">· {inc.failure_class_name}</span>
+                        <span className="text-xs text-mute-3 truncate">· {inc.failure_class_name}</span>
                       </div>
-                      <div className="text-sm font-semibold text-[#162544] truncate mt-0.5">{inc.title}</div>
+                      <div className="text-sm font-semibold text-ink truncate mt-0.5">{inc.title}</div>
                     </td>
                     <td className="py-4 px-3 whitespace-nowrap">
                       <SeverityBadge severity={inc.severity} />
                     </td>
                     <td className="py-4 px-3">
-                      <div className="font-mono text-xs font-semibold text-[#162544] truncate">
+                      <div className="font-mono text-xs font-semibold text-ink truncate">
                         {inc.first_affected_component}
                       </div>
-                      <div className="text-xs text-[#64748B] mt-0.5">{inc.correlated_alerts.length} alert(s)</div>
+                      <div className="text-xs text-mute-3 mt-0.5">{inc.correlated_alerts.length} alert(s)</div>
                     </td>
                     <td className="py-4 px-3 font-mono font-semibold tabular-nums whitespace-nowrap">
                       {conf !== null ? (
@@ -338,25 +340,25 @@ export function IncidentInbox({
                           <span
                             className={
                               inc.rca?.uncertainty_level === "LOW_CONFIDENCE_UNCERTAIN"
-                                ? "text-amber-700"
-                                : "text-emerald-700"
+                                ? "text-mute"
+                                : "text-mute"
                             }
                           >
                             {conf}%
                           </span>
-                          <div className="w-16 h-1.5 rounded-full bg-[#DCE5EE] overflow-hidden">
+                          <div className="w-16 h-1.5 rounded-full bg-track overflow-hidden">
                             <div
                               className={`h-full ${
                                 inc.rca?.uncertainty_level === "LOW_CONFIDENCE_UNCERTAIN"
-                                  ? "bg-amber-500"
-                                  : "bg-emerald-600"
+                                  ? "bg-mute-3"
+                                  : "bg-accent"
                               }`}
                               style={{ width: `${conf}%` }}
                             />
                           </div>
                         </div>
                       ) : (
-                        <span className="text-[#94A3B8]">—</span>
+                        <span className="text-faint">—</span>
                       )}
                     </td>
                     <td className="py-4 px-3">
@@ -365,7 +367,7 @@ export function IncidentInbox({
                           <StatusBadge status={inc.status} />
                           {inc.guardrails.secrets_redacted_count > 0 && (
                             <span
-                              className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1 font-mono text-[10px]"
+                              className="px-1.5 py-0.5 rounded bg-inset text-mute border border-line inline-flex items-center gap-1 font-mono text-[10px]"
                               title="Secrets masked"
                             >
                               <Lock className="w-2.5 h-2.5" />
@@ -374,7 +376,7 @@ export function IncidentInbox({
                           )}
                           {inc.guardrails.prompt_injections_detected > 0 && (
                             <span
-                              className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 inline-flex items-center gap-1 font-mono text-[10px]"
+                              className="px-1.5 py-0.5 rounded bg-inset text-mute border border-line inline-flex items-center gap-1 font-mono text-[10px]"
                               title="Prompt injection quarantined"
                             >
                               <ShieldAlert className="w-2.5 h-2.5" />
@@ -383,7 +385,7 @@ export function IncidentInbox({
                           )}
                           {inc.rca?.escalation_recommended && (
                             <span
-                              className="px-1.5 py-0.5 rounded bg-[#2C4A8F]/10 text-[#2C4A8F] border border-[#2C4A8F]/25 inline-flex items-center gap-1 font-mono text-[10px]"
+                              className="px-1.5 py-0.5 rounded bg-accent/10 text-accent-soft border border-accent/25 inline-flex items-center gap-1 font-mono text-[10px]"
                               title="Escalation recommended"
                             >
                               <AlertTriangle className="w-2.5 h-2.5" />
@@ -401,14 +403,14 @@ export function IncidentInbox({
                         <button
                           type="button"
                           onClick={() => onSelectIncident(inc.incident_id, "investigation")}
-                          className="px-2.5 py-1.5 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#CBD8E6] text-xs font-medium text-[#162544] cursor-pointer transition-colors"
+                          className="px-2.5 py-1.5 rounded-lg bg-inset hover:bg-hover border border-line-strong text-xs font-medium text-ink cursor-pointer transition-colors"
                         >
                           Trace
                         </button>
                         <button
                           type="button"
                           onClick={() => onSelectIncident(inc.incident_id, "approval")}
-                          className="px-2.5 py-1.5 rounded-lg bg-[#2C4A8F] hover:bg-[#223B75] text-xs font-medium text-white cursor-pointer transition-colors"
+                          className="px-2.5 py-1.5 rounded-lg bg-ink hover:bg-ink-hover text-xs font-medium text-canvas cursor-pointer transition-colors"
                         >
                           Gate
                         </button>
@@ -419,8 +421,8 @@ export function IncidentInbox({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-sm text-[#64748B]">
-                    No incidents match your current filters.
+                  <td colSpan={6}>
+                    <EmptyState title="No incidents match your current filters" hint="Try widening the severity or search." />
                   </td>
                 </tr>
               )}
@@ -439,9 +441,9 @@ export function IncidentInbox({
                 key={lane.key}
                 className={`rounded-xl panel-surface border-t-4 ${lane.accent} overflow-hidden`}
               >
-                <div className="px-4 py-3 border-b border-[#EAEFF5] bg-[#FAFBF5] flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#162544]">{lane.label}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#DCE5EE] font-mono text-[11px] font-bold text-[#2C4A8F]">
+                <div className="px-4 py-3 border-b border-line-soft bg-surface-1 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-ink">{lane.label}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-surface border border-line font-mono text-[11px] font-bold text-accent-soft">
                     {items.length}
                   </span>
                 </div>
@@ -452,19 +454,19 @@ export function IncidentInbox({
                       <div
                         key={inc.incident_id}
                         onClick={() => setPeekIncident(inc)}
-                        className="p-3.5 rounded-xl bg-[#F7F8F0] hover:bg-white border border-[#DCE5EE] hover:border-[#4489BE] transition-all cursor-pointer space-y-2"
+                        className="p-3.5 rounded-xl bg-inset hover:bg-surface border border-line hover:border-accent transition-all cursor-pointer space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] font-bold text-[#2C4A8F]">{inc.incident_id}</span>
+                          <span className="font-mono text-[11px] font-bold text-accent-soft">{inc.incident_id}</span>
                           <SeverityBadge severity={inc.severity} />
                         </div>
-                        <div className="text-[13px] font-semibold text-[#162544] leading-snug line-clamp-2">
+                        <div className="text-[13px] font-semibold text-ink leading-snug line-clamp-2">
                           {inc.title}
                         </div>
-                        <div className="flex items-center justify-between text-[11px] font-mono text-[#526580] pt-1 border-t border-[#E2E8F0]">
+                        <div className="flex items-center justify-between text-[11px] font-mono text-mute-2 pt-1 border-t border-line">
                           <span className="truncate pr-2">{inc.first_affected_component}</span>
                           {conf !== null && (
-                            <span className={conf >= 55 ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                            <span className={conf >= 55 ? "text-mute font-semibold" : "text-mute font-semibold"}>
                               {conf}%
                             </span>
                           )}
@@ -473,7 +475,7 @@ export function IncidentInbox({
                     );
                   })}
                   {items.length === 0 && (
-                    <div className="py-6 text-center text-xs text-[#64748B]">No incidents</div>
+                    <div className="py-6 text-center text-xs text-mute-3">No incidents</div>
                   )}
                 </div>
               </div>

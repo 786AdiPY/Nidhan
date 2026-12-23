@@ -1,3 +1,4 @@
+import { PixelText } from "../components/PixelText";
 import React, { useMemo, useState } from "react";
 import {
   Activity,
@@ -70,7 +71,7 @@ export function Investigation({
 
   if (!incident || !metricsData) {
     return (
-      <div className="p-10 text-center text-sm text-[#526580] rounded-xl panel-surface">
+      <div className="p-10 text-center text-sm text-mute-2 rounded-xl panel-surface">
         Select an incident from the Inbox or ingest a new signal to inspect live agent execution.
       </div>
     );
@@ -85,35 +86,35 @@ export function Investigation({
       <div className="p-6 rounded-xl panel-surface flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2 min-w-0 max-w-3xl">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-xs font-bold text-[#2C4A8F]">{incident.incident_id}</span>
+            <span className="font-mono text-xs font-bold text-accent-soft">{incident.incident_id}</span>
             <SeverityBadge severity={incident.severity} />
             <StatusBadge status={incident.status} />
             {isStreaming && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#84D8EB]/40 border border-[#4489BE] text-[#162544] text-xs font-mono font-semibold pulse-cyan">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent text-ink text-xs font-mono font-semibold pulse-cyan">
                 <Activity className="w-3.5 h-3.5 animate-pulse" />
                 LIVE SSE STREAM
               </span>
             )}
             {incident.current_loop > 1 && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2C4A8F]/10 border border-[#2C4A8F]/30 text-[#2C4A8F] text-xs font-mono font-medium">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-accent/10 border border-accent/30 text-accent-soft text-xs font-mono font-medium">
                 <RefreshCcw className="w-3.5 h-3.5" />
                 Verifier ↺ Loop {incident.current_loop}
               </span>
             )}
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#162544] tracking-tight leading-snug">
+          <h1 className="text-xl sm:text-2xl font-bold text-ink tracking-tight leading-snug">
             {incident.title}
           </h1>
-          <p className="text-sm text-[#475569]">
+          <p className="text-sm text-mute">
             {incident.failure_class_name} · First affected:{" "}
-            <span className="font-mono font-semibold text-[#162544]">{incident.first_affected_component}</span>
+            <span className="font-mono font-semibold text-ink">{incident.first_affected_component}</span>
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => onReplay(incident.incident_id)}
-          className="px-4 py-2 rounded-xl bg-white hover:bg-[#F7F8F0] border border-[#CBD8E6] hover:border-[#4489BE] text-[#2C4A8F] text-[13px] font-semibold flex items-center gap-2 cursor-pointer shrink-0 transition-colors"
+          className="px-4 py-2 rounded-xl bg-surface hover:bg-inset border border-line-strong hover:border-accent text-accent-soft text-[13px] font-semibold flex items-center gap-2 cursor-pointer shrink-0 transition-colors"
         >
           <RefreshCcw className="w-4 h-4" />
           Replay Run
@@ -124,7 +125,7 @@ export function Investigation({
       <AgentWorkflowCanvas incident={incident} isStreaming={isStreaming} />
 
       {/* Quiet Execution Subline & Log Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#526580]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-mute-2">
         <span className="font-mono">
           {m
             ? `Finished in ${m.wall_clock_ms} ms · ${m.total_tokens.toLocaleString()} tokens · Seed ${m.seed} · Loop ${incident.current_loop}`
@@ -133,29 +134,29 @@ export function Investigation({
         <button
           type="button"
           onClick={() => setShowLiveLogs((s) => !s)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-[#F7F8F0] border border-[#D5E0EB] text-[#162544] text-xs font-medium cursor-pointer transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface hover:bg-inset border border-line text-ink text-xs font-medium cursor-pointer transition-colors"
         >
-          <Terminal className="w-3.5 h-3.5 text-[#4489BE]" />
+          <Terminal className="w-3.5 h-3.5 text-accent" />
           {showLiveLogs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           Execution Logs ({incident.events.length})
         </button>
       </div>
 
       {showLiveLogs && (
-        <div className="p-4 rounded-xl bg-white border border-[#D5E0EB] font-mono text-xs max-h-60 overflow-y-auto space-y-1.5 shadow-2xs">
+        <div className="p-4 rounded-xl bg-surface border border-line font-mono text-xs max-h-60 overflow-y-auto space-y-1.5 shadow-2xs">
           {incident.events.map((ev) => (
-            <div key={ev.event_id} className="flex items-start gap-3 py-1 border-b border-[#EAEFF5] last:border-0">
-              <span className="text-[#64748B] shrink-0">{ev.timestamp.slice(11, 19)}Z</span>
-              <span className="text-[#2C4A8F] font-semibold shrink-0">
+            <div key={ev.event_id} className="flex items-start gap-3 py-1 border-b border-line-soft last:border-0">
+              <span className="text-mute-3 shrink-0">{ev.timestamp.slice(11, 19)}Z</span>
+              <span className="text-accent-soft font-semibold shrink-0">
                 [L{ev.loop_number}·{ev.agent}]
               </span>
               <span
                 className={
                   ev.event_type === "GUARDRAIL_ALERT"
-                    ? "text-rose-700 font-medium"
+                    ? "text-mute font-medium"
                     : ev.event_type === "LOOP_TRIGGERED"
-                    ? "text-[#2C4A8F] font-medium"
-                    : "text-[#334155]"
+                    ? "text-accent-soft font-medium"
+                    : "text-ink-2"
                 }
               >
                 {ev.message}
@@ -172,45 +173,45 @@ export function Investigation({
             label: "Evidence Retrieved",
             val: metricsData.evidenceCount,
             sub: `${incident.tool_calls.length} read-only calls`,
-            icon: <FileText className="w-4 h-4 text-[#4489BE]" />,
+            icon: <FileText className="w-4 h-4 text-accent" />,
             accent: "stat-tile--cyan",
           },
           {
             label: "Hypotheses Tested",
             val: metricsData.hypothesesCount,
             sub: `${metricsData.verifiedCount} verified`,
-            icon: <Activity className="w-4 h-4 text-emerald-700" />,
+            icon: <Activity className="w-4 h-4 text-mute" />,
             accent: "stat-tile--emerald",
           },
           {
             label: "Grounded Claims",
             val: metricsData.groundedClaims,
             sub: `${Math.round((incident.rca?.evidence_coverage ?? 0) * 100)}% pillar coverage`,
-            icon: <ShieldCheck className="w-4 h-4 text-emerald-700" />,
+            icon: <ShieldCheck className="w-4 h-4 text-mute" />,
             accent: "stat-tile--emerald",
           },
           {
             label: "Conflicts & Injections",
             val: metricsData.conflictsPlusInjections,
             sub: `${incident.guardrails.secrets_redacted_count} secrets masked`,
-            icon: <AlertTriangle className="w-4 h-4 text-amber-700" />,
+            icon: <AlertTriangle className="w-4 h-4 text-mute" />,
             accent: "stat-tile--amber",
           },
           {
             label: "Runtime & Loops",
             val: m ? `${m.wall_clock_ms}ms` : "running",
             sub: `Loop ${incident.current_loop}/${m?.budget_max_loops ?? 3}`,
-            icon: <Clock className="w-4 h-4 text-[#2C4A8F]" />,
+            icon: <Clock className="w-4 h-4 text-accent-soft" />,
             accent: "stat-tile--violet",
           },
         ].map((tile) => (
           <div key={tile.label} className={`stat-tile ${tile.accent} p-4 rounded-xl panel-surface space-y-2`}>
             <div className="flex items-center justify-between">
               <span className="p-2 rounded-lg panel-inset">{tile.icon}</span>
-              <span className="font-mono text-2xl font-bold text-[#162544] tabular-nums">{tile.val}</span>
+              <TileValue value={tile.val} />
             </div>
-            <div className="text-[13px] font-semibold text-[#162544]">{tile.label}</div>
-            <div className="text-xs font-mono text-[#64748B]">{tile.sub}</div>
+            <div className="text-[13px] font-semibold text-ink">{tile.label}</div>
+            <div className="text-xs font-mono text-mute-3">{tile.sub}</div>
           </div>
         ))}
       </div>
@@ -220,7 +221,7 @@ export function Investigation({
         <div
           className={`${subTab === "causal" ? "lg:col-span-12" : "lg:col-span-8"} rounded-xl panel-surface p-6 space-y-5`}
         >
-          <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-4">
+          <div className="flex flex-wrap gap-2 border-b border-line pb-4">
             {[
               { id: "overview", label: "Synthesis Overview" },
               { id: "causal", label: "Causal Graph & RCA" },
@@ -235,8 +236,8 @@ export function Investigation({
                 onClick={() => setSubTab(t.id as typeof subTab)}
                 className={`px-3.5 py-2 rounded-xl text-[13px] font-medium cursor-pointer transition-all ${
                   subTab === t.id
-                    ? "bg-[#2C4A8F] text-white shadow-2xs"
-                    : "bg-[#F7F8F0] text-[#475569] hover:text-[#162544] border border-[#DCE5EE]"
+                    ? "bg-ink text-canvas shadow-2xs"
+                    : "bg-inset text-mute hover:text-ink border border-line"
                 }`}
               >
                 {t.label}
@@ -249,48 +250,48 @@ export function Investigation({
               {incident.rca ? (
                 <>
                   <div className="p-5 rounded-xl panel-inset space-y-2">
-                    <div className="font-mono text-xs uppercase font-bold text-[#2C4A8F]">Executive Finding</div>
-                    <p className="text-base font-bold text-[#162544] leading-relaxed">
+                    <div className="font-mono text-xs uppercase font-bold text-mute-2">Executive Finding</div>
+                    <p className="text-base font-bold text-ink leading-relaxed">
                       {incident.rca.summary_one_liner}
                     </p>
-                    <p className="text-sm text-[#334155] leading-relaxed pt-1">
+                    <p className="text-sm text-ink-2 leading-relaxed pt-1">
                       {incident.rca.root_cause_description}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="p-4 rounded-xl panel-inset space-y-1.5">
-                      <div className="font-mono text-xs uppercase font-semibold text-[#526580]">Alert Symptom</div>
-                      <p className="text-[13px] text-[#334155] leading-relaxed">{incident.rca.symptom_description}</p>
+                      <div className="font-mono text-xs uppercase font-semibold text-mute-2">Alert Symptom</div>
+                      <p className="text-[13px] text-ink-2 leading-relaxed">{incident.rca.symptom_description}</p>
                     </div>
-                    <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-1.5">
-                      <div className="font-mono text-xs uppercase font-semibold text-amber-800">
+                    <div className="p-4 rounded-xl bg-inset border border-line space-y-1.5">
+                      <div className="font-mono text-xs uppercase font-semibold text-mute">
                         Proposed Remediation (NOT APPLIED)
                       </div>
-                      <p className="text-[13px] text-[#162544] leading-relaxed">
+                      <p className="text-[13px] text-ink leading-relaxed">
                         {incident.remediation?.minimal_change_description}
                       </p>
                     </div>
                   </div>
                 </>
               ) : (
-                <div className="text-sm text-[#526580]">Waiting for RCAAgent synthesis...</div>
+                <div className="text-sm text-mute-2">Waiting for RCAAgent synthesis...</div>
               )}
 
               <div className="space-y-2.5 pt-2">
-                <div className="font-mono text-xs uppercase font-semibold text-[#526580]">Latest Agent Transitions</div>
+                <div className="font-mono text-xs uppercase font-semibold text-mute-2">Latest Agent Transitions</div>
                 {incident.events.slice(-6).map((ev) => (
                   <div
                     key={ev.event_id}
                     className="px-3.5 py-2.5 rounded-xl panel-inset flex items-center justify-between gap-3 text-[13px]"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="px-2 py-0.5 rounded-md bg-white border border-[#DCE5EE] font-mono text-xs font-semibold text-[#2C4A8F] shrink-0">
+                      <span className="px-2 py-0.5 rounded-md bg-surface border border-line font-mono text-xs font-semibold text-accent-soft shrink-0">
                         L{ev.loop_number}·{ev.agent}
                       </span>
-                      <span className="text-[#162544] truncate">{ev.message}</span>
+                      <span className="text-ink truncate">{ev.message}</span>
                     </div>
-                    <span className="font-mono text-xs text-[#64748B] shrink-0">{ev.timestamp.slice(11, 19)}Z</span>
+                    <span className="font-mono text-xs text-mute-3 shrink-0">{ev.timestamp.slice(11, 19)}Z</span>
                   </div>
                 ))}
               </div>
@@ -301,7 +302,7 @@ export function Investigation({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#E2E8F0] text-[#526580] font-semibold text-xs uppercase tracking-wide">
+                  <tr className="border-b border-line text-mute-2 font-semibold text-xs uppercase tracking-wide">
                     <th className="py-3 px-4">Call</th>
                     <th className="py-3 px-4">Tool</th>
                     <th className="py-3 px-4">Mode</th>
@@ -309,18 +310,18 @@ export function Investigation({
                     <th className="py-3 px-4">Evidence</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#EAEFF5]">
+                <tbody className="divide-y divide-line-soft">
                   {incident.tool_calls.map((tc) => (
-                    <tr key={tc.call_id} className="hover:bg-[#F7F8F0]">
-                      <td className="py-3 px-4 font-mono text-xs font-semibold text-[#2C4A8F]">{tc.call_id}</td>
-                      <td className="py-3 px-4 font-mono font-medium text-[#162544]">{tc.tool_name}</td>
+                    <tr key={tc.call_id} className="hover:bg-inset">
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-accent-soft">{tc.call_id}</td>
+                      <td className="py-3 px-4 font-mono font-medium text-ink">{tc.tool_name}</td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-mono text-xs">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-inset border border-line text-mute font-mono text-xs">
                           <Lock className="w-3 h-3" />
                           {tc.access_mode}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[#475569] tabular-nums">{tc.latency_ms}ms</td>
+                      <td className="py-3 px-4 font-mono text-mute tabular-nums">{tc.latency_ms}ms</td>
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1.5">
                           {tc.evidence_ids_returned.length ? (
@@ -328,7 +329,7 @@ export function Investigation({
                               <EvidencePill key={eid} evidenceId={eid} evidenceMap={evidenceMap} />
                             ))
                           ) : (
-                            <span className="text-[#94A3B8]">0</span>
+                            <span className="text-faint">0</span>
                           )}
                         </div>
                       </td>
@@ -345,21 +346,21 @@ export function Investigation({
                 <div
                   key={ev.evidence_id}
                   className={`p-4 rounded-xl border space-y-2.5 ${
-                    ev.prompt_injection_detected ? "bg-rose-50 border-rose-200" : "panel-inset"
+                    ev.prompt_injection_detected ? "bg-inset border-line" : "panel-inset"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <EvidencePill evidenceId={ev.evidence_id} evidenceMap={evidenceMap} />
-                    <span className="font-mono text-xs text-[#64748B]">{ev.source_type}</span>
+                    <span className="font-mono text-xs text-mute-3">{ev.source_type}</span>
                   </div>
-                  <div className="text-sm font-semibold text-[#162544]">{ev.title}</div>
-                  <pre className="p-3 rounded-lg bg-white border border-[#DCE5EE] font-mono text-xs text-[#334155] whitespace-pre-wrap max-h-32 overflow-y-auto leading-relaxed">
+                  <div className="text-sm font-semibold text-ink">{ev.title}</div>
+                  <pre className="p-3 rounded-lg bg-surface border border-line font-mono text-xs text-ink-2 whitespace-pre-wrap max-h-32 overflow-y-auto leading-relaxed">
                     {ev.content}
                   </pre>
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-mono text-[#526580]">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-mono text-mute-2">
                     <span>{ev.source_ref}</span>
                     {ev.prompt_injection_detected && (
-                      <span className="text-rose-700 font-semibold flex items-center gap-1">
+                      <span className="text-mute font-semibold flex items-center gap-1">
                         <ShieldAlert className="w-3.5 h-3.5" /> Quarantined
                       </span>
                     )}
@@ -377,23 +378,23 @@ export function Investigation({
                   <div key={h.hypothesis_id} className="p-5 rounded-xl panel-inset space-y-3 text-[13px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        <span className="px-2.5 py-0.5 rounded-md bg-white border border-[#DCE5EE] font-mono font-bold text-[#2C4A8F]">
+                        <span className="px-2.5 py-0.5 rounded-md bg-surface border border-line font-mono font-bold text-accent-soft">
                           {h.hypothesis_id}
                         </span>
-                        <span className="font-semibold text-[#162544] text-sm">{h.title}</span>
+                        <span className="font-semibold text-ink text-sm">{h.title}</span>
                       </div>
-                      <span className="font-mono font-semibold text-[#334155]">
+                      <span className="font-mono font-semibold text-ink-2">
                         {h.status} · {pct}%
                       </span>
                     </div>
-                    <p className="text-[#334155] leading-relaxed">{h.description}</p>
+                    <p className="text-ink-2 leading-relaxed">{h.description}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {h.supporting_evidence_ids.map((eid) => (
                         <EvidencePill key={eid} evidenceId={eid} evidenceMap={evidenceMap} />
                       ))}
                     </div>
                     {h.challenger_notes.map((n, i) => (
-                      <div key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-lg">
+                      <div key={i} className="text-xs text-mute bg-inset border border-line px-3 py-2 rounded-lg">
                         • Challenger: {n}
                       </div>
                     ))}
@@ -408,7 +409,7 @@ export function Investigation({
           {subTab === "causal" && (
             <div className="space-y-6">
               {!incident.rca ? (
-                <div className="p-8 text-center text-sm text-[#526580] rounded-xl panel-inset">
+                <div className="p-8 text-center text-sm text-mute-2 rounded-xl panel-inset">
                   Causal Graph & RCA synthesis will populate once VerifierAgent and RCAAgent complete this incident.
                 </div>
               ) : (() => {
@@ -421,38 +422,38 @@ export function Investigation({
                     <div className="relative grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
                       <div
                         className={`p-5 rounded-xl border space-y-2 ${
-                          isUncertain ? "bg-amber-50/70 border-amber-300" : "bg-rose-50/60 border-rose-200"
+                          isUncertain ? "bg-inset border-line" : "bg-inset border-line"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={`px-2.5 py-0.5 rounded-md font-mono text-xs font-bold uppercase border ${
                               isUncertain
-                                ? "bg-amber-100 text-amber-900 border-amber-300"
-                                : "bg-rose-100 text-rose-900 border-rose-200"
+                                ? "bg-inset text-ink-2 border-line"
+                                : "bg-inset text-ink-2 border-line"
                             }`}
                           >
                             1 · Underlying Root Cause
                           </span>
-                          <span className="font-mono text-xs font-semibold text-[#334155]">
+                          <span className="font-mono text-xs font-semibold text-ink-2">
                             Origin: {rca.root_cause_component}
                           </span>
                         </div>
-                        <p className="text-sm text-[#162544] leading-relaxed font-medium">
+                        <p className="text-sm text-ink leading-relaxed font-medium">
                           {rca.root_cause_description}
                         </p>
                       </div>
 
-                      <div className="p-5 rounded-xl bg-[#84D8EB]/15 border border-[#4489BE]/35 space-y-2">
+                      <div className="p-5 rounded-xl bg-accent/10 border border-accent/35 space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold uppercase bg-white text-[#2C4A8F] border border-[#4489BE]/40">
+                          <span className="px-2.5 py-0.5 rounded-md font-mono text-xs font-bold uppercase bg-surface text-mute-2 border border-accent/40">
                             2 · Downstream Alert Symptom
                           </span>
-                          <span className="font-mono text-xs font-semibold text-[#475569]">
+                          <span className="font-mono text-xs font-semibold text-mute">
                             First alerted: {rca.first_affected_component}
                           </span>
                         </div>
-                        <p className="text-sm text-[#162544] leading-relaxed">{rca.symptom_description}</p>
+                        <p className="text-sm text-ink leading-relaxed">{rca.symptom_description}</p>
                       </div>
                     </div>
 
@@ -460,14 +461,14 @@ export function Investigation({
                     <div className="p-5 rounded-xl panel-inset space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          <h3 className="text-sm font-bold text-[#162544]">
+                          <h3 className="text-sm font-bold text-ink">
                             Confidence & Evidence Coverage Breakdown
                           </h3>
                           <span
                             className={`px-2.5 py-0.5 rounded-full border font-mono text-xs font-semibold flex items-center gap-1.5 ${
                               isUncertain
-                                ? "bg-amber-100 border-amber-300 text-amber-900"
-                                : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                ? "bg-inset border-line text-ink-2"
+                                : "bg-inset border-line text-mute"
                             }`}
                           >
                             {isUncertain ? <HelpCircle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -475,64 +476,64 @@ export function Investigation({
                           </span>
                         </div>
                         {rca.escalation_recommended && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-mono font-semibold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-inset border border-line text-ink-2 text-xs font-mono font-semibold">
                             Escalation Recommended
                           </span>
                         )}
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-[13px]">
-                        <div className="p-4 rounded-xl bg-white border border-[#DCE5EE] space-y-1.5">
-                          <div className="text-[#526580] font-medium">Confidence Score</div>
-                          <div className="text-2xl font-bold font-mono text-[#162544] tabular-nums">{confPct}%</div>
-                          <div className="h-2 rounded-full bg-[#EAEAD8] overflow-hidden">
+                        <div className="p-4 rounded-xl bg-surface border border-line space-y-1.5">
+                          <div className="text-mute-2 font-medium">Confidence Score</div>
+                          <div className="text-2xl font-bold font-mono text-ink tabular-nums">{confPct}%</div>
+                          <div className="h-2 rounded-full bg-hover overflow-hidden">
                             <div
-                              className={`h-full ${isUncertain ? "bg-amber-500" : "bg-emerald-600"}`}
+                              className={`h-full ${isUncertain ? "bg-mute-3" : "bg-accent"}`}
                               style={{ width: `${confPct}%` }}
                             />
                           </div>
                         </div>
-                        <div className="p-4 rounded-xl bg-white border border-[#DCE5EE] space-y-1.5">
-                          <div className="text-[#526580] font-medium">Telemetry Pillar Coverage</div>
-                          <div className="text-2xl font-bold font-mono text-[#2C4A8F] tabular-nums">
+                        <div className="p-4 rounded-xl bg-surface border border-line space-y-1.5">
+                          <div className="text-mute-2 font-medium">Telemetry Pillar Coverage</div>
+                          <div className="text-2xl font-bold font-mono text-accent-soft tabular-nums">
                             {Math.round(rca.evidence_coverage * 100)}%
                           </div>
-                          <div className="text-xs text-[#64748B]">Logs · Metrics · Exec · Change · Lineage</div>
+                          <div className="text-xs text-mute-3">Logs · Metrics · Exec · Change · Lineage</div>
                         </div>
-                        <div className="p-4 rounded-xl bg-white border border-[#DCE5EE] space-y-1.5">
-                          <div className="text-[#526580] font-medium">Conflicting Signals</div>
-                          <div className="text-2xl font-bold font-mono text-rose-700 tabular-nums">
+                        <div className="p-4 rounded-xl bg-surface border border-line space-y-1.5">
+                          <div className="text-mute-2 font-medium">Conflicting Signals</div>
+                          <div className="text-2xl font-bold font-mono text-mute tabular-nums">
                             {rca.conflicting_evidence_count}
                           </div>
-                          <div className="text-xs text-[#64748B]">
+                          <div className="text-xs text-mute-3">
                             {rca.missing_evidence.length} missing evidence item(s)
                           </div>
                         </div>
                       </div>
 
-                      <p className="text-[13px] text-[#334155] leading-relaxed">{rca.uncertainty_rationale}</p>
+                      <p className="text-[13px] text-ink-2 leading-relaxed">{rca.uncertainty_rationale}</p>
 
                       {rca.confidence_breakdown && (
-                        <div className="p-3.5 rounded-xl bg-white border border-[#DCE5EE] text-xs font-mono space-y-1.5">
-                          <div className="text-[#2C4A8F] font-semibold">Formula: {rca.confidence_breakdown.formula}</div>
-                          <div className="flex flex-wrap gap-4 text-[#334155]">
+                        <div className="p-3.5 rounded-xl bg-surface border border-line text-xs font-mono space-y-1.5">
+                          <div className="text-accent-soft font-semibold">Formula: {rca.confidence_breakdown.formula}</div>
+                          <div className="flex flex-wrap gap-4 text-ink-2">
                             <span>+0.45·H = {rca.confidence_breakdown.base_hypothesis_score}</span>
                             <span>+0.45·Cov = {rca.confidence_breakdown.evidence_coverage_term}</span>
                             <span>-0.15·Conf = -{rca.confidence_breakdown.conflict_penalty}</span>
                             <span>-0.08·Miss = -{rca.confidence_breakdown.missing_source_penalty}</span>
-                            <span className="text-[#162544] font-bold">
+                            <span className="text-ink font-bold">
                               = {rca.confidence_breakdown.final_confidence}
                             </span>
                           </div>
                           {rca.confidence_breakdown.cap_applied && (
-                            <div className="text-amber-800 font-medium">{rca.confidence_breakdown.cap_applied}</div>
+                            <div className="text-mute font-medium">{rca.confidence_breakdown.cap_applied}</div>
                           )}
                         </div>
                       )}
 
                       {rca.missing_evidence.length > 0 && (
-                        <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                          <div className="font-mono font-bold uppercase text-amber-800 flex items-center gap-1.5">
+                        <div className="p-3.5 rounded-xl bg-inset border border-line text-xs text-ink-2 space-y-1">
+                          <div className="font-mono font-bold uppercase text-mute flex items-center gap-1.5">
                             <AlertTriangle className="w-4 h-4" />
                             Explicitly Declared Missing Evidence
                           </div>
@@ -547,25 +548,25 @@ export function Investigation({
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h3 className="text-sm font-bold text-[#162544]">
+                          <h3 className="text-sm font-bold text-ink">
                             P0 Dependency Trace & Causal Intelligence Graph
                           </h3>
-                          <p className="text-xs text-[#526580]">
+                          <p className="text-xs text-mute-2">
                             Deterministic upstream/downstream lineage paired with interactive Dagre causal graph.
                           </p>
                         </div>
-                        <div className="text-xs font-mono text-[#475569]">
+                        <div className="text-xs font-mono text-mute">
                           Blast radius: {rca.blast_radius_components.join(", ") || rca.first_affected_component}
                         </div>
                       </div>
                       {rca.dependency_trace && rca.dependency_trace.causal_paths.length > 0 && (
                         <div className="p-3.5 rounded-xl panel-inset text-xs font-mono space-y-1.5">
-                          <span className="text-[#2C4A8F] font-bold uppercase">P0 Traced Causal Paths:</span>
+                          <span className="text-mute-2 font-bold uppercase">P0 Traced Causal Paths:</span>
                           <div className="flex flex-wrap gap-2">
                             {rca.dependency_trace.causal_paths.map((path, i) => (
                               <span
                                 key={i}
-                                className="px-2.5 py-1 rounded-lg bg-white border border-[#DCE5EE] text-[#162544] font-medium"
+                                className="px-2.5 py-1 rounded-lg bg-surface border border-line text-ink font-medium"
                               >
                                 {path.join(" → ")}
                               </span>
@@ -578,8 +579,8 @@ export function Investigation({
 
                     {/* Verifier Evidence-Grounding Audit */}
                     <div className="space-y-3">
-                      <h3 className="text-sm font-bold text-[#162544] flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4 text-emerald-700" />
+                      <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-mute" />
                         Verifier Evidence-Grounding Audit
                       </h3>
                       <div className="space-y-2.5">
@@ -592,13 +593,13 @@ export function Investigation({
                               <span
                                 className={`px-2 py-0.5 rounded-md font-mono text-xs font-semibold border shrink-0 ${
                                   cc.grounded
-                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                    : "bg-rose-50 text-rose-800 border-rose-200"
+                                    ? "bg-inset text-mute border-line"
+                                    : "bg-inset text-mute border-line"
                                 }`}
                               >
                                 {cc.verification_status}
                               </span>
-                              <span className="text-[#162544] font-medium leading-relaxed">{cc.claim}</span>
+                              <span className="text-ink font-medium leading-relaxed">{cc.claim}</span>
                             </div>
                             <div className="flex flex-wrap gap-1.5 shrink-0">
                               {cc.cited_evidence_ids.map((eid) => (
@@ -612,36 +613,36 @@ export function Investigation({
 
                     {/* Counterfactual Analysis */}
                     {rca.counterfactual && (
-                      <div className="p-5 rounded-xl bg-[#F4F7FC] border border-[#2C4A8F]/25 space-y-2.5">
+                      <div className="p-5 rounded-xl bg-accent/5 border border-accent/25 space-y-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-[#2C4A8F] flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-[#4489BE]" />
+                          <h3 className="text-sm font-bold text-accent-soft flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-accent" />
                             Counterfactual Analysis
                           </h3>
-                          <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#C8D8E8] font-mono text-[11px] font-semibold text-[#2C4A8F]">
+                          <span className="px-2.5 py-0.5 rounded-full bg-surface border border-line-strong font-mono text-[11px] font-semibold text-accent-soft">
                             ANALYTICAL SIMULATION — NOT PROOF
                           </span>
                         </div>
-                        <div className="text-sm text-[#162544] font-semibold">
+                        <div className="text-sm text-ink font-semibold">
                           {rca.counterfactual.counterfactual_question}
                         </div>
-                        <p className="text-[13px] text-[#334155] leading-relaxed">
+                        <p className="text-[13px] text-ink-2 leading-relaxed">
                           {rca.counterfactual.simulated_outcome}
                         </p>
                         {rca.counterfactual.prevented_components.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                            <span className="text-[#2C4A8F] font-mono font-semibold">Simulated SLA-preserved nodes:</span>
+                            <span className="text-accent-soft font-mono font-semibold">Simulated SLA-preserved nodes:</span>
                             {rca.counterfactual.prevented_components.map((c) => (
                               <span
                                 key={c}
-                                className="px-2 py-0.5 rounded-md bg-white border border-[#C8D8E8] font-mono text-[#162544]"
+                                className="px-2 py-0.5 rounded-md bg-surface border border-line-strong font-mono text-ink"
                               >
                                 {c}
                               </span>
                             ))}
                           </div>
                         )}
-                        <div className="text-xs font-mono text-[#526580]">{rca.counterfactual.disclaimer}</div>
+                        <div className="text-xs font-mono text-mute-2">{rca.counterfactual.disclaimer}</div>
                       </div>
                     )}
                   </div>
@@ -662,13 +663,13 @@ export function Investigation({
           {/* Card 1: Retrieved Evidence Sources */}
           <div className="p-5 rounded-xl panel-surface space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#162544]">
+              <h3 className="text-sm font-bold text-ink">
                 Evidence Sources ({incident.evidence_ledger.length})
               </h3>
               <button
                 type="button"
                 onClick={() => setSubTab("evidence")}
-                className="text-xs font-semibold text-[#2C4A8F] hover:text-[#4489BE] flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-accent-soft hover:text-accent flex items-center gap-1 cursor-pointer"
               >
                 View all <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -678,12 +679,12 @@ export function Investigation({
               {incident.evidence_ledger.slice(0, 4).map((ev, idx) => (
                 <div key={ev.evidence_id} className="p-3 rounded-xl panel-inset flex items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <span className="w-6 h-6 rounded-md bg-white border border-[#DCE5EE] font-mono text-xs font-semibold text-[#2C4A8F] flex items-center justify-center shrink-0">
+                    <span className="w-6 h-6 rounded-md bg-surface border border-line font-mono text-xs font-semibold text-accent-soft flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-[#162544] truncate">{ev.title}</div>
-                      <div className="text-xs font-mono text-[#64748B] truncate">{ev.source_ref}</div>
+                      <div className="text-[13px] font-semibold text-ink truncate">{ev.title}</div>
+                      <div className="text-xs font-mono text-mute-3 truncate">{ev.source_ref}</div>
                     </div>
                   </div>
                   <EvidencePill evidenceId={ev.evidence_id} evidenceMap={evidenceMap} />
@@ -695,11 +696,11 @@ export function Investigation({
           {/* Card 2: Verification Breakdown Donut SVG */}
           <div className="p-5 rounded-xl panel-surface space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#162544]">Verification Breakdown</h3>
+              <h3 className="text-sm font-bold text-ink">Verification Breakdown</h3>
               <button
                 type="button"
                 onClick={() => setSubTab("hypotheses")}
-                className="text-xs font-semibold text-[#2C4A8F] hover:text-[#4489BE] flex items-center gap-1 cursor-pointer"
+                className="text-xs font-semibold text-accent-soft hover:text-accent flex items-center gap-1 cursor-pointer"
               >
                 Details <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -708,13 +709,13 @@ export function Investigation({
             <div className="flex items-center gap-5">
               <div className="relative w-24 h-24 shrink-0">
                 <svg viewBox="0 0 100 100" className="w-full h-full">
-                  <circle cx="50" cy="50" r="38" fill="none" stroke="#EAEFF5" strokeWidth="11" />
+                  <circle cx="50" cy="50" r="38" fill="none" stroke="var(--color-line-soft)" strokeWidth="11" />
                   <circle
                     cx="50"
                     cy="50"
                     r="38"
                     fill="none"
-                    stroke="#059669"
+                    stroke="var(--color-accent)"
                     strokeWidth="11"
                     strokeDasharray={`${metricsData.donutVer} 239`}
                     strokeDashoffset="0"
@@ -725,7 +726,7 @@ export function Investigation({
                     cy="50"
                     r="38"
                     fill="none"
-                    stroke="#D97706"
+                    stroke="var(--color-mute-3)"
                     strokeWidth="11"
                     strokeDasharray={`${metricsData.donutChal} 239`}
                     strokeDashoffset={`-${metricsData.donutVer}`}
@@ -736,7 +737,7 @@ export function Investigation({
                     cy="50"
                     r="38"
                     fill="none"
-                    stroke="#DC2626"
+                    stroke="#F43F5E"
                     strokeWidth="11"
                     strokeDasharray={`${metricsData.donutRef} 239`}
                     strokeDashoffset={`-${metricsData.donutVer + metricsData.donutChal}`}
@@ -744,34 +745,34 @@ export function Investigation({
                   />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="font-mono text-lg font-bold text-[#162544] tabular-nums">
+                  <span className="font-mono text-lg font-bold text-ink tabular-nums">
                     {metricsData.hypothesesCount}
                   </span>
-                  <span className="text-[10px] font-mono uppercase text-[#64748B]">Hypotheses</span>
+                  <span className="text-[10px] font-mono uppercase text-mute-3">Hypotheses</span>
                 </div>
               </div>
 
               <ul className="flex-1 space-y-2 text-[13px]">
                 <li className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#334155]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                  <span className="flex items-center gap-2 text-ink-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-accent" />
                     Verified / Supported
                   </span>
-                  <span className="font-mono font-semibold text-emerald-700 tabular-nums">{metricsData.verPct}%</span>
+                  <span className="font-mono font-semibold text-mute tabular-nums">{metricsData.verPct}%</span>
                 </li>
                 <li className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#334155]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                  <span className="flex items-center gap-2 text-ink-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-mute-3" />
                     Challenged / Thin
                   </span>
-                  <span className="font-mono font-semibold text-amber-700 tabular-nums">{metricsData.chalPct}%</span>
+                  <span className="font-mono font-semibold text-mute tabular-nums">{metricsData.chalPct}%</span>
                 </li>
                 <li className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-[#334155]">
-                    <span className="w-2.5 h-2.5 rounded-full bg-rose-600" />
+                  <span className="flex items-center gap-2 text-ink-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
                     Refuted
                   </span>
-                  <span className="font-mono font-semibold text-rose-700 tabular-nums">{metricsData.refPct}%</span>
+                  <span className="font-mono font-semibold text-mute tabular-nums">{metricsData.refPct}%</span>
                 </li>
               </ul>
             </div>
@@ -779,5 +780,17 @@ export function Investigation({
         </div>
       </div>
     </div>
+  );
+}
+
+/** KPI value in the pixel face; a trailing unit (e.g. "ms") stays in small mono. */
+function TileValue({ value }: { value: string | number }) {
+  const m = String(value).match(/^(\d+(?:\.\d+)?)(.*)$/);
+  if (!m) return <span className="font-mono text-sm font-semibold text-mute-2">{value}</span>;
+  return (
+    <span className="flex items-end gap-1.5 text-strong">
+      <PixelText text={m[1]} label={String(value)} className="h-6 w-auto" />
+      {m[2] && <span className="pb-0.5 font-mono text-[11px] text-mute-3">{m[2]}</span>}
+    </span>
   );
 }

@@ -9,16 +9,20 @@ import {
   LayoutDashboard,
   Lock,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
   ScrollText,
   Settings,
   ShieldCheck,
+  Sun,
   Wrench,
   X,
 } from "lucide-react";
-import nirnayLogo from "../assets/nirnay-logo.png";
+import { PixelText } from "./PixelText";
+import { PAGE_INDEX } from "./PageHeader";
+import { toggleTheme, useTheme } from "../hooks/theme";
 
 export type ExperienceMode = "product_overview" | "agent_ops" | "testing";
 
@@ -79,14 +83,15 @@ export function TopHeader({
   mobileMenuOpen: boolean;
   onToggleMobileMenu: () => void;
 }) {
+  const theme = useTheme();
   return (
-    <header className="min-h-16 border-b border-[#D5E0EB] bg-white/95 backdrop-blur-sm px-5 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
+    <header className="min-h-16 border-b border-line bg-surface/90 backdrop-blur-sm px-5 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
       <div className="flex items-center gap-3 shrink-0">
         {mode === "agent_ops" && (
           <button
             type="button"
             onClick={onToggleMobileMenu}
-            className="lg:hidden p-2 rounded-lg bg-[#F7F8F0] border border-[#D5E0EB] text-[#162544] cursor-pointer"
+            className="lg:hidden p-2 rounded-lg bg-inset border border-line text-ink cursor-pointer"
             aria-label="Toggle navigation"
           >
             {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -95,31 +100,34 @@ export function TopHeader({
         <button
           type="button"
           onClick={() => setMode("product_overview")}
-          className="flex items-center gap-3 text-left cursor-pointer hover:opacity-85 transition-opacity"
+          className="group flex items-center gap-3.5 text-left cursor-pointer"
           title="Back to Product Overview"
         >
-          <img
-            src={nirnayLogo}
-            alt="NIRNAY"
-            className="w-9 h-9 object-contain shrink-0 drop-shadow-2xs"
-          />
-          <div className="whitespace-nowrap">
-            <div className="font-bold text-base tracking-tight text-[#162544]">NIRNAY</div>
-            <p className="text-xs italic text-[#526580] hidden xl:block">Agentic Incident Intelligence</p>
-          </div>
+          <PixelText text="NIRNAY" className="h-[18px] w-auto text-strong transition-colors group-hover:text-accent-soft" />
         </button>
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0">
         <button
           type="button"
+          onClick={toggleTheme}
+          className="grid size-9 place-items-center rounded-lg border border-line bg-inset text-mute transition-colors hover:border-line-strong hover:text-ink cursor-pointer"
+          aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          title={theme === "dark" ? "Light mode" : "Dark mode"}
+        >
+          <span key={theme} className="sea-swap grid place-items-center">
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </span>
+        </button>
+        <button
+          type="button"
           onClick={onOpenCommand}
-          className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F7F8F0] hover:bg-[#EAEAD8] border border-[#D5E0EB] text-[#475569] hover:text-[#162544] text-[13px] transition-colors cursor-pointer"
+          className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-inset hover:bg-hover border border-line text-mute hover:text-ink text-[13px] transition-colors cursor-pointer"
           title="Open Command Palette (Ctrl+K / Cmd+K)"
         >
-          <Command className="w-3.5 h-3.5 text-[#4489BE]" />
+          <Command className="w-3.5 h-3.5 text-accent" />
           <span className="hidden md:inline">Search</span>
-          <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#DCE5EE] font-mono text-[11px] text-[#526580]">
+          <kbd className="px-1.5 py-0.5 rounded bg-surface border border-line font-mono text-[11px] text-mute-2">
             ⌘K
           </kbd>
         </button>
@@ -127,7 +135,7 @@ export function TopHeader({
         <button
           type="button"
           onClick={onOpenIngest}
-          className="px-4 py-2 rounded-lg bg-[#2C4A8F] hover:bg-[#223B75] text-white font-semibold text-[13px] shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+          className="px-4 py-2 rounded-lg bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] shadow-xs transition-colors cursor-pointer whitespace-nowrap"
         >
           + Ingest Signal
         </button>
@@ -183,12 +191,12 @@ export function SidebarNav({
         {showDesktopToggle && (
           <div className={`flex items-center ${isCollapsed ? "justify-center" : "justify-between px-2"}`}>
             {!isCollapsed && (
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#526580]">Workspace</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-mute-2">Workspace</span>
             )}
             <button
               type="button"
               onClick={toggleCollapse}
-              className="p-1.5 rounded-lg text-[#526580] hover:text-[#162544] hover:bg-[#EAEAD8] cursor-pointer transition-colors"
+              className="p-1.5 rounded-lg text-mute-2 hover:text-ink hover:bg-hover cursor-pointer transition-colors"
               title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
@@ -200,7 +208,7 @@ export function SidebarNav({
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
             {!isCollapsed && (
-              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-mute-3">
                 {group.label}
               </div>
             )}
@@ -226,21 +234,24 @@ export function SidebarNav({
                       isCollapsed ? "justify-center px-2" : "justify-between px-3"
                     } py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
                       active
-                        ? "bg-[#84D8EB]/35 text-[#162544] border border-[#4489BE]/40 shadow-2xs"
-                        : "text-[#475569] hover:text-[#162544] hover:bg-[#F0F0E1] border border-transparent"
+                        ? "bg-strong/[0.06] text-strong border border-transparent"
+                        : "text-mute hover:text-ink hover:bg-strong/[0.04] border border-transparent"
                     }`}
                   >
-                    {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-[#2C4A8F]" />}
+                    {active && <span className="absolute -left-px top-2 bottom-2 w-0.5 rounded-full bg-accent shadow-[0_0_12px_2px_rgba(79,148,255,0.6)]" />}
                     <span className="flex items-center gap-3">
-                      <span className={active ? "text-[#2C4A8F]" : "text-[#64748B]"}>{item.icon}</span>
+                      <span className={active ? "text-accent-soft" : "text-mute-3"}>{item.icon}</span>
                       {!isCollapsed && <span>{item.label}</span>}
                     </span>
+                    {!isCollapsed && badge === 0 && (
+                      <span className="font-mono text-[10px] tracking-wider text-faint">{PAGE_INDEX[item.id]}</span>
+                    )}
                     {!isCollapsed && badge > 0 && (
                       <span
                         className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold ${
                           item.badgeKey === "pending"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-white text-[#2C4A8F] border border-[#D5E0EB]"
+                            ? "bg-inset text-mute"
+                            : "bg-surface text-accent-soft border border-line"
                         }`}
                       >
                         {badge}
@@ -256,7 +267,7 @@ export function SidebarNav({
         {onSwitchMode && (
           <div>
             {!isCollapsed && (
-              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-mute-3">
                 Validation
               </div>
             )}
@@ -270,9 +281,9 @@ export function SidebarNav({
                 }}
                 className={`w-full flex items-center ${
                   isCollapsed ? "justify-center px-2" : "gap-3 px-3"
-                } py-2.5 rounded-xl text-[13px] font-medium text-[#475569] hover:text-[#162544] hover:bg-[#F0F0E1] transition-all cursor-pointer`}
+                } py-2.5 rounded-xl text-[13px] font-medium text-mute hover:text-ink hover:bg-canvas transition-all cursor-pointer`}
               >
-                <FlaskConical className="w-4 h-4 text-[#4489BE]" />
+                <FlaskConical className="w-4 h-4 text-accent" />
                 {!isCollapsed && <span>Test &amp; Eval</span>}
               </button>
               <button
@@ -284,9 +295,9 @@ export function SidebarNav({
                 }}
                 className={`w-full flex items-center ${
                   isCollapsed ? "justify-center px-2" : "gap-3 px-3"
-                } py-2.5 rounded-xl text-[13px] font-medium text-[#475569] hover:text-[#162544] hover:bg-[#F0F0E1] transition-all cursor-pointer`}
+                } py-2.5 rounded-xl text-[13px] font-medium text-mute hover:text-ink hover:bg-canvas transition-all cursor-pointer`}
               >
-                <ShieldCheck className="w-4 h-4 text-[#64748B]" />
+                <ShieldCheck className="w-4 h-4 text-mute-3" />
                 {!isCollapsed && <span>Product Overview</span>}
               </button>
             </div>
@@ -295,18 +306,18 @@ export function SidebarNav({
       </div>
 
       {!isCollapsed ? (
-        <div className="p-3.5 rounded-xl bg-[#F0F0E1] border border-[#DCE5EE] space-y-1.5 text-xs mt-6">
-          <div className="flex items-center gap-1.5 text-[#2C4A8F] font-semibold">
+        <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-1.5 text-xs mt-6">
+          <div className="flex items-center gap-1.5 text-accent-soft font-semibold">
             <Lock className="w-3.5 h-3.5" />
             Read-Only Advisor
           </div>
-          <p className="text-[#475569] leading-relaxed">
+          <p className="text-mute leading-relaxed">
             Mutations are blocked at tool & API layers pending human approval.
           </p>
         </div>
       ) : (
         <div className="flex justify-center mt-6" title="Read-Only Advisor Mode">
-          <span className="p-2 rounded-lg bg-[#F0F0E1] border border-[#D5E0EB] text-[#2C4A8F]">
+          <span className="p-2 rounded-lg bg-canvas border border-line text-accent-soft">
             <Lock className="w-4 h-4" />
           </span>
         </div>
@@ -317,7 +328,7 @@ export function SidebarNav({
   return (
     <>
       <aside
-        className={`hidden lg:block shrink-0 border-r border-[#D5E0EB] bg-[#FAFBF5] min-h-[calc(100vh-4rem)] transition-[width] duration-200 ease-out ${
+        className={`hidden lg:block shrink-0 border-r border-line bg-surface-1 min-h-[calc(100vh-4rem)] transition-[width] duration-200 ease-out ${
           collapsed ? "w-[72px]" : "w-60"
         }`}
       >
@@ -326,8 +337,8 @@ export function SidebarNav({
 
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div className="fixed inset-0 bg-[#162544]/35 backdrop-blur-xs" onClick={onCloseMobile} />
-          <aside className="relative w-64 max-w-[80vw] bg-[#FAFBF5] border-r border-[#D5E0EB] h-full overflow-y-auto z-50">
+          <div className="fixed inset-0 bg-scrim backdrop-blur-xs" onClick={onCloseMobile} />
+          <aside className="relative w-64 max-w-[80vw] bg-surface-1 border-r border-line h-full overflow-y-auto z-50">
             {renderContent(false, false)}
           </aside>
         </div>

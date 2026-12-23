@@ -85,13 +85,13 @@ const AGENT_ORDER = [
 function CustomAgentNode({ data }: NodeProps & { data: AgentFlowNodeData }) {
   const icon =
     data.status === "completed" ? (
-      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+      <CheckCircle2 className="w-4 h-4 text-mute shrink-0" />
     ) : data.status === "running" ? (
-      <Loader2 className="w-4 h-4 text-[#4489BE] animate-spin shrink-0" />
+      <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" />
     ) : data.status === "loop" ? (
-      <RefreshCcw className="w-4 h-4 text-[#2C4A8F] shrink-0" />
+      <RefreshCcw className="w-4 h-4 text-accent-soft shrink-0" />
     ) : (
-      <Clock className="w-4 h-4 text-[#64748B] shrink-0" />
+      <Clock className="w-4 h-4 text-mute-3 shrink-0" />
     );
 
   return (
@@ -106,16 +106,16 @@ function CustomAgentNode({ data }: NodeProps & { data: AgentFlowNodeData }) {
           : ""
       } ${data.selected ? "agent-flow-node--selected" : ""}`}
     >
-      <Handle type="target" position={Position.Left} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
+      <Handle type="target" position={Position.Left} className="!bg-accent !border-line !w-2.5 !h-2.5" />
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {icon}
-          <span className="text-[13px] font-semibold text-[#162544] truncate">{data.label}</span>
+          <span className="text-[13px] font-semibold text-ink truncate">{data.label}</span>
         </div>
-        {data.agentKey === "ApprovalAgent" && <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />}
+        {data.agentKey === "ApprovalAgent" && <Lock className="w-3.5 h-3.5 text-mute shrink-0" />}
       </div>
-      <div className="mt-1.5 text-xs font-mono text-[#526580] truncate">{data.detail}</div>
-      <Handle type="source" position={Position.Right} className="!bg-[#4489BE] !border-white !w-2.5 !h-2.5" />
+      <div className="mt-1.5 text-xs font-mono text-mute-2 truncate">{data.detail}</div>
+      <Handle type="source" position={Position.Right} className="!bg-accent !border-line !w-2.5 !h-2.5" />
     </div>
   );
 }
@@ -192,15 +192,15 @@ export function AgentWorkflowCanvas({
     const builtEdges: Edge[] = AGENT_EDGES.map(([src, tgt, tag]) => {
       const isLoopEdge = tag === "loop_if_thin";
       const loopActive = isLoopEdge && incident.current_loop > 1;
-      const activeColor = isLoopEdge ? (loopActive ? "#2C4A8F" : "#94A3B8") : "#4489BE";
+      const activeColor = isLoopEdge ? (loopActive ? "var(--color-accent-soft)" : "var(--color-faint)") : "var(--color-accent)";
       return {
         id: `${src}-${tgt}`,
         source: src,
         target: tgt,
         animated: (isStreaming && !isLoopEdge) || loopActive,
         label: isLoopEdge ? (loopActive ? `Loop ${incident.current_loop} triggered` : "loop if thin") : undefined,
-        labelStyle: isLoopEdge ? { fill: loopActive ? "#2C4A8F" : "#64748B", fontSize: 11, fontFamily: "JetBrains Mono", fontWeight: 600 } : undefined,
-        labelBgStyle: isLoopEdge ? { fill: "#FFFFFF", fillOpacity: 0.95 } : undefined,
+        labelStyle: isLoopEdge ? { fill: loopActive ? "var(--color-accent-soft)" : "var(--color-mute-3)", fontSize: 11, fontFamily: "var(--font-mono)", fontWeight: 600 } : undefined,
+        labelBgStyle: isLoopEdge ? { fill: "var(--color-surface)", fillOpacity: 0.95 } : undefined,
         markerEnd: { type: MarkerType.ArrowClosed, color: activeColor, width: 15, height: 15 },
         style: {
           stroke: activeColor,
@@ -225,9 +225,9 @@ export function AgentWorkflowCanvas({
 
   return (
     <div className="space-y-4">
-      <div className="relative h-[320px] w-full rounded-xl border border-[#D5E0EB] bg-[#FAFAF4] overflow-hidden shadow-2xs">
-        <div className="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-lg bg-white/95 border border-[#D5E0EB] text-xs font-medium text-[#334155] flex items-center gap-2 shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-[#4489BE]" />
+      <div className="relative h-[320px] w-full rounded-xl border border-line bg-surface-1 overflow-hidden shadow-2xs">
+        <div className="absolute top-3 left-3 z-10 px-3 py-1.5 rounded-lg bg-surface/90 border border-line text-xs font-medium text-ink-2 flex items-center gap-2 shadow-2xs">
+          <span className="w-2 h-2 rounded-full bg-accent" />
           Click any agent stage to inspect its logs and tool trace
         </div>
 
@@ -252,20 +252,20 @@ export function AgentWorkflowCanvas({
       </div>
 
       {selectedAgent && inspector && (
-        <div className="p-5 rounded-xl panel-surface border-[#4489BE]/40 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+        <div className="p-5 rounded-xl panel-surface border-accent/40 space-y-4">
+          <div className="flex items-center justify-between border-b border-line pb-3">
             <div className="flex items-center gap-3">
-              <span className="px-2.5 py-1 rounded-md bg-[#84D8EB]/30 border border-[#4489BE]/40 font-mono text-xs text-[#2C4A8F] font-semibold">
+              <span className="px-2.5 py-1 rounded-md bg-accent/10 border border-accent/40 font-mono text-xs text-accent-soft font-semibold">
                 {AGENT_LABELS[selectedAgent] ?? selectedAgent}
               </span>
-              <span className="text-xs font-mono text-[#526580]">
+              <span className="text-xs font-mono text-mute-2">
                 {inspector.events.length} action(s) · {inspector.tools.length} tool call(s)
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSelectedAgent(null)}
-              className="p-1.5 rounded-lg hover:bg-[#F0F0E1] text-[#526580] hover:text-[#162544] cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-canvas text-mute-2 hover:text-ink cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -273,21 +273,21 @@ export function AgentWorkflowCanvas({
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-[13px]">
             <div className="p-4 rounded-xl panel-inset space-y-2 max-h-52 overflow-y-auto">
-              <div className="font-mono text-xs uppercase font-semibold text-[#526580]">Agent Action Log</div>
+              <div className="font-mono text-xs uppercase font-semibold text-mute-2">Agent Action Log</div>
               {inspector.events.length === 0 ? (
-                <div className="text-[#64748B]">No actions recorded yet for this stage.</div>
+                <div className="text-mute-3">No actions recorded yet for this stage.</div>
               ) : (
                 inspector.events.map((ev) => (
-                  <div key={ev.event_id} className="flex items-start gap-2.5 py-1.5 border-b border-[#E2E8F0] last:border-0">
-                    <span className="font-mono text-xs text-[#2C4A8F] font-semibold shrink-0">L{ev.loop_number}</span>
-                    <span className="text-[#162544]">{ev.message}</span>
+                  <div key={ev.event_id} className="flex items-start gap-2.5 py-1.5 border-b border-line last:border-0">
+                    <span className="font-mono text-xs text-accent-soft font-semibold shrink-0">L{ev.loop_number}</span>
+                    <span className="text-ink">{ev.message}</span>
                   </div>
                 ))
               )}
             </div>
 
             <div className="p-4 rounded-xl panel-inset space-y-2 max-h-52 overflow-y-auto">
-              <div className="font-mono text-xs uppercase font-semibold text-[#526580]">
+              <div className="font-mono text-xs uppercase font-semibold text-mute-2">
                 {selectedAgent === "InvestigationAgent"
                   ? "Read-Only Tool Calls & Evidence"
                   : selectedAgent === "ChallengerAgent" || selectedAgent === "VerifierAgent"
@@ -296,9 +296,9 @@ export function AgentWorkflowCanvas({
               </div>
               {selectedAgent === "InvestigationAgent" &&
                 inspector.tools.map((tc) => (
-                  <div key={tc.call_id} className="flex items-center justify-between gap-2 py-1.5 border-b border-[#E2E8F0] last:border-0">
-                    <span className="font-mono text-xs text-[#162544] flex items-center gap-1.5">
-                      <Terminal className="w-3.5 h-3.5 text-[#4489BE]" />
+                  <div key={tc.call_id} className="flex items-center justify-between gap-2 py-1.5 border-b border-line last:border-0">
+                    <span className="font-mono text-xs text-ink flex items-center gap-1.5">
+                      <Terminal className="w-3.5 h-3.5 text-accent" />
                       {tc.tool_name} ({tc.latency_ms}ms)
                     </span>
                     <div className="flex flex-wrap gap-1">
@@ -311,12 +311,12 @@ export function AgentWorkflowCanvas({
 
               {(selectedAgent === "ChallengerAgent" || selectedAgent === "VerifierAgent") &&
                 incident.hypotheses.map((h) => (
-                  <div key={h.hypothesis_id} className="py-1.5 border-b border-[#E2E8F0] last:border-0 space-y-1">
+                  <div key={h.hypothesis_id} className="py-1.5 border-b border-line last:border-0 space-y-1">
                     <div className="flex items-center justify-between font-mono text-xs">
-                      <span className="text-[#2C4A8F] font-semibold">{h.hypothesis_id} · {h.status}</span>
-                      <span className="text-[#334155]">{Math.round(h.confidence * 100)}%</span>
+                      <span className="text-accent-soft font-semibold">{h.hypothesis_id} · {h.status}</span>
+                      <span className="text-ink-2">{Math.round(h.confidence * 100)}%</span>
                     </div>
-                    <div className="text-xs text-[#475569] truncate">
+                    <div className="text-xs text-mute truncate">
                       {(selectedAgent === "ChallengerAgent" ? h.challenger_notes[0] : h.verifier_notes[0]) ?? h.title}
                     </div>
                   </div>
@@ -325,20 +325,20 @@ export function AgentWorkflowCanvas({
               {selectedAgent !== "InvestigationAgent" &&
                 selectedAgent !== "ChallengerAgent" &&
                 selectedAgent !== "VerifierAgent" && (
-                  <div className="space-y-2 text-[#334155]">
+                  <div className="space-y-2 text-ink-2">
                     {incident.guardrails.prompt_injections_detected > 0 && (
-                      <div className="flex items-center gap-2 text-rose-700 font-medium">
+                      <div className="flex items-center gap-2 text-mute font-medium">
                         <ShieldAlert className="w-4 h-4" />
                         {incident.guardrails.prompt_injections_detected} prompt injection payload(s) quarantined
                       </div>
                     )}
                     {incident.guardrails.secrets_redacted_count > 0 && (
-                      <div className="flex items-center gap-2 text-amber-800 font-medium">
+                      <div className="flex items-center gap-2 text-mute font-medium">
                         <AlertTriangle className="w-4 h-4" />
                         {incident.guardrails.secrets_redacted_count} secret/PII item(s) masked
                       </div>
                     )}
-                    <div className="text-[#475569]">
+                    <div className="text-mute">
                       Read-only enforcement: 100% verified · Mandatory Human Gate active.
                     </div>
                   </div>

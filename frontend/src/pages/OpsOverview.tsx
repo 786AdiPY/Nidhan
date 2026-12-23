@@ -15,7 +15,9 @@ import type { DashboardSummary, IncidentRecord } from "../types";
 import type { OpsPageId } from "../components/SidebarNav";
 import { SeverityBadge, StatusBadge } from "../components/EvidenceBadge";
 import { IncidentDrawer, IncidentPipelineMini } from "../components/IncidentDrawer";
-import { CountUp } from "../components/Skeleton";
+import { PageHeader } from "../components/PageHeader";
+import { EmptyState } from "../components/EmptyState";
+import { PixelNumber, PixelText } from "../components/PixelText";
 import { useCountUp } from "../hooks/motion";
 
 function CoverageRing({ pct }: { pct: number }) {
@@ -24,14 +26,14 @@ function CoverageRing({ pct }: { pct: number }) {
   const dash = (Math.min(100, Math.max(0, pct)) / 100) * c;
   return (
     <svg width="56" height="56" viewBox="0 0 56 56" className="shrink-0 -rotate-90">
-      <circle cx="28" cy="28" r={r} fill="none" stroke="#E2E8F0" strokeWidth="5" />
+      <circle cx="28" cy="28" r={r} fill="none" stroke="var(--color-line)" strokeWidth="3.5" />
       <circle
         cx="28"
         cy="28"
         r={r}
         fill="none"
-        stroke="#4489BE"
-        strokeWidth="5"
+        stroke="var(--color-accent)"
+        strokeWidth="3.5"
         strokeLinecap="round"
         strokeDasharray={`${dash} ${c}`}
       />
@@ -61,10 +63,10 @@ export function OpsOverview({
   const covPct = useCountUp(Math.round((summary?.mean_evidence_coverage ?? 0) * 100));
 
   const sevColors: Record<string, string> = {
-    SEV1: "bg-rose-600",
+    SEV1: "bg-rose-500",
     SEV2: "bg-amber-500",
-    SEV3: "bg-[#4489BE]",
-    SEV4: "bg-[#64748B]",
+    SEV3: "bg-accent",
+    SEV4: "bg-mute-3",
   };
 
   // Confidence distribution buckets
@@ -78,10 +80,10 @@ export function OpsOverview({
     }
     const max = Math.max(1, b.high, b.mod, b.low, b.pending);
     return [
-      { key: "high", label: "High (75–100%)", count: b.high, color: "bg-emerald-600", pct: (b.high / max) * 100 },
-      { key: "mod", label: "Moderate (50–74%)", count: b.mod, color: "bg-[#4489BE]", pct: (b.mod / max) * 100 },
-      { key: "low", label: "Low (<50%)", count: b.low, color: "bg-amber-500", pct: (b.low / max) * 100 },
-      { key: "pending", label: "Pending RCA", count: b.pending, color: "bg-[#94A3B8]", pct: (b.pending / max) * 100 },
+      { key: "high", label: "High (75–100%)", count: b.high, color: "bg-accent", pct: (b.high / max) * 100 },
+      { key: "mod", label: "Moderate (50–74%)", count: b.mod, color: "bg-accent", pct: (b.mod / max) * 100 },
+      { key: "low", label: "Low (<50%)", count: b.low, color: "bg-mute-3", pct: (b.low / max) * 100 },
+      { key: "pending", label: "Pending RCA", count: b.pending, color: "bg-faint", pct: (b.pending / max) * 100 },
     ];
   }, [incidents]);
 
@@ -105,33 +107,31 @@ export function OpsOverview({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#162544] tracking-tight">Operations Overview</h1>
-          <p className="text-sm text-[#475569] mt-1">
-            Click any severity or status row below to cross-filter the live incident queue.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenIngest}
-          className="px-4 py-2.5 rounded-xl bg-[#2C4A8F] hover:bg-[#223B75] text-white font-semibold text-[13px] shadow-xs cursor-pointer transition-colors"
-        >
-          + Trigger New Investigation
-        </button>
-      </div>
+      <PageHeader
+        page="overview"
+        section="Operations"
+        title="Operations Overview"
+        description="Click any severity or status row below to cross-filter the live incident queue."
+        actions={
+          <button
+            type="button"
+            onClick={onOpenIngest}
+            className="px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] shadow-xs cursor-pointer transition-colors"
+          >
+            + Trigger New Investigation
+          </button>
+        }
+      />
 
       {/* 4 Crisp KPI Cards */}
       <div className="stagger grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="stat-tile stat-tile--cyan p-5 rounded-xl panel-surface space-y-2">
-          <div className="flex items-center justify-between text-[13px] font-medium text-[#526580]">
+          <div className="flex items-center justify-between text-[13px] font-medium text-mute-2">
             <span>Tracked Incidents</span>
-            <Activity className="w-4 h-4 text-[#4489BE]" />
+            <Activity className="w-4 h-4 text-accent" />
           </div>
-          <div className="text-3xl font-bold font-mono text-[#162544] tabular-nums">
-            <CountUp value={summary?.total_incidents ?? incidents.length} />
-          </div>
-          <div className="text-xs text-[#64748B]">
+          <PixelNumber value={summary?.total_incidents ?? incidents.length} className="h-8 w-auto text-strong" />
+          <div className="text-xs text-mute-3">
             {summary?.active_investigations ?? 0} running now · {summary?.mean_latency_ms ?? 0} ms avg
           </div>
         </div>
@@ -141,23 +141,21 @@ export function OpsOverview({
           onClick={() => setQueueTab(queueTab === "PENDING" ? "ALL" : "PENDING")}
           className="text-left stat-tile stat-tile--amber p-5 rounded-xl panel-surface space-y-2 cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[13px] font-medium text-[#526580]">
+          <div className="flex items-center justify-between text-[13px] font-medium text-mute-2">
             <span>Pending Human Gate</span>
-            <CheckSquare className="w-4 h-4 text-amber-600" />
+            <CheckSquare className="w-4 h-4 text-mute" />
           </div>
-          <div className="text-3xl font-bold font-mono text-amber-700 tabular-nums">
-            <CountUp value={summary?.pending_approval ?? 0} />
-          </div>
-          <div className="text-xs text-[#64748B]">
+          <PixelNumber value={summary?.pending_approval ?? 0} className="h-8 w-auto text-strong" />
+          <div className="text-xs text-mute-3">
             {queueTab === "PENDING" ? "Showing pending only (click to clear)" : "Click to filter queue"}
           </div>
         </button>
 
         <div className="stat-tile stat-tile--emerald p-5 rounded-xl panel-surface flex items-center justify-between gap-3">
           <div className="space-y-1.5">
-            <div className="text-[13px] font-medium text-[#526580]">Evidence Coverage</div>
-            <div className="text-3xl font-bold font-mono text-[#2C4A8F] tabular-nums">{covPct}%</div>
-            <div className="text-xs text-[#64748B]">Multi-pillar grounding</div>
+            <div className="text-[13px] font-medium text-mute-2">Evidence Coverage</div>
+            <PixelText text={`${covPct}%`} label={`${covPct}%`} className="h-8 w-auto text-strong" />
+            <div className="text-xs text-mute-3">Multi-pillar grounding</div>
           </div>
           <CoverageRing pct={covPct} />
         </div>
@@ -167,16 +165,16 @@ export function OpsOverview({
           onClick={() => setQueueTab(queueTab === "GUARDRAIL" ? "ALL" : "GUARDRAIL")}
           className="text-left stat-tile stat-tile--rose p-5 rounded-xl panel-surface space-y-2 cursor-pointer"
         >
-          <div className="flex items-center justify-between text-[13px] font-medium text-[#526580]">
+          <div className="flex items-center justify-between text-[13px] font-medium text-mute-2">
             <span>Guardrail Shield</span>
-            <ShieldAlert className="w-4 h-4 text-rose-600" />
+            <ShieldAlert className="w-4 h-4 text-mute" />
           </div>
-          <div className="text-3xl font-bold font-mono text-[#162544] tabular-nums">
-            <CountUp value={summary?.secrets_redacted_total ?? 0} />{" "}
-            <span className="text-[#94A3B8] text-xl">/</span>{" "}
-            <span className="text-rose-700"><CountUp value={summary?.prompt_injections_quarantined ?? 0} /></span>
+          <div className="flex items-center gap-3">
+            <PixelNumber value={summary?.secrets_redacted_total ?? 0} className="h-8 w-auto text-strong" />
+            <span className="font-mono text-xl text-faint">/</span>
+            <PixelNumber value={summary?.prompt_injections_quarantined ?? 0} className="h-8 w-auto text-strong" />
           </div>
-          <div className="text-xs text-[#64748B]">
+          <div className="text-xs text-mute-3">
             {queueTab === "GUARDRAIL" ? "Filtered by guardrails" : "Secrets masked / Injections blocked"}
           </div>
         </button>
@@ -187,20 +185,20 @@ export function OpsOverview({
         {/* Severity Posture (clickable filter) */}
         <div className="p-5 rounded-xl panel-surface space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#162544]">Severity Posture</h2>
+            <h2 className="text-sm font-bold text-ink">Severity Posture</h2>
             {sevFilter ? (
               <button
                 type="button"
                 onClick={() => setSevFilter(null)}
-                className="text-xs font-mono text-[#2C4A8F] inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-mono text-accent-soft inline-flex items-center gap-1 cursor-pointer"
               >
                 {sevFilter} <X className="w-3 h-3" />
               </button>
             ) : (
-              <span className="text-xs font-mono text-[#526580]">{totalSev} total</span>
+              <span className="text-xs font-mono text-mute-2">{totalSev} total</span>
             )}
           </div>
-          <div className="h-3 rounded-full bg-[#F0F0E1] overflow-hidden flex gap-0.5">
+          <div className="h-3 rounded-full bg-canvas overflow-hidden flex gap-0.5">
             {sevEntries.map(([sev, count]) => {
               const pct = (count / totalSev) * 100;
               if (pct <= 0) return null;
@@ -211,7 +209,7 @@ export function OpsOverview({
                   type="button"
                   title={`Filter by ${sev} (${count})`}
                   onClick={() => setSevFilter(sevFilter === sev ? null : sev)}
-                  className={`${sevColors[sev] ?? "bg-[#4489BE]"} cursor-pointer transition-opacity ${
+                  className={`${sevColors[sev] ?? "bg-accent"} cursor-pointer transition-opacity ${
                     dimmed ? "opacity-25" : "opacity-100"
                   }`}
                   style={{ width: `${pct}%` }}
@@ -230,12 +228,12 @@ export function OpsOverview({
                   onClick={() => setSevFilter(active ? null : sev)}
                   className={`w-full flex items-center justify-between text-[13px] px-2.5 py-1.5 rounded-lg border cursor-pointer transition-colors ${
                     active
-                      ? "bg-[#84D8EB]/25 border-[#4489BE]"
-                      : "bg-transparent border-transparent hover:bg-[#F7F8F0]"
+                      ? "bg-accent/10 border-accent"
+                      : "bg-transparent border-transparent hover:bg-inset"
                   }`}
                 >
                   <SeverityBadge severity={sev} />
-                  <span className="font-mono text-[#334155] tabular-nums">
+                  <span className="font-mono text-ink-2 tabular-nums">
                     {count} ({pct}%)
                   </span>
                 </button>
@@ -247,12 +245,12 @@ export function OpsOverview({
         {/* Human Gate Status (clickable filter) */}
         <div className="p-5 rounded-xl panel-surface space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#162544]">Human Gate Status</h2>
+            <h2 className="text-sm font-bold text-ink">Human Gate Status</h2>
             {statusFilter && (
               <button
                 type="button"
                 onClick={() => setStatusFilter(null)}
-                className="text-xs font-mono text-[#2C4A8F] inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-mono text-accent-soft inline-flex items-center gap-1 cursor-pointer"
               >
                 Clear <X className="w-3 h-3" />
               </button>
@@ -269,17 +267,17 @@ export function OpsOverview({
                     onClick={() => setStatusFilter(active ? null : st)}
                     className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border cursor-pointer transition-all ${
                       active
-                        ? "bg-[#84D8EB]/25 border-[#4489BE]"
-                        : "panel-inset hover:border-[#4489BE]/60"
+                        ? "bg-accent/10 border-accent"
+                        : "panel-inset hover:border-accent/60"
                     }`}
                   >
                     <StatusBadge status={st} />
-                    <span className="font-mono text-sm font-bold text-[#162544] tabular-nums">{count}</span>
+                    <span className="font-mono text-sm font-bold text-ink tabular-nums">{count}</span>
                   </button>
                 );
               })
             ) : (
-              <div className="text-sm text-[#64748B]">No active incidents yet.</div>
+              <div className="text-sm text-mute-3">No active incidents yet.</div>
             )}
           </div>
         </div>
@@ -287,15 +285,15 @@ export function OpsOverview({
         {/* RCA Confidence Distribution */}
         <div className="p-5 rounded-xl panel-surface space-y-4 flex flex-col justify-between">
           <div className="space-y-4">
-            <h2 className="text-sm font-bold text-[#162544]">Confidence Distribution</h2>
+            <h2 className="text-sm font-bold text-ink">Confidence Distribution</h2>
             <div className="space-y-3">
               {confBuckets.map((b) => (
                 <div key={b.key} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#334155] font-medium">{b.label}</span>
-                    <span className="font-mono font-bold text-[#162544] tabular-nums">{b.count}</span>
+                    <span className="text-ink-2 font-medium">{b.label}</span>
+                    <span className="font-mono font-bold text-ink tabular-nums">{b.count}</span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#F0F0E1] overflow-hidden">
+                  <div className="h-2 rounded-full bg-canvas overflow-hidden">
                     <div
                       className={`h-full rounded-full ${b.color} transition-all duration-500`}
                       style={{ width: `${Math.max(b.count > 0 ? 6 : 0, b.pct)}%` }}
@@ -305,7 +303,7 @@ export function OpsOverview({
               ))}
             </div>
           </div>
-          <div className="pt-3 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-emerald-700 font-medium">
+          <div className="pt-3 border-t border-line flex items-center justify-between text-xs text-mute font-medium">
             <span className="flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
               Read-only proxy enforced
@@ -319,11 +317,11 @@ export function OpsOverview({
       <div className="stagger grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 p-6 rounded-xl panel-surface space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-[#162544] flex items-center gap-2">
-              <ShieldCheck className="w-4.5 h-4.5 text-[#4489BE]" />
+            <h2 className="text-base font-bold text-ink flex items-center gap-2">
+              <ShieldCheck className="w-4.5 h-4.5 text-accent" />
               Active Incidents & Approval Queue
             </h2>
-            <div className="flex items-center gap-1 bg-[#F0F0E1] p-1 rounded-lg border border-[#DCE5EE]">
+            <div className="flex items-center gap-1 bg-canvas p-1 rounded-lg border border-line">
               {(
                 [
                   { id: "ALL", label: "All" },
@@ -338,8 +336,8 @@ export function OpsOverview({
                   onClick={() => setQueueTab(t.id)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-all ${
                     queueTab === t.id
-                      ? "bg-white text-[#2C4A8F] border border-[#CBD8E6] shadow-2xs"
-                      : "text-[#526580] hover:text-[#162544] border border-transparent"
+                      ? "bg-surface text-accent-soft border border-line-strong shadow-2xs"
+                      : "text-mute-2 hover:text-ink border border-transparent"
                   }`}
                 >
                   {t.label}
@@ -349,7 +347,7 @@ export function OpsOverview({
           </div>
 
           {hasCrossFilter && (
-            <div className="flex items-center gap-2 text-xs text-[#2C4A8F] bg-[#84D8EB]/20 border border-[#4489BE]/30 px-3 py-1.5 rounded-lg">
+            <div className="flex items-center gap-2 text-xs text-accent-soft bg-accent/10 border border-accent/30 px-3 py-1.5 rounded-lg">
               <span>
                 Filtered by{" "}
                 <strong>
@@ -376,26 +374,26 @@ export function OpsOverview({
                 <div
                   key={inc.incident_id}
                   onClick={() => setPeekIncident(inc)}
-                  className="p-4 rounded-xl panel-inset hover:border-[#4489BE] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                  className="p-4 rounded-xl panel-inset hover:border-accent transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#2C4A8F]">{inc.incident_id}</span>
+                      <span className="font-mono text-xs font-bold text-accent-soft">{inc.incident_id}</span>
                       <SeverityBadge severity={inc.severity} />
                       <StatusBadge status={inc.status} />
                       {inc.guardrails.prompt_injections_detected > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 text-xs font-medium">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-inset text-mute border border-line text-xs font-medium">
                           <AlertTriangle className="w-3 h-3" />
                           Quarantined
                         </span>
                       )}
                     </div>
-                    <div className="text-sm font-semibold text-[#162544] truncate">{inc.title}</div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-[#526580] font-mono">
+                    <div className="text-sm font-semibold text-ink truncate">{inc.title}</div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-mute-2 font-mono">
                       <IncidentPipelineMini status={inc.status} />
                       <span>{inc.first_affected_component}</span>
                       {conf !== null && (
-                        <span className={conf >= 55 ? "text-emerald-700 font-semibold" : "text-amber-700 font-semibold"}>
+                        <span className={conf >= 55 ? "text-mute font-semibold" : "text-mute font-semibold"}>
                           {conf}% conf
                         </span>
                       )}
@@ -408,7 +406,7 @@ export function OpsOverview({
                     <button
                       type="button"
                       onClick={() => setPeekIncident(inc)}
-                      className="p-1.5 rounded-lg bg-white hover:bg-[#F0F0E1] border border-[#CBD8E6] text-[#526580] hover:text-[#162544] cursor-pointer transition-colors"
+                      className="p-1.5 rounded-lg bg-surface hover:bg-canvas border border-line-strong text-mute-2 hover:text-ink cursor-pointer transition-colors"
                       title="Quick peek"
                       aria-label="Quick peek"
                     >
@@ -417,14 +415,14 @@ export function OpsOverview({
                     <button
                       type="button"
                       onClick={() => onSelectIncident(inc.incident_id, "investigation")}
-                      className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#F0F0E1] border border-[#CBD8E6] text-[13px] font-medium text-[#162544] cursor-pointer transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-surface hover:bg-canvas border border-line-strong text-[13px] font-medium text-ink cursor-pointer transition-colors"
                     >
                       Inspect
                     </button>
                     <button
                       type="button"
                       onClick={() => onSelectIncident(inc.incident_id, "approval")}
-                      className="px-3 py-1.5 rounded-lg bg-[#2C4A8F] hover:bg-[#223B75] text-[13px] font-medium text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className="px-3 py-1.5 rounded-lg bg-ink hover:bg-ink-hover text-[13px] font-medium text-canvas flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       Review
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -434,8 +432,8 @@ export function OpsOverview({
               );
             })}
             {filteredQueue.length === 0 && (
-              <div className="py-8 text-center text-sm text-[#64748B] rounded-xl panel-inset">
-                No incidents match the selected filters.
+              <div className="rounded-xl panel-inset">
+                <EmptyState title="No incidents match the selected filters" hint="Clear a filter to see the full queue." />
               </div>
             )}
           </div>
@@ -443,14 +441,14 @@ export function OpsOverview({
 
         <div className="lg:col-span-5 p-6 rounded-xl panel-surface space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-[#162544] flex items-center gap-2">
-              <Cpu className="w-4.5 h-4.5 text-[#4489BE]" />
+            <h2 className="text-base font-bold text-ink flex items-center gap-2">
+              <Cpu className="w-4.5 h-4.5 text-accent" />
               Recent Agent Activity
             </h2>
             <button
               type="button"
               onClick={() => incidents[0] && onSelectIncident(incidents[0].incident_id, "inbox")}
-              className="text-xs text-[#2C4A8F] hover:text-[#4489BE] cursor-pointer font-semibold"
+              className="text-xs text-accent-soft hover:text-accent cursor-pointer font-semibold"
             >
               View inbox →
             </button>
@@ -460,15 +458,15 @@ export function OpsOverview({
               <div
                 key={ev.event_id}
                 onClick={() => onSelectIncident(ev.incident_id, "investigation")}
-                className="p-3 rounded-xl panel-inset hover:border-[#4489BE] cursor-pointer text-[13px] space-y-1 transition-colors"
+                className="p-3 rounded-xl panel-inset hover:border-accent cursor-pointer text-[13px] space-y-1 transition-colors"
               >
                 <div className="flex items-center justify-between font-mono text-xs">
-                  <span className="text-[#2C4A8F] font-semibold">
+                  <span className="text-accent-soft font-semibold">
                     {ev.incident_id} · {ev.agent}
                   </span>
-                  <span className="text-[#64748B]">{ev.timestamp.slice(11, 19)}Z</span>
+                  <span className="text-mute-3">{ev.timestamp.slice(11, 19)}Z</span>
                 </div>
-                <div className="text-[#334155] leading-snug">{ev.message}</div>
+                <div className="text-ink-2 leading-snug">{ev.message}</div>
               </div>
             ))}
           </div>

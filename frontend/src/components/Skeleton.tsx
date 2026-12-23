@@ -91,7 +91,7 @@ export function TopProgress({ active }: { active: boolean }) {
         active ? "opacity-100" : "opacity-0"
       }`}
     >
-      <div className={`h-full w-1/3 bg-[#4489BE] ${active ? "top-progress-bar" : ""}`} />
+      <div className={`h-full w-1/3 bg-accent ${active ? "top-progress-bar" : ""}`} />
     </div>
   );
 }

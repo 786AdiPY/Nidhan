@@ -4,9 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/nirnay-logo.png" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&family=Geist+Mono:wght@400..600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      // Apply the saved theme before first paint so there is no flash. Dark is the default.
+      try {
+        var t = localStorage.getItem("nirnay-theme");
+        document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+        if (t === "light") document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f6f5f1");
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
     <title>NIRNAY — Agentic Incident Intelligence</title>
   </head>
-  <body class="bg-[#F0F0E1] text-[#162544] antialiased selection:bg-[#84D8EB]/60 selection:text-[#162544]">
+  <body class="bg-canvas text-ink antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

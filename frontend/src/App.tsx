@@ -18,6 +18,7 @@ import { SidebarNav, TopHeader, type ExperienceMode, type OpsPageId } from "./co
 import { CommandPalette } from "./components/CommandPalette";
 import { IngestModal } from "./components/IngestModal";
 import { SeverityBadge, StatusBadge } from "./components/EvidenceBadge";
+import { PAGE_INDEX } from "./components/PageHeader";
 import { OpsOverviewSkeleton, PageSkeleton, TopProgress } from "./components/Skeleton";
 import { ProductOverview } from "./pages/ProductOverview";
 
@@ -268,7 +269,7 @@ export function App() {
   const pendingApprovals = incidents.filter((i) => i.status === "PENDING_APPROVAL").length;
 
   return (
-    <div className="min-h-screen bg-[#F0F0E1] text-[#162544] flex flex-col">
+    <div className="min-h-screen bg-canvas text-ink flex flex-col">
       <TopProgress active={booting || inflight > 0 || isStreaming || isNavPending} />
       <TopHeader
         mode={mode}
@@ -285,14 +286,14 @@ export function App() {
           role="alert"
           className="page-enter mx-auto mt-4 w-full max-w-7xl px-5 sm:px-7 lg:px-9"
         >
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-800">
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-[13px] text-rose-400">
             <span className="font-semibold">Couldn’t load everything from the API.</span>
-            <span className="min-w-0 truncate text-rose-700/80">{loadError}</span>
+            <span className="min-w-0 truncate text-rose-300/80">{loadError}</span>
             <button
               type="button"
               onClick={() => void refreshAll()}
               disabled={inflight > 0}
-              className="ml-auto rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+              className="ml-auto rounded-lg border border-rose-500/40 bg-surface px-3 py-1 text-xs font-semibold text-rose-400 transition-colors hover:bg-rose-500/15 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
             >
               {inflight > 0 ? "Retrying…" : "Retry"}
             </button>
@@ -323,18 +324,24 @@ export function App() {
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
-          <main ref={mainRef} className="flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
+          <main ref={mainRef} className="dot-grid flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
             <div className="max-w-7xl mx-auto space-y-6">
+              {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
+                <p className="eyebrow">
+                  <span className="mr-3 text-accent">{PAGE_INDEX[opsPage]}</span>
+                  Workbench · {WORKBENCH_TABS.find((t) => t.id === opsPage)?.label}
+                </p>
+              )}
               {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
                 <div className="px-5 py-3.5 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#526580]">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-mute-2">
                       Incident
                     </span>
                     <select
                       value={activeIncident?.incident_id ?? ""}
                       onChange={(e) => setActiveIncidentId(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-[#F7F8F0] border border-[#CBD8E6] text-[#162544] font-mono text-[13px] max-w-full sm:max-w-md focus:outline-none focus:border-[#4489BE]"
+                      className="px-3 py-1.5 rounded-lg bg-inset border border-line-strong text-ink font-mono text-[13px] max-w-full sm:max-w-md focus:outline-none focus:border-accent"
                     >
                       {incidents.map((i) => (
                         <option key={i.incident_id} value={i.incident_id}>
@@ -351,7 +358,7 @@ export function App() {
                   </div>
 
                   {/* Clean 3-stage incident workbench switcher */}
-                  <div className="flex items-center gap-1 bg-[#F0F0E1] p-1 rounded-xl border border-[#DCE5EE]">
+                  <div className="flex items-center gap-1 bg-canvas p-1 rounded-xl border border-line">
                     {WORKBENCH_TABS.map((t) => {
                       const active = opsPage === t.id;
                       return (
@@ -361,8 +368,8 @@ export function App() {
                           onClick={() => goPage(t.id)}
                           className={`px-3 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
                             active
-                              ? "bg-white text-[#2C4A8F] border border-[#C8D8E8] shadow-xs"
-                              : "text-[#526580] hover:text-[#162544] border border-transparent"
+                              ? "bg-surface text-accent-soft border border-line-strong shadow-xs"
+                              : "text-mute-2 hover:text-ink border border-transparent"
                           }`}
                         >
                           {t.icon}

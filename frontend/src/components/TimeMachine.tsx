@@ -4,23 +4,23 @@ import type { EvidenceItem, TimelineEvent } from "../types";
 import { EvidencePill } from "./EvidenceBadge";
 
 const EVENT_ICON: Record<TimelineEvent["event_type"], React.ReactNode> = {
-  CHANGE: <GitCommit className="w-4 h-4 text-amber-700" />,
-  ALERT: <AlertCircle className="w-4 h-4 text-rose-700" />,
-  FAILURE: <AlertCircle className="w-4 h-4 text-rose-700" />,
-  METRIC_ANOMALY: <TrendingUp className="w-4 h-4 text-[#4489BE]" />,
-  EXECUTION: <PlayCircle className="w-4 h-4 text-[#2C4A8F]" />,
-  AGENT_ACTION: <Clock className="w-4 h-4 text-emerald-700" />,
-  SECURITY_FLAG: <ShieldAlert className="w-4 h-4 text-rose-700" />,
+  CHANGE: <GitCommit className="w-4 h-4 text-mute" />,
+  ALERT: <AlertCircle className="w-4 h-4 text-mute" />,
+  FAILURE: <AlertCircle className="w-4 h-4 text-mute" />,
+  METRIC_ANOMALY: <TrendingUp className="w-4 h-4 text-accent" />,
+  EXECUTION: <PlayCircle className="w-4 h-4 text-accent-soft" />,
+  AGENT_ACTION: <Clock className="w-4 h-4 text-mute" />,
+  SECURITY_FLAG: <ShieldAlert className="w-4 h-4 text-mute" />,
 };
 
 const EVENT_COLOR: Record<TimelineEvent["event_type"], string> = {
-  CHANGE: "border-amber-200 bg-amber-50 text-amber-900",
-  ALERT: "border-rose-200 bg-rose-50 text-rose-900",
-  FAILURE: "border-rose-200 bg-rose-50 text-rose-900",
-  METRIC_ANOMALY: "border-[#4489BE]/40 bg-[#84D8EB]/25 text-[#162544]",
-  EXECUTION: "border-[#2C4A8F]/30 bg-[#2C4A8F]/10 text-[#2C4A8F]",
-  AGENT_ACTION: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  SECURITY_FLAG: "border-rose-300 bg-rose-50 text-rose-900",
+  CHANGE: "border-line bg-inset text-ink-2",
+  ALERT: "border-line bg-inset text-ink-2",
+  FAILURE: "border-line bg-inset text-ink-2",
+  METRIC_ANOMALY: "border-accent/40 bg-accent/10 text-ink",
+  EXECUTION: "border-accent/30 bg-accent/10 text-accent-soft",
+  AGENT_ACTION: "border-line bg-inset text-ink-2",
+  SECURITY_FLAG: "border-line bg-inset text-ink-2",
 };
 
 export function TimeMachine({
@@ -56,7 +56,7 @@ export function TimeMachine({
 
   if (!timeline.length) {
     return (
-      <div className="p-6 text-center text-sm text-[#526580] rounded-xl panel-inset">
+      <div className="p-6 text-center text-sm text-mute-2 rounded-xl panel-inset">
         Timeline events will appear once InvestigationAgent retrieves timestamped telemetry.
       </div>
     );
@@ -71,8 +71,8 @@ export function TimeMachine({
             onClick={() => setFilter("ALL")}
             className={`px-3 py-1 rounded-lg font-mono text-xs font-medium cursor-pointer border transition-colors ${
               filter === "ALL"
-                ? "bg-[#2C4A8F] text-white border-[#2C4A8F]"
-                : "bg-[#F7F8F0] text-[#475569] border-[#D5E0EB] hover:text-[#162544]"
+                ? "bg-accent/10 text-accent-soft border-accent/60"
+                : "bg-inset text-mute border-line hover:text-ink"
             }`}
           >
             ALL ({timeline.length})
@@ -84,8 +84,8 @@ export function TimeMachine({
               onClick={() => setFilter(tp)}
               className={`px-3 py-1 rounded-lg font-mono text-xs font-medium cursor-pointer border transition-colors ${
                 filter === tp
-                  ? "bg-[#2C4A8F] text-white border-[#2C4A8F]"
-                  : "bg-[#F7F8F0] text-[#475569] border-[#D5E0EB] hover:text-[#162544]"
+                  ? "bg-accent/10 text-accent-soft border-accent/60"
+                  : "bg-inset text-mute border-line hover:text-ink"
               }`}
             >
               {tp}
@@ -94,8 +94,8 @@ export function TimeMachine({
         </div>
 
         {deltaSummary && (
-          <div className="px-3.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 font-mono text-xs text-amber-900 flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-amber-700" />
+          <div className="px-3.5 py-1.5 rounded-lg bg-inset border border-line font-mono text-xs text-ink-2 flex items-center gap-2">
+            <Clock className="w-3.5 h-3.5 text-mute" />
             <span>
               Propagation window ({deltaSummary.from} → {deltaSummary.to}):{" "}
               <strong>{deltaSummary.minutes >= 0 ? `+${deltaSummary.minutes}m` : `${deltaSummary.minutes}m`}</strong>
@@ -104,27 +104,27 @@ export function TimeMachine({
         )}
       </div>
 
-      <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#CBD8E6]">
+      <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-line-strong">
         {filtered.map((ev, idx) => (
           <div key={`${ev.timestamp}-${idx}`} className="relative">
-            <span className="absolute -left-[23px] top-4 w-4 h-4 rounded-full bg-white border-2 border-[#4489BE] flex items-center justify-center">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2C4A8F]" />
+            <span className="absolute -left-[23px] top-4 w-4 h-4 rounded-full bg-surface border-2 border-accent flex items-center justify-center">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent" />
             </span>
-            <div className="p-4 rounded-xl panel-inset hover:border-[#4489BE] transition-colors">
+            <div className="p-4 rounded-xl panel-inset hover:border-accent transition-colors">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <div className="flex flex-wrap items-center gap-2">
                   {EVENT_ICON[ev.event_type]}
                   <span className={`px-2 py-0.5 rounded-md text-xs font-mono font-medium border ${EVENT_COLOR[ev.event_type]}`}>
                     {ev.event_type}
                   </span>
-                  <span className="font-mono text-xs font-bold text-[#162544]">{ev.component}</span>
+                  <span className="font-mono text-xs font-bold text-ink">{ev.component}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {ev.evidence_id && <EvidencePill evidenceId={ev.evidence_id} evidenceMap={evidenceMap} />}
-                  <span className="font-mono text-xs text-[#526580]">{ev.timestamp}</span>
+                  <span className="font-mono text-xs text-mute-2">{ev.timestamp}</span>
                 </div>
               </div>
-              <p className="text-[13px] text-[#334155] leading-relaxed">{ev.summary}</p>
+              <p className="text-[13px] text-ink-2 leading-relaxed">{ev.summary}</p>
             </div>
           </div>
         ))}
