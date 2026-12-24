@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
@@ -170,6 +171,34 @@ class PlatformStore:
                 self.persistence.append_audit(entry)
             for ev in self.evaluations:
                 self.persistence.save_evaluation(ev)
+
+    def sync_from_disk(self, min_interval_s: float = 0.5) -> int:
+        """
+        Pull incidents written to the shared SQLite file by another process (e.g. the `nirnay` CLI) or updated
+        there since this process last saw them. Incidents running in this process are never overwritten: their
+        in-memory `updated_at` is at least as new as the stored one. Returns the number of incidents refreshed.
+        """
+        now = time.monotonic()
+        with self._lock:
+            if now - getattr(self, "_last_sync", 0.0) < min_interval_s:
+                return 0
+            self._last_sync = now
+            known = {iid: (inc.updated_at or "") for iid, inc in self.incidents.items()}
+        try:
+            stamps = self.persistence.incident_stamps()
+            stale = [iid for iid, ts in stamps.items() if iid not in known or ts > known[iid]]
+            if not stale:
+                return 0
+            fresh, bundles = self.persistence.load_incidents_by_ids(stale)
+        except Exception:
+            return 0
+        with self._lock:
+            for iid, inc in fresh.items():
+                cur = self.incidents.get(iid)
+                if cur is None or (cur.updated_at or "") < (inc.updated_at or ""):
+                    self.incidents[iid] = inc
+                    self.bundles_by_incident[iid] = bundles.get(iid, {})
+        return len(fresh)
 
     def _publish_event(self, ev: AgentEvent) -> None:
         payload = ev.model_dump()

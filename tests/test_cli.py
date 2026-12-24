@@ -219,3 +219,38 @@ def test_onboarding_masks_key_validates_and_saves(env, monkeypatch, tmp_path, ca
     assert "OPENAI_API_KEY=sk-test-SECRETKEY-999" in (tmp_path / ".env").read_text()
     assert cli._open_store(env).config.engine_mode == "openai_agentic"
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+
+def test_running_web_store_sees_cli_runs_and_decisions(env, tmp_path, capsys):
+    """A web server that is already running must show incidents the CLI wrote to the shared SQLite file."""
+    from backend.store import PlatformStore
+
+    server = PlatformStore(data_dir=env, seed_demo_incidents=False)  # long-lived "server" process
+    assert server.incidents == {}
+
+    _, cap = _investigate(tmp_path, capsys)  # separate "CLI process" writes to the same DB
+    iid = json.loads(cap.out)["incident_id"]
+    assert iid not in server.incidents  # not visible without a sync (this was the bug)
+
+    assert server.sync_from_disk(min_interval_s=0) == 1
+    assert server.incidents[iid].status.value == "PENDING_APPROVAL"
+    assert server.incidents[iid].evidence_ledger  # full record, not a stub
+
+    assert cli.main(["decide", iid, "approve", "--yes"]) == 0
+    capsys.readouterr()
+    assert server.sync_from_disk(min_interval_s=0) == 1  # later CLI decision is picked up too
+    assert server.incidents[iid].status.value == "APPROVED"
+    assert server.sync_from_disk(min_interval_s=0) == 0  # nothing new -> nothing reloaded
+
+
+def test_sync_never_overwrites_newer_in_memory_incident(env, tmp_path, capsys):
+    from backend.store import PlatformStore
+
+    server = PlatformStore(data_dir=env, seed_demo_incidents=False)
+    _, cap = _investigate(tmp_path, capsys)
+    iid = json.loads(cap.out)["incident_id"]
+    server.sync_from_disk(min_interval_s=0)
+    server.incidents[iid].title = "edited in memory while running"
+    server.incidents[iid].updated_at = "2999-01-01T00:00:00Z"
+    server.sync_from_disk(min_interval_s=0)
+    assert server.incidents[iid].title == "edited in memory while running"

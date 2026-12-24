@@ -33,7 +33,7 @@ from backend.security import (
 from backend.store import PlatformStore
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT_DIR / ".platform_data"
+DATA_DIR = Path(os.getenv("NIRNAY_DATA_DIR") or (ROOT_DIR / ".platform_data")).expanduser()  # same default as the CLI
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 
 store = PlatformStore(data_dir=DATA_DIR)
@@ -118,7 +118,7 @@ def health() -> dict[str, Any]:
         "platform": "NIRNAY Incident Intelligence",
         "read_only_enforced": store.config.enforce_read_only_tools,
         "human_gate_enforced": store.config.require_human_approval_gate,
-        "incidents_count": len(store.incidents),
+        "incidents_count": (store.sync_from_disk(), len(store.incidents))[1],
         "connectors_connected": sum(1 for c in store.connectors.values() if c.status == "CONNECTED"),
         "memory_backend": store.memory.backend_name,
         "llm_status": get_llm_status(store.config),
@@ -127,6 +127,7 @@ def health() -> dict[str, Any]:
 
 @app.get("/api/dashboard/summary", dependencies=[Depends(require_api_auth)])
 def dashboard_summary() -> dict[str, Any]:
+    store.sync_from_disk()
     incidents = list(store.incidents.values())
     sev_counts: dict[str, int] = {"SEV1": 0, "SEV2": 0, "SEV3": 0, "SEV4": 0}
     status_counts: dict[str, int] = {}
@@ -179,12 +180,14 @@ def dashboard_summary() -> dict[str, Any]:
 
 @app.get("/api/incidents", dependencies=[Depends(require_api_auth)])
 def list_incidents() -> list[dict[str, Any]]:
+    store.sync_from_disk()
     incs = sorted(store.incidents.values(), key=lambda x: x.created_at, reverse=True)
     return [inc.model_dump() for inc in incs]
 
 
 @app.get("/api/incidents/{incident_id}", dependencies=[Depends(require_api_auth)])
 def get_incident(incident_id: str) -> dict[str, Any]:
+    store.sync_from_disk()
     inc = store.incidents.get(incident_id)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -284,6 +287,7 @@ def search_incident_evidence(
     source_type: str = "",
     limit: int = 10,
 ) -> list[dict[str, Any]]:
+    store.sync_from_disk()
     inc = store.incidents.get(incident_id)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -321,6 +325,7 @@ def replay_incident(incident_id: str, run_async: bool = True) -> dict[str, Any]:
 
 @app.get("/api/incidents/{incident_id}/stream")
 async def stream_incident_events(incident_id: str) -> StreamingResponse:
+    store.sync_from_disk()
     inc = store.incidents.get(incident_id)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -371,6 +376,7 @@ def export_approval_package(
     incident_id: str,
     format: str = Query("json", pattern="^(json|markdown)$"),
 ):
+    store.sync_from_disk()
     inc = store.incidents.get(incident_id)
     if not inc or not inc.approval_package:
         raise HTTPException(status_code=404, detail="Approval package not yet available")
@@ -420,6 +426,7 @@ def export_approval_package(
 
 @app.get("/api/incidents/{incident_id}/reasoning-trace")
 def export_reasoning_trace(incident_id: str) -> JSONResponse:
+    store.sync_from_disk()
     inc = store.incidents.get(incident_id)
     if not inc:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -730,6 +737,7 @@ def search_memory(q: str = "", limit: int = 5) -> list[dict[str, Any]]:
 def get_incident_memory(incident_id: str) -> dict[str, Any]:
     mem = store.persistence.get_investigation_memory(incident_id)
     if not mem:
+        store.sync_from_disk()
         inc = store.incidents.get(incident_id)
         if not inc:
             raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")

@@ -175,6 +175,31 @@ export function App() {
     };
   }, [refreshAll]);
 
+  // Reports page: pick up runs and decisions made outside this tab (e.g. the `nirnay` CLI) without a manual reload.
+  useEffect(() => {
+    if (opsPage !== "report") return;
+    let last = "";
+    const pull = () => {
+      if (document.visibilityState === "hidden") return;
+      api
+        .listIncidents()
+        .then((incs) => {
+          const sig = incs.map((i) => `${i.incident_id}:${i.status}:${i.updated_at}`).join("|");
+          if (sig === last) return;
+          last = sig;
+          setIncidents(incs);
+        })
+        .catch(() => {});
+    };
+    pull();
+    const id = window.setInterval(pull, 4000);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [opsPage]);
+
   useEffect(() => {
     if (booting) return;
     if (typeof window.requestIdleCallback === "function") {

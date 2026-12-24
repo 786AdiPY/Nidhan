@@ -495,6 +495,29 @@ class ArtifactPersistence:
                 continue
         return incidents, bundles
 
+    def incident_stamps(self) -> dict[str, str]:
+        """incident_id -> updated_at for every stored incident (cheap; used to detect writes by other processes)."""
+        with self._lock:
+            rows = self._conn.execute("SELECT incident_id, updated_at FROM incidents_state").fetchall()
+        return {r["incident_id"]: (r["updated_at"] or "") for r in rows}
+
+    def load_incidents_by_ids(self, ids: list[str]) -> tuple[dict[str, IncidentRecord], dict[str, dict[str, Any]]]:
+        incidents: dict[str, IncidentRecord] = {}
+        bundles: dict[str, dict[str, Any]] = {}
+        for iid in ids:
+            with self._lock:
+                r = self._conn.execute(
+                    "SELECT bundle_json, incident_json FROM incidents_state WHERE incident_id = ?", (iid,)
+                ).fetchone()
+            if not r:
+                continue
+            try:
+                incidents[iid] = IncidentRecord.model_validate_json(r["incident_json"])
+                bundles[iid] = json.loads(r["bundle_json"] or "{}")
+            except Exception:
+                continue
+        return incidents, bundles
+
     def save_config(self, cfg: PlatformConfig) -> None:
         self._kv_set("platform_config", cfg.model_dump())
 
