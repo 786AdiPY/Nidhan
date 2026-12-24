@@ -525,6 +525,8 @@ class ReadOnlyToolkit:
             for prior in self.prior_incidents:
                 if prior.get("incident_id") == self.bundle.get("incident_id"):
                     continue
+                if str(prior.get("title", "")).strip().lower() == str(self.bundle.get("title", "")).strip().lower():
+                    continue  # an earlier run of this very incident is not independent evidence
                 haystack = f"{prior.get('title', '')} {prior.get('failure_class_name', '')} {prior.get('root_cause_summary', '')} {prior.get('first_affected_component', '')}".lower()
                 overlap = sum(1 for term in query_terms if len(term) > 3 and term in haystack)
                 if overlap > 0:
@@ -712,7 +714,10 @@ class ReadOnlyToolkit:
                     limit=3,
                 )
             items = []
+            this_title = str(self.bundle.get("title", "")).strip().lower()
             for rec in results:
+                if str(rec.get("title", "")).strip().lower() == this_title:
+                    continue  # earlier run of this very incident
                 items.append(
                     _make_extra_ev(
                         source_type="prior_incident",

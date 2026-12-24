@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import urllib.request
 from pathlib import Path
@@ -316,6 +317,44 @@ def _mock_agent_response(system_prompt: str, context: dict[str, Any]) -> dict[st
     }
 
 
+_LAST_ERROR: dict[str, str] = {"message": ""}
+
+
+def last_llm_error() -> str:
+    """Short, key-free reason the most recent provider call failed ('' if it did not)."""
+    return _LAST_ERROR["message"]
+
+
+def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, Any]:
+    """POST with retries for short rate limits / transient 5xx; records a key-free failure reason."""
+    import time as _time
+    import urllib.error as _ue
+
+    _LAST_ERROR["message"] = ""
+    delays = [] if os.getenv("NIRNAY_LLM_NO_RETRY") else [6.0, 14.0]
+    for attempt in range(len(delays) + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except _ue.HTTPError as exc:
+            body = ""
+            try:
+                body = exc.read().decode("utf-8", "ignore")
+            except Exception:
+                pass
+            daily = bool(re.search(r"per ?day|daily|billing|exceeded your current quota", body, re.I))
+            reason = {429: "rate limit or quota exceeded", 401: "API key rejected", 403: "API key not permitted", 404: "model not found"}.get(exc.code, "provider error")
+            _LAST_ERROR["message"] = f"{reason} (HTTP {exc.code})" + (" - daily quota used up, retry later or use another key" if exc.code == 429 and daily else "")
+            if exc.code in {429, 500, 502, 503, 504} and not daily and attempt < len(delays):
+                _time.sleep(delays[attempt])
+                continue
+            raise
+        except Exception as exc:
+            _LAST_ERROR["message"] = f"provider unreachable ({type(exc).__name__})"
+            raise
+    raise RuntimeError("unreachable")
+
+
 def call_llm_json_detailed(
     config: PlatformConfig,
     system_prompt: str,
@@ -367,8 +406,7 @@ def call_llm_json_detailed(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
+            raw = _post_json(req)
             text = (
                 raw.get("candidates", [{}])[0]
                 .get("content", {})
@@ -415,8 +453,7 @@ def call_llm_json_detailed(
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=25) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
+            raw = _post_json(req)
             text = raw.get("choices", [{}])[0].get("message", {}).get("content", "")
             usage = raw.get("usage") or {}
             raw_pt = usage.get("prompt_tokens")
@@ -476,10 +513,14 @@ def llm_hypothesis_and_challenge_agent(
     prompt = (
         "You are HypothesisGenerator + Adversarial ChallengerAgent.\n"
         "From ONLY the provided EV-* evidence items and dependencies:\n"
-        "1. Propose 2-3 competing root-cause hypotheses citing ONLY real EV-* IDs.\n"
+        "1. Propose 2-3 competing root-cause hypotheses citing ONLY real EV-* IDs. Always include at least one genuine alternative "
+        "origin (e.g. the upstream input was already bad, a transient fault, an unrelated change) and judge it against the evidence: "
+        "REFUTED if evidence excludes it, CHALLENGED/OPEN if the evidence cannot decide.\n"
         "2. Challenge each hypothesis for temporal ordering, contradictions, or downstream-vs-upstream errors.\n"
         "3. Separate what the evidence literally says (observed_facts, each citing its EV-* ID) from what you infer "
         "(unverified_assumptions). Set requires_verification=true whenever no evidence directly shows the mechanism "
+        "unverified_assumptions must be concrete read-only checks that are still open; never list something the observed facts already "
+        "establish (e.g. if duplicates exist in the target table, the rows were obviously retained). "
         "(e.g. a credential mismatch is inferred from a rotation, a stale secret and auth failures, but nothing shows what the "
         "service actually presents). Never present such an inference as confirmed; cap its confidence at 0.74.\n"
         "   Evidence only contradicts a hypothesis if it logically excludes it; an unrelated healthy status line "

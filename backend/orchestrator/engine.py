@@ -39,6 +39,7 @@ from backend.models import (
 )
 from backend.orchestrator.llm_client import (
     get_llm_status,
+    last_llm_error,
     llm_detection_agent,
     llm_hypothesis_and_challenge_agent,
     llm_rca_and_remediation_agent,
@@ -88,6 +89,51 @@ def _sanitize_hypotheses(hyps: list[Hypothesis], ledger: list[EvidenceItem]) -> 
     for h in hyps:
         h.contradicting_evidence_ids = [x for x in dict.fromkeys(h.contradicting_evidence_ids) if x not in memory]
         h.supporting_evidence_ids = [x for x in dict.fromkeys(h.supporting_evidence_ids) if x not in memory and x not in h.contradicting_evidence_ids]
+
+
+def _downstream_of(deps: list[dict[str, Any]], start: str) -> list[str]:
+    kids: dict[str, list[str]] = {}
+    for d in deps:
+        u, v = str(d.get("upstream", "")).strip(), str(d.get("downstream", "")).strip()
+        if u and v:
+            kids.setdefault(u, []).append(v)
+    out: list[str] = []
+    queue = list(kids.get(start, []))
+    while queue:
+        cur = queue.pop(0)
+        if cur != start and cur not in out:
+            out.append(cur)
+            queue.extend(kids.get(cur, []))
+    return out
+
+
+def _ensure_alternative(hyps: list[Hypothesis], deps: list[dict[str, Any]], first_affected: str, class_id: str, loop: int) -> list[Hypothesis]:
+    """A single hypothesis means nothing was challenged: add the obvious alternative (the upstream input was already bad)."""
+    live = [h for h in hyps if h.status != "REFUTED"]
+    if len(hyps) >= 2 or not live:
+        return hyps
+    lead = max(live, key=lambda h: h.confidence)
+    comp = lead.suspected_component or first_affected
+    ups = [str(d.get("upstream", "")).strip() for d in deps if str(d.get("downstream", "")).strip() == comp and str(d.get("upstream", "")).strip()]
+    if not ups:
+        return hyps
+    up = ups[0]
+    return [
+        *hyps,
+        Hypothesis(
+            hypothesis_id=f"H-{len(hyps) + 1}",
+            title=f"Upstream input '{up}' already contained the problem (not caused by '{comp}')",
+            description=f"'{up}' feeds '{comp}'; if it already showed the symptom, the fault originates before '{comp}'.",
+            suspected_component=up,
+            failure_class_id=class_id,
+            status="OPEN",
+            confidence=0.2,
+            challenger_notes=[f"No retrieved evidence describes the state of '{up}', so this alternative is unresolved, not refuted."],
+            created_at_loop=loop,
+            unverified_assumptions=[f"Check whether '{up}' already shows the same symptom (read-only query)."],
+            requires_verification=True,
+        ),
+    ]
 
 
 class AgentOrchestrator:
@@ -937,6 +983,7 @@ class AgentOrchestrator:
                     loop_num=incident.current_loop,
                 )
             _sanitize_hypotheses(incident.hypotheses, incident.evidence_ledger)
+            incident.hypotheses = _ensure_alternative(incident.hypotheses, deps, first_affected, playbook.class_id, incident.current_loop)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
@@ -1195,6 +1242,9 @@ class AgentOrchestrator:
                     llm_rem_patch = llm_rr["remediation"]
 
         incident.rca = rca
+        live_h = [h for h in incident.hypotheses if h.status != "REFUTED"]
+        if live_h:  # the headline hypothesis and the RCA must quote the same confidence
+            max(live_h, key=lambda h: h.confidence).confidence = round(rca.confidence, 2)
         self._emit_audit(
             incident.incident_id,
             actor="RCAAgent (LLM)" if used_llm_rca else "RCAAgent",
@@ -1203,6 +1253,13 @@ class AgentOrchestrator:
             tokens_used=((int(pt_rr or 0) + int(ct_rr or 0)) if (used_llm_rca and pt_rr is not None) else 0),
             details={"ungrounded_claims": sum(1 for c in rca.claim_checks if not c.grounded), "llm_used": used_llm_rca},
         )
+        if llm_stat["execution_mode"] == "live_llm" and llm_stat["key_configured"] and llm_calls_made == 0:
+            reason = last_llm_error() or "no usable response"
+            rca.uncertainty_rationale = f"LLM provider unavailable ({reason}); this result is from the rule-based fallback and is weaker. " + rca.uncertainty_rationale
+            self._emit_event(
+                incident, agent="Orchestrator", phase="RCA", event_type="ERROR",
+                message=f"LLM provider unavailable: {reason}. Using the rule-based fallback.",
+            )
         self._emit_event(
             incident,
             agent="RCAAgent (LLM)" if used_llm_rca else "RCAAgent",
@@ -1607,14 +1664,8 @@ class AgentOrchestrator:
                 upstream.append(curr)
                 q_up.extend(rev.get(curr, []))
 
-        # Collect downstream blast radius from root_comp
-        downstream: list[str] = []
-        q_dn = list(adj.get(root_comp, []))
-        while q_dn:
-            curr = q_dn.pop(0)
-            if curr not in downstream:
-                downstream.append(curr)
-                q_dn.extend(adj.get(curr, []))
+        # Blast radius = everything downstream of the root cause (one definition, shared with the graph and the eval suite)
+        downstream = _downstream_of(deps, root_comp)
 
         # Enumerate bounded causal paths from root_comp to leaves
         paths: list[list[str]] = []
@@ -2271,6 +2322,7 @@ class AgentOrchestrator:
         blast_radius: list[str] = []
         lead_sup = lead_sup or set()
 
+        impacted = set(_downstream_of(deps, root_comp))
         # Only what sits DOWNSTREAM of the root cause can be affected; upstream nodes are context, never "failing".
         children: dict[str, set[str]] = {}
         for d in deps:
@@ -2299,6 +2351,9 @@ class AgentOrchestrator:
             elif name not in downstream_of_root:
                 role = "UPSTREAM_CONTEXT"
                 status = "no_failure_evidence"
+            elif name not in impacted:
+                role = "INTERMEDIATE"  # on the path between root cause and symptom
+                status = "degraded"
             elif name in alerted_comps or comp_evs:
                 role = "INTERMEDIATE"
                 status = "degraded"

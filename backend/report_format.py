@@ -122,7 +122,7 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
                 chain.append(b)
             elif chain[0] == b:
                 chain.insert(0, a)
-    affected = list(dict.fromkeys([comp, *(rca.blast_radius_components if rca else [])]))  # root + what is downstream of it
+    affected = list(dict.fromkeys([comp, inc.first_affected_component, *(rca.blast_radius_components if rca else [])]))
     return chain, [c for c in affected if c and c != "unknown"]
 
 
@@ -217,6 +217,8 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
             "timeline": _timeline(inc),
             "dependency_chain": chain,
             "affected_components": affected,
+            "surfaced_at": inc.first_affected_component,
+            "further_downstream": [c for c in (rca.blast_radius_components if rca else []) if c != inc.first_affected_component],
         },
         "remediation": _remediation(inc, _domain(inc)),
         "investigation": {
@@ -259,6 +261,8 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
     if ev["dependency_chain"]:
         out.append("   Dependency chain: " + " → ".join(ev["dependency_chain"]))
     out.append("   Affected components: " + (", ".join(ev["affected_components"]) or "unknown"))
+    if ev.get("further_downstream"):
+        out.append(f"   Surfaced at {ev['surfaced_at']}; further downstream: " + ", ".join(ev["further_downstream"]))
     out += ["", "4. INVESTIGATION STATUS", f"   Conclusion: {iv['conclusion']}"]
     if iv["missing_evidence"]:
         out.append("   Missing evidence:")

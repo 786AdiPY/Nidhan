@@ -28,6 +28,7 @@ from backend.models import (
 from backend.orchestrator.engine import AgentOrchestrator
 from backend.orchestrator.llm_client import get_llm_status
 from backend.playbooks.registry import PlaybookRegistry
+from backend.orchestrator.llm_client import last_llm_error
 from backend.report_format import build_incident_report, render_text
 from backend.store import PlatformStore, SEED_HISTORICAL_INCIDENTS
 
@@ -1661,7 +1662,8 @@ def _present_result(inc: IncidentRecord, llm: dict[str, Any], prep: dict[str, An
     result = _build_result(inc, llm, lead_only=prep["lead_only"], reports=reports, elapsed_s=elapsed)
     if result["outcome"] == "provider_failure":
         _err(
-            f"Provider failure: {llm['provider_label']} ({llm['model']}) returned no usable response for any agent call. "
+            f"Provider failure: {llm['provider_label']} ({llm['model']}) returned no usable response for any agent call"
+            f"{': ' + _last_err if (_last_err := last_llm_error()) else ''}. "
             "Check the key and model with `nirnay doctor --test-provider`."
         )
     if args.json:
