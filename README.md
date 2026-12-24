@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
-  <img alt="NIRNAY. The alert fires where the fault isn't." src="docs/readme/hero-light.svg" width="100%">
+  <img alt="NIRNAY" src="docs/readme/hero-light.svg" width="100%">
 </picture>
 
 <br>

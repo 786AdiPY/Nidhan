@@ -36,14 +36,14 @@ def contour(y, amp, phase, w):
 
 
 def hero(t):
-    W, H, cell = 1200, 420, 26
+    W, H, cell = 1200, 340, 26
     rnd = random.Random(7)
     cols = 6 * 5 + 5
-    x0, y0 = (W - cols * cell) / 2, 62
+    x0, y0 = (W - cols * cell) / 2, (H - 9 * cell) / 2
     lines = "".join(
         f'<path d="{contour(34 + i * 46, 14 + (i % 3) * 6, i * 1.3, W)}" fill="none" class="c" '
         f'stroke="{t["accent"] if i % 4 == 1 else t["line"]}" stroke-width="1.4" opacity="{.55 if i % 4 == 1 else .8}" '
-        f'style="animation-duration:{9 + i % 4 * 3}s"/>' for i in range(9))
+        f'style="animation-duration:{9 + i % 4 * 3}s"/>' for i in range(7))
     cells, cx = [], 0
     for ch in "NIRNAY":
         for row, bits in enumerate(GLYPHS[ch]):
@@ -61,16 +61,12 @@ def hero(t):
         ".c{stroke-dasharray:420 60;animation:flow linear infinite}@keyframes flow{to{stroke-dashoffset:-960}}"
         ".s{animation:scan 5s ease-in-out 2.4s infinite;opacity:0}"
         "@keyframes scan{0%{transform:translateY(0);opacity:0}10%,90%{opacity:1}100%{transform:translateY(230px);opacity:0}}"
-        ".t{animation:up .9s ease-out 1.5s both}@keyframes up{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}"
     )
     body = (
         f'<rect width="{W}" height="{H}" rx="18" fill="{t["bg"]}"/>{lines}{"".join(cells)}'
         f'<g class="s"><rect x="{x0 - 20}" y="{y0}" width="{cols * cell + 40}" height="3" fill="{t["accent"]}"/>'
         f'<rect x="{x0 - 20}" y="{y0 - 9}" width="{cols * cell + 40}" height="21" fill="{t["accent"]}" opacity=".18"/></g>'
-        f'<g class="t" font-family="{SANS}" text-anchor="middle">'
-        f'<text x="{W / 2}" y="350" font-size="30" font-weight="600" fill="{t["ink"]}">The alert fires where the fault isn’t.</text>'
-        f'<text x="{W / 2}" y="386" font-size="17" fill="{t["mute"]}" font-family="{MONO}" letter-spacing="3">'
-        "READ-ONLY · EVIDENCE-GROUNDED · HUMAN-APPROVED</text></g>")
+    )
     return svg(W, H, body, style)
 
 
