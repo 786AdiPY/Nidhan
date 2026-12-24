@@ -72,7 +72,7 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
       <Block n={1} title="Incident detection">
         <dl className="space-y-1.5">
           {d.verdict && <Row k="Verdict"><span className={d.verdict === "False alarm" ? "text-mute" : "text-ink font-semibold"}>{d.verdict}</span></Row>}
-          <Row k="Status"><span className={STATUS_TONE[d.status] ?? ""}>{d.status}</span></Row>
+          <Row k="Detection"><span className={STATUS_TONE[d.status] ?? ""}>{d.status === "Confirmed" ? "Alert is a real incident" : d.status}</span></Row>
           <Row k="Severity">{d.severity}</Row>
           <Row k="Failure domain">{d.failure_domain}</Row>
         </dl>
