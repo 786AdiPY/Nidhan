@@ -118,6 +118,7 @@ export function App() {
   const [submissions, setSubmissions] = useState<Record<string, SubmissionPayload>>({});
 
   const sseRef = useRef<EventSource | null>(null);
+  const pendingReportRef = useRef("");
   const opsPageRef = useRef<OpsPageId>(INITIAL_ROUTE.page);
   const runIdRef = useRef("");
   const mainRef = useRef<HTMLElement | null>(null);
@@ -313,14 +314,8 @@ export function App() {
         es.close();
         sseRef.current = null;
         await refreshAll();
-        // Open the report once the run this page is showing has finished.
-        if (opsPageRef.current === "investigation" && runIdRef.current === incidentId) {
-          setActiveIncidentId(incidentId);
-          startNav(() => {
-            setReportId(incidentId);
-            setOpsPage("report");
-          });
-        }
+        // The report opens once the workflow canvas has played the run through (openFinishedRun).
+        if (opsPageRef.current === "investigation" && runIdRef.current === incidentId) pendingReportRef.current = incidentId;
       });
 
       es.onerror = async () => {
@@ -374,6 +369,16 @@ export function App() {
     }
     goTo("agent_ops", "investigation");
   }, [incidents, goTo]);
+
+  const openFinishedRun = useCallback((incidentId: string) => {
+    if (pendingReportRef.current !== incidentId) return;
+    pendingReportRef.current = "";
+    setActiveIncidentId(incidentId);
+    startNav(() => {
+      setReportId(incidentId);
+      setOpsPage("report");
+    });
+  }, []);
 
   const pitchActions = useMemo(
     () => ({
@@ -504,6 +509,7 @@ export function App() {
                       )}
                       {opsPage === "investigation" && (
                         <NewInvestigation
+                  onRunSettled={openFinishedRun}
                           run={runIncident}
                           isStreaming={isStreaming}
                           sampleBundles={sampleBundles}

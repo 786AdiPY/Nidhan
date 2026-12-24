@@ -1,32 +1,20 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Circle, Loader2, Lock, MinusCircle, ShieldAlert, XCircle } from "lucide-react";
+import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { CheckCircle2, Loader2, Lock, ShieldAlert, XCircle } from "lucide-react";
 import type { AgentEvent, IncidentRecord } from "../types";
 import { EvidencePill } from "./EvidenceBadge";
 import { describeTokens, formatDuration, hypothesisBucket, isTerminal, locatorOf, runStateLabel } from "../lib/report";
 
-/** Level 01 agents, in workflow order. Remediation/Approval are Level 02 and intentionally not tracked here. */
-const AGENTS: Array<{ key: string; label: string; role: string }> = [
-  { key: "DetectionAgent", label: "Detection", role: "Correlate abnormal signals" },
-  { key: "InvestigationAgent", label: "Investigation", role: "Retrieve evidence (read-only tools)" },
-  { key: "HypothesisGenerator", label: "Hypotheses", role: "Generate & rank root causes" },
-  { key: "ChallengerAgent", label: "Challenger", role: "Seek counter-evidence" },
-  { key: "VerifierAgent", label: "Verifier", role: "Check claims against evidence" },
-  { key: "RCAAgent", label: "Diagnosis", role: "Synthesize final diagnosis" },
+const PipelineCanvas = lazy(() => import("./PipelineCanvas"));
+
+/** Level 01 agents, in workflow order. */
+const AGENTS: Array<{ key: string; label: string }> = [
+  { key: "DetectionAgent", label: "Detection" },
+  { key: "InvestigationAgent", label: "Investigation" },
+  { key: "HypothesisGenerator", label: "Hypotheses" },
+  { key: "ChallengerAgent", label: "Challenger" },
+  { key: "VerifierAgent", label: "Verifier" },
+  { key: "RCAAgent", label: "Diagnosis" },
 ];
-
-type AgentState = "completed" | "running" | "pending" | "skipped";
-
-function agentStates(inc: IncidentRecord): Record<string, AgentState> {
-  const terminal = isTerminal(inc.status);
-  const seen = new Set(inc.events.map((e) => e.agent));
-  const out: Record<string, AgentState> = {};
-  for (const a of AGENTS) {
-    if (!terminal && inc.current_agent === a.key) out[a.key] = "running";
-    else if (seen.has(a.key)) out[a.key] = "completed";
-    else out[a.key] = terminal ? "skipped" : "pending";
-  }
-  return out;
-}
 
 const EVENT_TONE: Record<string, string> = {
   ERROR: "text-rose-400",
@@ -56,11 +44,13 @@ export function LiveExecution({
   incident,
   live,
   compact = false,
+  onFinished,
 }: {
   incident: IncidentRecord;
   /** True while the SSE stream is attached. */
   live: boolean;
   compact?: boolean;
+  onFinished?: (incidentId: string) => void;
 }) {
   const terminal = isTerminal(incident.status);
   const [now, setNow] = useState(() => Date.now());
@@ -72,7 +62,6 @@ export function LiveExecution({
     return () => window.clearInterval(id);
   }, [terminal]);
 
-  const states = useMemo(() => agentStates(incident), [incident]);
   const evidenceMap = useMemo(
     () => Object.fromEntries(incident.evidence_ledger.map((e) => [e.evidence_id, e])),
     [incident.evidence_ledger]
@@ -81,7 +70,7 @@ export function LiveExecution({
   const tokens = describeTokens(m);
   const startMs = Date.parse(incident.created_at);
   const runtime = m && terminal ? m.wall_clock_ms : Number.isFinite(startMs) ? Math.max(0, now - startMs) : NaN;
-  const activeAgent = AGENTS.find((a) => states[a.key] === "running");
+  const activeAgent = terminal ? undefined : AGENTS.find((a) => a.key === incident.current_agent);
   const events: AgentEvent[] = incident.events;
 
   const tabs = [
@@ -127,33 +116,10 @@ export function LiveExecution({
         </div>
       </div>
 
-      {/* Agent progress */}
-      <ol className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        {AGENTS.map((a, i) => {
-          const st = states[a.key];
-          return (
-            <li
-              key={a.key}
-              className={`p-3.5 rounded-xl border transition-colors ${
-                st === "running" ? "border-accent/60 bg-accent/5" : "border-line panel-inset"
-              } ${st === "skipped" ? "opacity-60" : ""}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] text-mute-3">0{i + 1}</span>
-                {st === "completed" && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
-                {st === "running" && <Loader2 className="w-4 h-4 text-accent animate-spin" />}
-                {st === "pending" && <Circle className="w-4 h-4 text-mute-3" />}
-                {st === "skipped" && <MinusCircle className="w-4 h-4 text-mute-3" />}
-              </div>
-              <div className="mt-2 text-[13px] font-semibold text-ink">{a.label}</div>
-              <div className="text-[11px] leading-snug text-mute-2">{a.role}</div>
-              <div className="mt-1.5 text-[10px] font-mono uppercase tracking-wider text-mute-3">
-                {st === "skipped" ? "not needed" : st}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      {/* Live workflow canvas */}
+      <Suspense fallback={<div className={`pc-wrap ${compact ? "h-[440px]" : "h-[560px]"} animate-pulse`} />}>
+        <PipelineCanvas incident={incident} live={live} compact={compact} onFinished={onFinished} />
+      </Suspense>
 
       {/* Honest metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">

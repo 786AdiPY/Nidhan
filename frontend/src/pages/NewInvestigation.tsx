@@ -16,7 +16,9 @@ export function NewInvestigation({
   onStartSample,
   onReset,
   onOpenReport,
+  onRunSettled,
 }: {
+  onRunSettled: (incidentId: string) => void;
   run: IncidentRecord | null;
   isStreaming: boolean;
   sampleBundles: SampleBundleItem[];
@@ -148,7 +150,7 @@ export function NewInvestigation({
               </button>
             </div>
           </div>
-          <LiveExecution incident={run} live={isStreaming} />
+          <LiveExecution incident={run} live={isStreaming} onFinished={onRunSettled} />
         </section>
       )}
 
