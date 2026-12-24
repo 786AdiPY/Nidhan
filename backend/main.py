@@ -91,7 +91,7 @@ class FlexibleIngestRequest(BaseModel):
     payload: Any
     title: Optional[str] = None
     component: Optional[str] = None
-    severity: str = "HIGH"
+    severity: str = ""
     run_async: bool = False
 
 
@@ -293,6 +293,11 @@ async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest)
         )
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Could not read the input: {explain_failure(exc)}") from exc
+    from backend.ingestion.normalizer import no_incident_signal
+
+    problem = no_incident_signal(ing_res.bundle)
+    if problem:  # rejected before an incident record exists, so it never appears in Reports
+        raise HTTPException(status_code=422, detail=problem)
     try:
         inc = store.create_and_run_incident(
             bundle=ing_res.bundle,

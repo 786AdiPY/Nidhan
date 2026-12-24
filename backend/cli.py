@@ -1048,12 +1048,19 @@ def _prepare_input(path_arg: str | None, description: str | None) -> dict[str, A
                 raise CliError(f"{path} is not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno}).") from exc
             if not isinstance(parsed, dict):
                 raise CliError(f"{path} must contain a JSON object (an incident bundle), not a {type(parsed).__name__}.")
-            if not any(k in parsed for k in (*SIGNAL_SECTIONS, *EVIDENCE_SECTIONS)):
-                warnings.append(
-                    "No recognised evidence sections (alerts, logs, metrics, changes, configs, …); "
-                    "the whole object is wrapped as one alert and one log record."
-                )
-            bundle = parse_raw_input(raw, bundle_id=path.stem.upper())
+            if any(k in parsed for k in (*SIGNAL_SECTIONS, *EVIDENCE_SECTIONS)):
+                bundle = parse_raw_input(raw, bundle_id=path.stem.upper())
+            else:  # not a NIRNAY bundle: let the format adapters read it (alert webhooks, exports, ...) instead of
+                # wrapping the whole object as a made-up HIGH alert
+                from backend.ingestion.normalizer import ingest_flexible
+
+                try:
+                    res = ingest_flexible(path)
+                except Exception as exc:
+                    raise CliError(f"Could not ingest {path}: {_safe(exc)}") from exc
+                bundle = res.bundle
+                bundle.setdefault("bundle_id", path.stem.upper())
+                warnings.extend(getattr(res, "warnings", []) or [])
         elif path.is_dir() or suffix in FLEX_INGEST_SUFFIXES:
             from backend.ingestion.normalizer import ingest_flexible
 
@@ -1646,6 +1653,12 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
     _print_preview(prep)
     if prep["errors"]:
         _err("\nInput rejected. Nothing was investigated.")
+        return EXIT_USAGE
+    from backend.ingestion.normalizer import no_incident_signal
+
+    no_signal = no_incident_signal(prep.get("bundle") or {})
+    if no_signal:  # checked before an incident is created or any model is called
+        _err(f"\nNot investigated. {no_signal}\nNo result was produced and nothing was saved.")
         return EXIT_USAGE
 
     if not llm["configured"] and not rule_based_allowed():

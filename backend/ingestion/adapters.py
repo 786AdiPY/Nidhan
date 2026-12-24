@@ -45,13 +45,22 @@ def _hash_content(text: str) -> str:
     return f"sha256:{digest}"
 
 
+_CRIT_RE = re.compile(r"\b(CRITICAL|FATAL|OOMKILLED|PANIC)\b", re.I)
+_ERR_RE = re.compile(
+    r"\b(ERRORS?|EXCEPTIONS?|TRACEBACK|FAILED|FAILURE|DENIED|REFUSED|TIMEOUT|TIMED OUT|INCORRECT|UNAUTHORIZED|FORBIDDEN)\b"
+    r"|\b(?:HTTP|STATUS|CODE|RESPONSE)[\s=:/]*(?:5\d\d|40[13]|429)\b|\b(?:5\d\d|40[13]|429)\s+(?:ERROR|UNAUTHORI[SZ]ED|FORBIDDEN|TOO MANY|INTERNAL|BAD GATEWAY|SERVICE UNAVAILABLE)\b",
+    re.I,
+)
+_WARN_RE = re.compile(r"\bWARN(ING)?\b", re.I)
+
+
 def _infer_level(text: str) -> str:
-    upper = text.upper()
-    if any(k in upper for k in ("CRITICAL", "FATAL", "OOMKILLED", "PANIC")):
+    """Level from explicit words/codes only: numbers inside data (budget=125000) are not HTTP 500s."""
+    if _CRIT_RE.search(text):
         return "CRITICAL"
-    if any(k in upper for k in ("ERROR", "EXCEPTION", "TRACEBACK", "FAILED", "DENIED", "REFUSED", "TIMEOUT", "502", "500", "403", "401", "429")):
+    if _ERR_RE.search(text):
         return "ERROR"
-    if "WARN" in upper:
+    if _WARN_RE.search(text):
         return "WARN"
     return "INFO"
 

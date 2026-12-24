@@ -505,6 +505,11 @@ class AgentOrchestrator:
                     }
                     for pb in self.registry.list_all()
                 ]
+                from backend.ingestion.normalizer import no_incident_signal
+
+                no_signal = no_incident_signal(sanitized_bundle)
+                if no_signal:  # nothing in the input points at a failure: no model call, nothing invented
+                    raise NotAnIncidentError(no_signal)
                 llm_det, pt_det, ct_det, meas_det = llm_detection_agent(
                     config,
                     bundle_summary={

@@ -242,3 +242,16 @@ def test_upload_parse_error_returns_reason_not_bare_500(monkeypatch):
     monkeypatch.setattr(ingestion.FlexibleIngestor, "ingest", boom)
     r = TestClient(M.app).post("/api/incidents/ingest-flexible", json={"payload": {"x": 1}})
     assert r.status_code == 422 and "not a text file" in r.json()["detail"]
+
+
+def test_structured_data_with_no_failure_signal_is_rejected_before_any_model_call():
+    from backend.ingestion.normalizer import ingest_flexible, no_incident_signal
+
+    junk = {"generated": "2026-09-12", "projects": [{"id": "PRJ-101", "status": "active", "budget_nzd": 125000}]}
+    b = ingest_flexible(junk).bundle
+    assert no_incident_signal(b)  # 125000 is not an HTTP 500, and nobody raised an alert
+    assert all(a.get("severity") != "HIGH" for a in b["alerts"] if a.get("synthesized"))
+    complaint = ingest_flexible("The revenue dashboard looks off since this morning").bundle
+    assert no_incident_signal(complaint) is None  # free text always reaches the detection agent
+    real = ingest_flexible("2026-12-24T02:10:00Z ERROR [loader] HTTP 500 from upstream").bundle
+    assert no_incident_signal(real) is None

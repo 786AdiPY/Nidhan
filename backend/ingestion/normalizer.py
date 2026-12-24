@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import json
 import zipfile
 from dataclasses import dataclass, field
@@ -62,7 +64,7 @@ class FlexibleIngestor:
         incident_id: str = "",
         title: str | None = None,
         component: str | None = None,
-        severity: str = "HIGH",
+        severity: str = "",
         enable_redaction: bool = True,
     ) -> IngestionResult:
         warnings: list[str] = []
@@ -324,7 +326,7 @@ class FlexibleIngestor:
                     or {
                         "timestamp": r.event_time,
                         "component": r.component,
-                        "severity": r.metadata.get("severity") or severity,
+                        "severity": r.metadata.get("severity") or severity or "HIGH",
                         "message": r.content,
                         "sla_breach": r.metadata.get("sla_breach"),  # None = not stated
                     }
@@ -406,7 +408,11 @@ class FlexibleIngestor:
                     "alert_id": "ALT-INGEST-1",
                     "timestamp": primary.event_time,
                     "component": comp_guess,
-                    "severity": severity,
+                    # nobody raised this alert: its severity is what the evidence shows, not an assumed HIGH
+                    "severity": severity or {"CRITICAL": "CRITICAL", "ERROR": "HIGH", "WARN": "MEDIUM"}.get(
+                        str(primary.metadata.get("severity") or primary.metadata.get("level") or "").upper(), "LOW"
+                    ),
+                    "synthesized": True,
                     "message": title or primary.content.splitlines()[0][:240],
                     "sla_breach": None,  # not stated in the input, so unknown (never inferred from severity)
                     "derived_from": primary.evidence_id or primary.source_locator,
@@ -427,8 +433,56 @@ class FlexibleIngestor:
             "metadata": {"dependencies": deps, "ingested_at": utc_now_iso()},
             "normalized_records": [r.model_dump() for r in records],
             "ingestion_warnings": warnings,
+            "incident_signals": _incident_signals(records, alerts, changes, configs),
         }
         return bundle
+
+
+_FAILURE_WORDS = re.compile(
+    r"\b(fail(s|ed|ing|ure)?|error|broken|down|outage|missing|late|delay(ed)?|stale|lag|wrong|incorrect|drop(ped)?|"
+    r"lost|stuck|slow|timeout|timed out|crash(ed)?|not (working|loading|updating|built)|stopped|duplicate[sd]?|"
+    r"spike|anomal\w*|degraded|unavailable|alert|incident|exception)\b",
+    re.I,
+)
+
+
+def _incident_signals(records: list[Any], alerts: list[dict[str, Any]], changes: list[Any], configs: list[Any]) -> dict[str, int]:
+    """Count what in the input actually points at a failure. All zero means the input names no problem at all, so
+    there is nothing to investigate (checked before any model call)."""
+    levels = [str(r.metadata.get("severity") or r.metadata.get("level") or "").upper() for r in records]
+    text_records = [r for r in records if r.source_type in {"ticket", "tickets", "logs"}]
+    return {
+        "alerts_in_input": sum(1 for a in alerts if not a.get("synthesized")),
+        "error_or_warning_records": sum(1 for lv in levels if lv in {"CRITICAL", "ERROR", "WARN", "WARNING"}),
+        "metrics": sum(1 for r in records if r.source_type == "metrics"),
+        "changes": len(changes) + len(configs),
+        "failure_words": sum(1 for r in text_records if _FAILURE_WORDS.search(r.content or "")),
+        # free text (tickets, descriptions) is never blocked here: the detection agent judges vague complaints
+        "free_text_records": sum(1 for r in records if r.source_type in {"ticket", "tickets"}),
+    }
+
+
+def no_incident_signal(bundle: dict[str, Any]) -> str | None:
+    """Plain reason when an ingested input names no problem at all; None when there is something to investigate."""
+    sig = bundle.get("incident_signals")
+    if not isinstance(sig, dict):  # a native bundle: count the same signals from its sections
+        level = lambda x: str(x.get("level") or x.get("severity") or "").upper() if isinstance(x, dict) else ""
+        logs = bundle.get("logs") or []
+        sig = {
+            "alerts_in_input": sum(1 for a in bundle.get("alerts") or [] if isinstance(a, dict) and not a.get("synthesized")),
+            "error_or_warning_records": sum(1 for x in logs if level(x) in {"CRITICAL", "ERROR", "WARN", "WARNING"})
+            + sum(1 for x in logs if isinstance(x, str) and _FAILURE_WORDS.search(x)),
+            "metrics": len(bundle.get("metrics") or []),
+            "changes": len(bundle.get("changes") or bundle.get("git_diffs") or []) + len(bundle.get("configs") or []),
+            "free_text_records": len(bundle.get("tickets") or []) + (1 if str(bundle.get("description") or "").strip() else 0),
+            "other_sections": sum(1 for k in ("execution_history", "kubernetes", "k8s", "source_data_samples") if bundle.get(k)),
+        }
+    if any(int(v or 0) > 0 for v in sig.values()):
+        return None
+    return (
+        "This input does not look like an incident: it contains no alert, error or warning, metric, change, or "
+        "description of something failing. Provide alerts, error logs, metrics, changes or a description of what is failing."
+    )
 
 
 def ingest_flexible(
@@ -437,7 +491,7 @@ def ingest_flexible(
     incident_id: str = "",
     title: str | None = None,
     component: str | None = None,
-    severity: str = "HIGH",
+    severity: str = "",
 ) -> IngestionResult:
     return FlexibleIngestor().ingest(
         payload,
