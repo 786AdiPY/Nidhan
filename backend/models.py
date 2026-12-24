@@ -112,6 +112,10 @@ class Hypothesis(BaseModel):
     challenger_notes: list[str] = Field(default_factory=list)
     verifier_notes: list[str] = Field(default_factory=list)
     created_at_loop: int = 1
+    # Evidence-backed reporting: what the records literally say vs. what is inferred or still unchecked.
+    observed_facts: list[str] = Field(default_factory=list)
+    unverified_assumptions: list[str] = Field(default_factory=list)
+    requires_verification: bool = False  # true => never promoted to VERIFIED without direct confirming evidence
 
 
 class TimelineEvent(BaseModel):
@@ -265,6 +269,7 @@ class RunMetrics(BaseModel):
     budget_max_tool_calls: int = 40
     budget_max_loops: int = 3
     budget_stop_reason: Optional[str] = None
+    evidence_per_loop: list[int] = Field(default_factory=list)  # new evidence items gained in each investigation loop
 
 
 class ApprovalDecisionRecord(BaseModel):

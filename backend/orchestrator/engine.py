@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import time
 import uuid
 from typing import Any, Callable, Optional
@@ -8,6 +9,7 @@ from typing import Any, Callable, Optional
 from backend.discovery import EvidenceDiscovery
 from backend.guardrails import (
     compute_diagnosis_confidence,
+    detect_prompt_injection,
     enforce_cited_claims,
     redact_structure,
 )
@@ -295,7 +297,11 @@ class AgentOrchestrator:
         incident.first_affected_component = first_affected
 
         # Build sanitized signal/log corpus for failure-class scoring (zero hardcoding to IDs or table names)
-        initial_logs = " ".join(str(l.get("message", "")) for l in (sanitized_bundle.get("logs") or [])[:12])
+        initial_logs = " ".join(
+            str(l.get("message", ""))
+            for l in (sanitized_bundle.get("logs") or [])[:12]
+            if not detect_prompt_injection(str(l.get("message", "")), enabled=True)
+        )
         alert_text = " ".join(f"{a.get('component', '')} {a.get('message', '')}" for a in alerts)
         k8s_raw = sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s") or {}
         k8s_tokens: list[str] = []
@@ -652,7 +658,9 @@ class AgentOrchestrator:
                 return f"Tool-call budget cap reached ({len(incident.tool_calls)} >= {config.max_tool_calls_per_incident})"
             return None
 
+        evidence_per_loop: list[int] = []
         while True:
+            loop_new_evidence = 0
             cap_hit = check_budget_cap()
             if cap_hit:
                 budget_stop_reason = cap_hit
@@ -738,6 +746,7 @@ class AgentOrchestrator:
                         existing_hashes.add(key)
                         incident.evidence_ledger.append(item)
                         new_items.append(item)
+                loop_new_evidence += len(new_items)
                 if new_items:
                     self.discovery.index_incident(incident.incident_id, incident.evidence_ledger, deps)
                     if self.memory is not None:
@@ -781,7 +790,7 @@ class AgentOrchestrator:
                 agent="InvestigationAgent",
                 phase="INVESTIGATION",
                 event_type="STAGE_COMPLETED",
-                message=f"Loop {incident.current_loop} collected {len(incident.evidence_ledger)} total evidence items and {len(incident.timeline)} timeline events.",
+                message=f"Loop {incident.current_loop} gained {loop_new_evidence} new evidence item(s); {len(incident.evidence_ledger)} total and {len(incident.timeline)} timeline events.",
             )
 
             # 3. HYPOTHESIS GENERATOR AGENT
@@ -980,6 +989,23 @@ class AgentOrchestrator:
                         f"Policy hook requires >= {float(req_thresh):.0%} confidence (actual {verification_confidence:.0%})"
                     )
 
+            evidence_per_loop.append(loop_new_evidence)
+            if should_loop and incident.current_loop >= 2 and loop_new_evidence == 0:
+                # Progress stalled: a further loop would repeat the same retrievals.
+                should_loop = False
+                budget_stop_reason = (
+                    f"Investigation stalled: loop {incident.current_loop} gained no new evidence "
+                    f"(new evidence per loop: {evidence_per_loop}); stopped instead of repeating retrievals."
+                )
+                self._emit_event(
+                    incident,
+                    agent="VerifierAgent",
+                    phase="VERIFICATION",
+                    event_type="VERIFICATION",
+                    message=f"Stopping: loop {incident.current_loop} produced no new evidence (per loop: {evidence_per_loop}).",
+                    details={"evidence_per_loop": list(evidence_per_loop), "stalled": True},
+                )
+
             if should_loop and incident.current_loop < config.max_investigation_loops:
                 incident.current_loop += 1
                 self._emit_audit(
@@ -1031,6 +1057,12 @@ class AgentOrchestrator:
             missing_evidence=missing_evidence,
             config=config,
         )
+        lead_for_gap = incident.hypotheses[0] if incident.hypotheses else None
+        if lead_for_gap is not None and lead_for_gap.requires_verification and lead_for_gap.status != "VERIFIED":
+            for gap in lead_for_gap.unverified_assumptions:
+                gap_txt = f"To verify: {gap}"
+                if gap_txt not in rca.missing_evidence:
+                    rca.missing_evidence.append(gap_txt)
 
         # Primary LLM synthesis & remediation when configured + API key present (strict pre-LLM redaction)
         used_llm_rca = False
@@ -1228,6 +1260,7 @@ class AgentOrchestrator:
             budget_max_tool_calls=config.max_tool_calls_per_incident,
             budget_max_loops=config.max_investigation_loops,
             budget_stop_reason=budget_stop_reason,
+            evidence_per_loop=list(evidence_per_loop),
         )
         incident.metrics = metrics
 
@@ -1596,6 +1629,13 @@ class AgentOrchestrator:
         change_items.sort(key=lambda e: (e.timestamp, upstream_rank.get(e.component, 50)))
         failure_items.sort(key=lambda e: (e.timestamp, upstream_rank.get(e.component, 50)))
 
+        # Evidence-pattern hypotheses (credential mismatch after rotation) come first; they are never auto-verified.
+        hypotheses.extend(self._credential_hypotheses(playbook, clean_evidence, loop_num))
+        if hypotheses:
+            # Evidence already explained by the credential hypothesis is not re-labelled as a "change" candidate
+            used_ids = {eid for h in hypotheses if h.requires_verification for eid in h.supporting_evidence_ids}
+            change_items = [e for e in change_items if e.evidence_id not in used_ids]
+
         # Candidate 1: Evidence-anchored causal change + downstream failure hypothesis
         if change_items:
             lead_change = change_items[0]
@@ -1608,7 +1648,7 @@ class AgentOrchestrator:
             comp = lead_change.component or (failure_items[0].component if failure_items else "upstream_component")
             hypotheses.append(
                 Hypothesis(
-                    hypothesis_id="H-1",
+                    hypothesis_id=f"H-{len(hypotheses) + 1}",
                     title=f"Upstream {lead_change.source_type.replace('_', ' ')} in '{comp}' triggered {playbook.name}",
                     description=f"Retrieved evidence {lead_change.evidence_id} ({lead_change.title}) propagated downstream along dependency chain to cause observed failures.",
                     suspected_component=comp,
@@ -1676,6 +1716,123 @@ class AgentOrchestrator:
 
         return hypotheses
 
+    _AUTH_FAIL_RE = re.compile(
+        r"incorrect username or password|authentication failed|auth(?:entication)? failure|invalid (?:credentials|password|token)"
+        r"|login failed|access denied|unauthorized|permission denied|\b390100\b|\b401\b",
+        re.I,
+    )
+    _ROTATION_RE = re.compile(
+        r"\b(?:rotat\w*|reset|regenerat\w*)\b.{0,50}\b(?:password|credential|secret|token|api key)\b"
+        r"|\b(?:password|credential|secret|token|api key)\b.{0,50}\b(?:rotat\w*|reset|regenerat\w*)\b",
+        re.I,
+    )
+    _SECRET_AGE_RE = re.compile(r"secret.{0,80}last (?:updated|rotated|modified)|last (?:updated|rotated|modified).{0,60}secret", re.I)
+    _SLOW_RE = re.compile(r"\b(?:slow|slowness|latency|outage|degraded|down)\b", re.I)
+    _HEALTHY_RE = re.compile(r"\b(?:operational|healthy|all systems|no incident)\b", re.I)
+
+    @staticmethod
+    def _fact(e: EvidenceItem) -> str:
+        return f"{e.evidence_id} ({e.timestamp or 'time unknown'}, {e.component}): {' '.join(e.content.split())[:110]}"
+
+    def _credential_hypotheses(
+        self, playbook: PlaybookDefinition, clean_evidence: list[EvidenceItem], loop_num: int
+    ) -> list[Hypothesis]:
+        """
+        Credential mismatch: authentication failures + a credential rotation and/or a secret older than that rotation.
+        Built only from retrieved evidence. It stays a hypothesis (requires_verification) because nothing retrieved
+        shows what the consuming service's secret actually contains.
+        """
+        failures = [
+            e for e in clean_evidence
+            if e.source_type in {"logs", "metadata"} and e.title.upper().startswith(("[ERROR]", "[CRITICAL]", "PIPELINE RUN"))
+            and self._AUTH_FAIL_RE.search(e.content)
+        ]
+        if not failures:
+            return []
+        failures.sort(key=lambda e: e.timestamp)
+        first_fail = failures[0]
+        rotations = [
+            e for e in clean_evidence
+            if e.source_type in {"logs", "config", "ticket", "metadata", "cloud_status"}
+            and self._ROTATION_RE.search(e.content) and e.evidence_id != first_fail.evidence_id
+            and not self._AUTH_FAIL_RE.search(e.content)
+        ]
+        secrets = [e for e in clean_evidence if e.source_type == "config" and self._SECRET_AGE_RE.search(e.content)]
+        if not rotations and not secrets:
+            return []
+
+        before = [r for r in rotations if not r.timestamp or not first_fail.timestamp or r.timestamp <= first_fail.timestamp]
+        rotation = max(before, key=lambda e: e.timestamp) if before else None
+        secret = secrets[0] if secrets else None
+        stale = bool(secret and rotation and secret.timestamp and rotation.timestamp and secret.timestamp < rotation.timestamp)
+
+        consumer = (secret.component if secret and secret.component not in {"", "unknown"} else first_fail.component) or "unknown"
+        m_name = re.search(r"secret\s+['\"“]?([\w\-./]+)", secret.content, re.I) if secret else None
+        secret_name = m_name.group(1) if m_name else "the credential secret"
+
+        facts = [self._fact(e) for e in ([rotation] if rotation else []) + ([secret] if secret else []) + failures[:2]]
+        assumptions: list[str] = []
+        if stale:
+            assumptions.append(
+                f"'{consumer}' still presents the pre-rotation credential because secret '{secret_name}' "
+                f"(last updated {secret.timestamp[:10]}) was not updated after the rotation ({rotation.timestamp})."
+            )
+        else:
+            assumptions.append(f"The credential '{consumer}' presents is no longer the one accepted by the target system.")
+        verify_gap = (
+            f"Whether '{consumer}' actually mounts the old value of secret '{secret_name}' "
+            f"(read-only secret version/age check, without reading the secret value)"
+        )
+
+        sup = [e.evidence_id for e in ([rotation] if rotation else []) + ([secret] if secret else []) + failures[:2]]
+        conf = 0.45 + 0.10 + (0.10 if rotation else 0) + (0.10 if secret else 0) + (0.08 if stale else 0)
+        out = [
+            Hypothesis(
+                hypothesis_id="H-1",
+                title=f"Credential mismatch: '{consumer}' likely uses a credential that no longer matches the one rotated at the source",
+                description=(
+                    "HYPOTHESIS — NOT VERIFIED. Observed: " + "; ".join(facts) +
+                    f". Inferred: {assumptions[0]} Still unverified: {verify_gap}."
+                ),
+                suspected_component=consumer,
+                failure_class_id=playbook.class_id,
+                status="OPEN",
+                confidence=round(min(0.72, conf), 2),
+                supporting_evidence_ids=list(dict.fromkeys(sup)),
+                created_at_loop=loop_num,
+                observed_facts=facts,
+                unverified_assumptions=[verify_gap] + assumptions,
+                requires_verification=True,
+            )
+        ]
+
+        slow = [e for e in clean_evidence if e.source_type in {"ticket", "logs"} and self._SLOW_RE.search(e.content)
+                and not self._AUTH_FAIL_RE.search(e.content) and not self._HEALTHY_RE.search(e.content)]
+        healthy = [e for e in clean_evidence if self._HEALTHY_RE.search(e.content) and e.source_type in {"logs", "cloud_status", "ticket"}]
+        if slow:
+            out.append(
+                Hypothesis(
+                    hypothesis_id="H-2",
+                    title="Warehouse/dependency slowness or outage (suggested in the report)",
+                    description=(
+                        f"Reporter suggestion ({slow[0].evidence_id}) that the target system was slow. Challenged: the logged error is an "
+                        f"authentication failure ({first_fail.evidence_id}), not a timeout or latency symptom"
+                        + (f", and a status signal reports normal operation ({healthy[0].evidence_id})." if healthy else ".")
+                    ),
+                    suspected_component=slow[0].component if slow[0].component not in {"", "unknown"} else consumer,
+                    failure_class_id=playbook.class_id,
+                    status="OPEN",
+                    confidence=0.25,
+                    supporting_evidence_ids=[slow[0].evidence_id],
+                    contradicting_evidence_ids=list(dict.fromkeys([first_fail.evidence_id] + [h.evidence_id for h in healthy[:1]])),
+                    challenger_notes=["Pre-challenged: the reported symptom (authentication error) does not match a latency/outage explanation."],
+                    created_at_loop=loop_num,
+                    observed_facts=[self._fact(slow[0])],
+                    unverified_assumptions=["Reporter hearsay; no latency or outage evidence was retrieved."],
+                )
+            )
+        return out
+
     def _challenge_hypotheses(
         self,
         hypotheses: list[Hypothesis],
@@ -1700,8 +1857,8 @@ class AgentOrchestrator:
         injection_items = [e for e in evidence if e.prompt_injection_detected]
 
         for idx, h in enumerate(hypotheses):
-            notes: list[str] = []
-            contradictions: list[str] = []
+            notes: list[str] = list(h.challenger_notes)
+            contradictions: list[str] = list(h.contradicting_evidence_ids)
 
             # 1. Temporal check: did suspected change occur AFTER earliest failure?
             change_evs = [ev_by_id[eid] for eid in h.supporting_evidence_ids if eid in ev_by_id and ev_by_id[eid].source_type in {"git_diff", "config", "cloud_status"}]
@@ -1755,6 +1912,8 @@ class AgentOrchestrator:
             else:
                 h.status = "SUPPORTED"
                 h.confidence = round(min(0.93, h.confidence + 0.06), 2)
+            if h.requires_verification:
+                h.confidence = min(h.confidence, 0.72)  # an unverified hypothesis never reads as certain
 
         hypotheses.sort(key=lambda x: (x.status == "SUPPORTED", x.confidence), reverse=True)
 
@@ -1769,21 +1928,24 @@ class AgentOrchestrator:
     ) -> tuple[float, ConfidenceBreakdown, float, int, list[str], bool]:
         """Verifier evaluates evidence coverage, conflicts, applies explicit confidence formula, and decides whether to loop."""
         source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
-        expected_pillars = {"logs", "metrics", "metadata"}
+        credential_case = bool(hypotheses and hypotheses[0].requires_verification)
+        # Credential/auth failures are diagnosed from logs + the secret/rotation record; latency metrics and
+        # pipeline-run metadata are not evidence they could ever produce, so they are not reported as "missing".
+        expected_pillars = {"logs"} if credential_case else {"logs", "metrics", "metadata"}
         causal_pillars = {"git_diff", "config", "cloud_status", "source_data"}
 
         pillar_hits = len(expected_pillars & source_types_present)
         has_causal_pillar = bool(causal_pillars & source_types_present)
         has_lineage = "lineage" in source_types_present
 
-        total_expected = 5.0  # logs, metrics, metadata, causal_change/source, lineage
+        total_expected = 3.0 if credential_case else 5.0  # logs[, metrics, metadata], causal_change/source, lineage
         achieved = pillar_hits + (1.0 if has_causal_pillar else 0.0) + (1.0 if has_lineage else 0.0)
         coverage = round(min(1.0, achieved / total_expected), 2)
 
         missing: list[str] = []
         if "logs" not in source_types_present:
             missing.append("Missing component error/execution logs around failure window")
-        if "metrics" not in source_types_present:
+        if "metrics" not in source_types_present and not credential_case:
             missing.append("Missing resource or latency metric series vs baseline")
         if not has_causal_pillar:
             missing.append("Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger")
@@ -1791,7 +1953,7 @@ class AgentOrchestrator:
             missing.append("Missing upstream/downstream dependency lineage metadata")
 
         lead = hypotheses[0] if hypotheses else None
-        conflicting_count = sum(len(h.contradicting_evidence_ids) for h in hypotheses)
+        conflicting_count = sum(len(h.contradicting_evidence_ids) for h in hypotheses if h.status != "REFUTED")
         lead_conflicts = len(lead.contradicting_evidence_ids) if lead else 0
 
         conf, breakdown = compute_diagnosis_confidence(
@@ -1805,7 +1967,17 @@ class AgentOrchestrator:
         )
 
         if lead:
-            if conf >= config.confidence_escalation_threshold and lead_conflicts == 0 and len(lead.supporting_evidence_ids) >= 2:
+            if lead.requires_verification:
+                conf = min(conf, 0.74)
+                if conf >= config.confidence_escalation_threshold and lead_conflicts == 0 and len(lead.supporting_evidence_ids) >= 2:
+                    lead.status = "SUPPORTED"
+                    lead.verifier_notes.append(
+                        "Consistent with the retrieved evidence but NOT verified: " + "; ".join(lead.unverified_assumptions[:2])
+                    )
+                else:
+                    lead.status = "INCONCLUSIVE"
+                    lead.verifier_notes.append(f"Marked INCONCLUSIVE (conf={conf:.2f}, conflicts={lead_conflicts}).")
+            elif conf >= config.confidence_escalation_threshold and lead_conflicts == 0 and len(lead.supporting_evidence_ids) >= 2:
                 lead.status = "VERIFIED"
                 lead.verifier_notes.append(f"Verified with {len(lead.supporting_evidence_ids)} grounded evidence citations and {coverage:.0%} source coverage.")
             else:
@@ -1873,6 +2045,17 @@ class AgentOrchestrator:
                 + (f"Detected {conflicting_count} conflicting signal(s). " if conflicting_count else "")
                 + f"Missing: {', '.join(missing_evidence) or 'corroborating causal diff/logs'}."
             )
+        elif lead_h is not None and lead_h.requires_verification:
+            root_cause_desc = (
+                f"Leading hypothesis (not yet verified): {lead_h.title}. "
+                f"Observed: {'; '.join(lead_h.observed_facts[:3])}. "
+                f"Not yet verified: {lead_h.unverified_assumptions[0] if lead_h.unverified_assumptions else 'the causal link'}."
+            )
+            summary_one_liner = f"Likely credential mismatch on '{root_comp}' ({confidence:.0%} confidence) — hypothesis, verification pending."
+            uncertainty_rationale = (
+                "The evidence is consistent with the hypothesis but does not prove it: "
+                + "; ".join(lead_h.unverified_assumptions[:2])
+            )
         else:
             causal_snippets = "; ".join(f"{e.evidence_id} ({e.title})" for e in lead_ev_objs[:3])
             root_cause_desc = (
@@ -1909,7 +2092,8 @@ class AgentOrchestrator:
         lineage_ev_ids = [e.evidence_id for e in clean_evidence if e.source_type == "lineage"][:1]
         raw_claims = [
             (f"Symptom manifested on {symptom_comp}: {symptom_msgs[:120]}", alert_ev_ids or lead_ev_ids[:2], "VERIFIED" if alert_ev_ids else "WEAK"),
-            (f"Primary diagnostic assessment on {root_comp}: {root_cause_desc[:140]}", lead_ev_ids, "CONFLICTING" if conflicting_count > 0 else ("WEAK" if is_uncertain else "VERIFIED")),
+            (f"Primary diagnostic assessment on {root_comp}: {root_cause_desc[:140]}", lead_ev_ids,
+             "CONFLICTING" if conflicting_count > 0 else ("WEAK" if (is_uncertain or (lead_h is not None and lead_h.requires_verification)) else "VERIFIED")),
             (f"Downstream blast radius covers {', '.join(blast_radius) or symptom_comp}", lineage_ev_ids or alert_ev_ids or lead_ev_ids[:1], "VERIFIED" if (lineage_ev_ids or alert_ev_ids) else "WEAK"),
         ]
         claim_checks, rejected_claims = enforce_cited_claims(raw_claims, evidence, check_support=True)
@@ -2084,6 +2268,34 @@ class AgentOrchestrator:
                     "Re-run InvestigationAgent once missing data sources are attached.",
                 ],
                 rollback_considerations=["No system change proposed; zero rollback required."],
+                evidence_ids=ev_ids,
+            )
+
+        lead_hyp = incident.hypotheses[0] if incident.hypotheses else None
+        if lead_hyp is not None and lead_hyp.requires_verification and lead_hyp.status != "VERIFIED":
+            comp = rca.root_cause_component
+            return RemediationRecommendation(
+                fix_type="config_change",
+                title=f"Verify the credential mismatch on {comp}, then refresh its secret (NOT APPLIED)",
+                target_repository_or_system=comp,
+                target_file_or_resource="kubernetes secret (consumer credential)",
+                minimal_change_description=(
+                    "Step 1 (read-only): " + (lead_hyp.unverified_assumptions[0] if lead_hyp.unverified_assumptions else "confirm the mismatch") + ". "
+                    "Step 2 (only if confirmed, after human approval): update the secret through the approved secret-management workflow and restart the consumer."
+                ),
+                proposed_diff=(
+                    "# PROPOSED NON-APPLIED ACTION (verify first, review only)\n"
+                    "# 1. Compare the consumer's secret version/age against the credential rotation time (do not read or paste secret values).\n"
+                    "# 2. If it predates the rotation: refresh the secret via the secret manager, then restart the consumer.\n"
+                    "# No credential value appears in this proposal."
+                ),
+                impacted_components=rca.blast_radius_components or [rca.first_affected_component],
+                risks=["Refreshing a secret before confirming the mismatch could mask the real fault or lock the account."],
+                validation_steps=[
+                    "Confirm secret age/version against the rotation timestamp (read-only).",
+                    f"After any approved change, confirm authentication errors stop on '{comp}' and the dependent table refreshes.",
+                ],
+                rollback_considerations=["Restore the previous secret version from the secret manager's history."],
                 evidence_ids=ev_ids,
             )
 

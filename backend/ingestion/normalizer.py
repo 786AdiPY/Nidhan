@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.guardrails import detect_prompt_injection, redact_sensitive_text
+from backend.ingestion import textparse as tp
 from backend.ingestion.adapters import (
     CsvTelemetryAdapter,
     EvidenceAdapter,
@@ -389,19 +390,30 @@ class FlexibleIngestor:
                 )
 
         if not alerts and records:
-            primary = next((r for r in records if r.metadata.get("severity") in {"CRITICAL", "ERROR"}), records[0])
+            # Prefer the earliest error the input itself reports; never an injected/untrusted instruction line.
+            err_logs = [r for r in records if r.source_type == "logs" and r.metadata.get("severity") in {"CRITICAL", "ERROR"}
+                        and not r.metadata.get("prompt_injection_detected")]
+            err_logs.sort(key=lambda r: r.event_time)
+            primary = err_logs[0] if err_logs else next(
+                (r for r in records if r.metadata.get("severity") in {"CRITICAL", "ERROR"}), records[0]
+            )
+            dominant = tp.dominant_error_component([(r.component, str(r.metadata.get("level") or "")) for r in records if r.source_type == "logs"])
+            comp_guess = component or dominant or (primary.component if primary.component != "unknown" else "")
+            if not comp_guess:
+                comp_guess = next((r.component for r in records if r.component not in {"unknown", ""}), "ingested-service")
             alerts.append(
                 {
                     "alert_id": "ALT-INGEST-1",
                     "timestamp": primary.event_time,
-                    "component": component or (primary.component if primary.component != "unknown" else "ingested-service"),
+                    "component": comp_guess,
                     "severity": severity,
-                    "message": title or primary.content[:240],
+                    "message": title or primary.content.splitlines()[0][:240],
                     "sla_breach": severity in {"CRITICAL", "HIGH", "SEV1", "SEV2"},
+                    "derived_from": primary.evidence_id or primary.source_locator,
                 }
             )
 
-        inferred_title = title or (alerts[0].get("message", "")[:140] if alerts else "Normalized Incident Bundle")
+        inferred_title = title or str(alerts[0].get("title") or "") or (alerts[0].get("message", "")[:140] if alerts else "Normalized Incident Bundle")
         bundle = {
             "title": inferred_title,
             "alerts": alerts,

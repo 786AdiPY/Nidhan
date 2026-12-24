@@ -122,7 +122,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Authentication, Permissions, Connectivity",
         description="Expired service-account tokens, IAM role revocation, VPC firewall blocks, TLS/DNS errors, or 401/403 denials.",
         version="1.1.0",
-        signal_keywords=["401", "403", "permission", "iam", "unauthorized", "forbidden", "token", "expired", "credential", "service account", "firewall", "vpc", "dns", "tls", "access denied"],
+        signal_keywords=["401", "403", "permission", "iam", "unauthorized", "forbidden", "token", "expired", "credential", "service account", "firewall", "vpc", "dns", "tls", "access denied", "password", "incorrect username", "authentication failed", "login failed", "invalid credentials", "rotated", "rotation", "secret", "authentication"],
         preferred_tools=["query_logs", "check_cloud_status", "fetch_config_history", "read_git_diff", "trace_lineage"],
         diagnostic_checks=[
             "Inspect authentication/authorization failure codes and target principal",

@@ -10,6 +10,7 @@ from typing import Any, Iterable, Protocol
 
 import yaml
 
+from backend.ingestion import textparse as tp
 from backend.models import NormalizedEvidenceRecord, utc_now_iso
 
 _ISO_TS_RE = re.compile(
@@ -545,6 +546,58 @@ class YamlConfigAdapter:
         seq = 0
         for idx, doc in enumerate(docs):
             seq += 1
+            if isinstance(doc, list) and doc and all(isinstance(it, dict) for it in doc):
+                for j, it in enumerate(doc, start=1):
+                    when = _yaml_ts(it.get("timestamp") or it.get("time"), now)
+                    comp = str(it.get("component") or it.get("service") or source.default_component)
+                    is_change = "diff" in it or ("file" in it and ("summary" in it or "commit_id" in it))
+                    raw = {k: (_yaml_ts(v, "") if hasattr(v, "isoformat") else v) for k, v in it.items()}
+                    raw["timestamp"] = when
+                    raw["component"] = comp
+                    text_body = str(it.get("diff") or it.get("summary") or yaml.safe_dump(it, sort_keys=False)).strip()
+                    records.append(
+                        _make_record(
+                            seq=seq * 100 + j,
+                            incident_id=source.incident_id,
+                            source_name=source.name,
+                            source_type="git_diff" if is_change else "config",
+                            source_locator={"file": file_label, "document_index": idx, "item_index": j},
+                            event_time=when,
+                            ingested_at=now,
+                            component=comp,
+                            content=(f"{it['summary']}\n{text_body}" if is_change and it.get("summary") and it.get("diff") else text_body),
+                            metadata={"raw": raw},
+                        )
+                    )
+                continue
+            if isinstance(doc, dict) and "message" in doc and ("severity" in doc or "title" in doc):
+                when = _yaml_ts(doc.get("timestamp") or doc.get("time"), now)
+                comp = str(doc.get("component") or doc.get("service") or source.default_component)
+                sev = str(doc.get("severity") or "HIGH").upper()
+                alert = {
+                    "alert_id": str(doc.get("alert_id") or f"ALT-{source.name}"),
+                    "timestamp": when,
+                    "component": comp,
+                    "severity": sev,
+                    "message": str(doc["message"]),
+                    "title": str(doc.get("title") or ""),
+                    "sla_breach": bool(doc.get("sla_breach", sev in {"CRITICAL", "HIGH", "SEV1", "SEV2"})),
+                }
+                records.append(
+                    _make_record(
+                        seq=seq,
+                        incident_id=source.incident_id,
+                        source_name=source.name,
+                        source_type="alert",
+                        source_locator={"file": file_label, "document_index": idx},
+                        event_time=when,
+                        ingested_at=now,
+                        component=comp,
+                        content=alert["message"],
+                        metadata={"raw": alert, "severity": sev},
+                    )
+                )
+                continue
             if isinstance(doc, dict):
                 if any(k in doc for k in ("alerts", "logs", "metrics", "configs", "changes", "execution_history", "dependencies")):
                     sub_src = IngestionSource(
@@ -620,6 +673,23 @@ class CsvTelemetryAdapter:
             )
             ts = str(clean_row.get("timestamp") or clean_row.get("time") or clean_row.get("event_time") or now)
 
+            if "upstream" in clean_row and "downstream" in clean_row:
+                up, down = str(clean_row["upstream"]), str(clean_row["downstream"])
+                records.append(
+                    _make_record(
+                        seq=idx,
+                        incident_id=source.incident_id,
+                        source_name=source.name,
+                        source_type="lineage",
+                        source_locator={"file": file_label, "row_number": idx, "line_number": idx + 1},
+                        event_time=now,
+                        ingested_at=now,
+                        component=down,
+                        content=f"{up} feeds {down}",
+                        metadata={"upstream": up, "downstream": down, "relationship": str(clean_row.get("relationship") or "feeds")},
+                    )
+                )
+                continue
             if "metric_name" in clean_row or "metric" in clean_row or ("value" in clean_row and "baseline" in clean_row):
                 mname = str(clean_row.get("metric_name") or clean_row.get("metric") or "metric")
                 val = clean_row.get("value")
@@ -757,8 +827,103 @@ class RepositoryDiffAdapter:
         ]
 
 
+def _yaml_ts(v: Any, fallback: str) -> str:
+    """YAML turns unquoted ISO timestamps into datetime objects; render them back as ISO-8601 'Z' strings."""
+    if v is None or v == "":
+        return fallback
+    if hasattr(v, "isoformat"):
+        out = v.isoformat()
+        return out.replace("+00:00", "Z") if "+00:00" in out else (out if "T" not in out or out.endswith("Z") else out + "Z")
+    return str(v)
+
+
+def _parse_text_source(source: IngestionSource, *, as_log_file: bool) -> list[NormalizedEvidenceRecord]:
+    """
+    Line-aware extraction for logs, on-call tickets and chat excerpts. Every record keeps the line's original
+    wording, its own timestamp, the component named on the line, and a file/line source reference.
+    Explicit statements in prose become lineage and Kubernetes-secret records; everything else is a ticket note.
+    """
+    now = utc_now_iso()
+    file_label = source.file_path or source.name or "input.txt"
+    text = source.content
+    year = tp.year_hint(text, int(now[:4]))
+
+    # group stack-trace continuation lines onto the line above
+    grouped: list[tuple[int, int, str]] = []
+    for idx, raw_line in enumerate(text.splitlines(), start=1):
+        if not raw_line.strip():
+            continue
+        if grouped and _STACK_CONT_RE.match(raw_line) and not _ISO_TS_RE.match(raw_line.lstrip()):
+            a, _, prev = grouped[-1]
+            grouped[-1] = (a, idx, f"{prev}\n{raw_line}")
+        else:
+            grouped.append((idx, idx, raw_line.strip()))
+
+    parsed = [(a, b, blk, tp.parse_log_line(blk.splitlines()[0], year)) for a, b, blk in grouped]
+    all_edges = tp.extract_lineage(text)
+    known = sorted({p.component for *_, p in parsed if p} | {n for e in all_edges for n in e})
+
+    records: list[NormalizedEvidenceRecord] = []
+
+    def add(stype: str, l_start: int, l_end: int, when: str, comp: str, content: str, meta: dict[str, Any]) -> None:
+        records.append(
+            _make_record(
+                seq=len(records) + 1,
+                incident_id=source.incident_id,
+                source_name=source.name,
+                source_type=stype,
+                source_locator={"file": file_label, "line_start": l_start, "line_end": l_end},
+                event_time=when or now,
+                ingested_at=now,
+                component=comp or source.default_component,
+                content=content,
+                metadata=meta,
+            )
+        )
+
+    header_ts, header_line = "", ""
+    for l_start, l_end, block, p in parsed:
+        first = block.splitlines()[0]
+        hdr = tp.is_ticket_header(first)
+        if hdr:
+            header_ts, header_line = hdr, first
+            continue
+        if p:
+            msg = p.message + ("\n" + "\n".join(block.splitlines()[1:]) if "\n" in block else "")
+            add("logs", l_start, l_end, p.timestamp, p.component, msg,
+                {"severity": p.level, "level": p.level, "raw_line": p.raw})
+            continue
+
+        edges = tp.extract_lineage(block)
+        fact = tp.extract_secret_fact(block, year)
+        if edges:
+            for u, d in edges:
+                add("lineage", l_start, l_end, header_ts or now, d, f"{u} feeds {d}",
+                    {"upstream": u, "downstream": d, "relationship": "feeds", "stated_text": block})
+            continue
+        if fact:
+            comp = tp.resolve_component(fact.subject, known) or tp.mention_component(block, known)
+            add("config", l_start, l_end, fact.last_updated_iso, comp,
+                block,
+                {"raw": {"kind": "k8s_secret", "secret": fact.secret, "last_updated": fact.last_updated,
+                         "consumer": comp, "file": f"k8s/secret/{fact.secret}", "summary": f"Kubernetes secret '{fact.secret}' last updated {fact.last_updated}"},
+                 "secret": fact.secret, "last_updated": fact.last_updated})
+            continue
+        if as_log_file:
+            lvl = tp.infer_level(block)
+            add("logs", l_start, l_end, _extract_ts(block, now), source.default_component, block,
+                {"severity": lvl, "level": lvl})
+            continue
+        content = f"{header_line} {block}".strip() if header_line else block
+        when = header_ts or _extract_ts(block, now)
+        header_ts, header_line = "", ""
+        add("ticket", l_start, l_end, when, tp.mention_component(block, known), content,
+            {"severity": tp.infer_level(block), "reporter_statement": True})
+    return records
+
+
 class PlainTextLogAdapter:
-    """Deterministic line/stack-trace preserving adapter for application and orchestration logs."""
+    """Deterministic line/stack-trace preserving adapter for application logs, tickets and chat excerpts."""
 
     def can_handle(self, source: IngestionSource) -> bool:
         name = source.name.lower()
@@ -768,42 +933,7 @@ class PlainTextLogAdapter:
         return any(_ISO_TS_RE.search(ln) or any(lvl in ln.upper() for lvl in ("ERROR", "WARN", "CRITICAL", "TRACEBACK", "EXCEPTION")) for ln in lines[:20])
 
     def extract(self, source: IngestionSource) -> Iterable[NormalizedEvidenceRecord]:
-        now = utc_now_iso()
-        file_label = source.file_path or source.name or "application.log"
-        lines = source.content.splitlines()
-        grouped: list[tuple[int, int, str]] = []
-
-        for idx, raw_line in enumerate(lines, start=1):
-            if not raw_line.strip():
-                continue
-            if grouped and _STACK_CONT_RE.match(raw_line) and not _ISO_TS_RE.match(raw_line.lstrip()):
-                prev_start, _, prev_text = grouped[-1]
-                grouped[-1] = (prev_start, idx, f"{prev_text}\n{raw_line}")
-            else:
-                grouped.append((idx, idx, raw_line.strip()))
-
-        records: list[NormalizedEvidenceRecord] = []
-        for seq, (l_start, l_end, block) in enumerate(grouped, start=1):
-            comp = source.default_component
-            m_comp = re.search(r"\[([a-zA-Z0-9_.\-]+)\]", block)
-            if m_comp and m_comp.group(1).upper() not in {"INFO", "WARN", "ERROR", "CRITICAL", "DEBUG"}:
-                comp = m_comp.group(1)
-            lvl = _infer_level(block)
-            records.append(
-                _make_record(
-                    seq=seq,
-                    incident_id=source.incident_id,
-                    source_name=source.name,
-                    source_type="logs",
-                    source_locator={"file": file_label, "line_start": l_start, "line_end": l_end},
-                    event_time=_extract_ts(block, now),
-                    ingested_at=now,
-                    component=comp,
-                    content=block,
-                    metadata={"severity": lvl, "level": lvl},
-                )
-            )
-        return records
+        return _parse_text_source(source, as_log_file=source.name.lower().endswith((".log", ".out")))
 
 
 class FreeTextTicketAdapter:
@@ -813,6 +943,9 @@ class FreeTextTicketAdapter:
         return bool(source.content.strip())
 
     def extract(self, source: IngestionSource) -> Iterable[NormalizedEvidenceRecord]:
+        records = _parse_text_source(source, as_log_file=False)
+        if records:
+            return records
         now = utc_now_iso()
         file_label = source.file_path or source.name or "ticket.txt"
         txt = source.content.strip()

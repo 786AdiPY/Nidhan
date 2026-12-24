@@ -299,12 +299,16 @@ class ReadOnlyToolkit:
                 lvl = str(entry.get("level", "INFO")).upper()
                 rel = 0.92 if lvl in {"ERROR", "FATAL", "CRITICAL"} else (0.78 if lvl == "WARN" else 0.55)
                 msg = str(entry.get("message", ""))
+                # Title carries the real message (redacted by _sanitize_and_wrap); injected text is never echoed.
+                snippet = " ".join(msg.split())[:90]
+                if detect_prompt_injection(msg, enabled=True):
+                    snippet = "(content quarantined: prompt injection detected)"
                 items.append(
                     self._sanitize_and_wrap(
                         source_type="logs",
                         source_ref=f"logs/{comp}#{idx + 1}",
                         timestamp=str(entry.get("timestamp", "")),
-                        title=f"[{lvl}] {comp} log event",
+                        title=f"[{lvl}] {comp}: {snippet}" if snippet else f"[{lvl}] {comp} log event",
                         raw_content=msg,
                         component=comp,
                         relevance=rel,
@@ -381,7 +385,7 @@ class ReadOnlyToolkit:
                         source_type="git_diff",
                         source_ref=f"git/{repo}/{file_path}@{commit_id[:8]}",
                         timestamp=str(ch.get("timestamp", "")),
-                        title=f"Git change {commit_id[:8]} in {file_path}",
+                        title=f"Git change {commit_id[:8]} in {file_path}" + (f": {summary[:80]}" if summary else ""),
                         raw_content=body,
                         component=comp,
                         relevance=0.91,
@@ -403,7 +407,7 @@ class ReadOnlyToolkit:
                         source_type="config",
                         source_ref=f"config/{comp}/{file_path}#{idx + 1}",
                         timestamp=str(cfg.get("timestamp", "")),
-                        title=f"Config snapshot/change for {comp} ({file_path})",
+                        title=str(cfg.get("summary") or f"Config snapshot/change for {comp} ({file_path})"),
                         raw_content=raw_text,
                         component=comp,
                         relevance=0.89,
