@@ -116,6 +116,7 @@ class Hypothesis(BaseModel):
     observed_facts: list[str] = Field(default_factory=list)
     unverified_assumptions: list[str] = Field(default_factory=list)
     requires_verification: bool = False  # true => never promoted to VERIFIED without direct confirming evidence
+    evidence_kinds_expected: list[str] = Field(default_factory=list)  # evidence types this failure could actually leave (LLM judgment)
 
 
 class TimelineEvent(BaseModel):

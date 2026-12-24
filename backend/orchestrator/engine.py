@@ -68,6 +68,16 @@ _CODE_ERR_RE = re.compile(
     r"not a number|cast|string amount|unexpected type",
     re.I,
 )
+_EVIDENCE_KINDS = {"logs", "metrics", "metadata", "git_diff", "config", "source_data", "lineage", "cloud_status"}
+_KIND_ASK = {
+    "logs": "Error/audit logs from the affected component around the failure window",
+    "metrics": "Metrics for the affected component vs its baseline",
+    "metadata": "Run history/metadata for the affected job",
+    "source_data": "A sample of the source data the failing step read",
+}
+
+
+# Fallback only (rule-based path, or the model gave no evidence_kinds_expected): keyword guesses at the failure kind.
 _CONFIG_RE = re.compile(
     r"schedul|cron|sensor|lifecycle|retention|polic|terraform|\.tf\b|certificate|ssl|tls|expired|permission|iam|"
     r"access|manual|console|delete from|principal|rate.?limit|429|pagination|truncat|deleted",
@@ -1031,6 +1041,10 @@ class AgentOrchestrator:
                                 observed_facts=[str(f) for f in (hraw.get("observed_facts") or [])][:6],
                                 unverified_assumptions=[str(a) for a in (hraw.get("unverified_assumptions") or [])][:4],
                                 requires_verification=bool(hraw.get("requires_verification")),
+                                evidence_kinds_expected=[
+                                    k for k in dict.fromkeys(str(x).strip().lower() for x in (hraw.get("evidence_kinds_expected") or []))
+                                    if k in _EVIDENCE_KINDS
+                                ],
                             )
                         )
                         parsed_hyps[-1].supporting_evidence_ids += _corroborating_ids(parsed_hyps[-1], incident.evidence_ledger)
@@ -1320,6 +1334,8 @@ class AgentOrchestrator:
                 if isinstance(llm_rr.get("remediation"), dict):
                     llm_rem_patch = llm_rr["remediation"]
                 llm_class_id = str(llm_rr.get("failure_class_id") or "")
+                if isinstance(llm_rr.get("impact_assessment"), dict) and not incident.is_false_alarm:
+                    self._apply_impact_assessment(incident, llm_rr["impact_assessment"])
 
         self._finalize_blast_radius(incident, rca, deps)
         incident.rca = rca
@@ -1692,6 +1708,38 @@ class AgentOrchestrator:
         incident.severity_factors = {**incident.severity_factors, "downstream_spread_count": len(blast)}
         incident.severity_justification = re.sub(
             r"Downstream spread: \d+", f"Downstream spread: {len(blast)}", incident.severity_justification
+        )
+
+    @staticmethod
+    def _apply_impact_assessment(incident: IncidentRecord, ia: dict[str, Any]) -> None:
+        """Severity from the model's reading of the impact (structured booleans), applied by fixed rules here so the
+        same judgment always maps to the same SEV. Alert severity and SLA facts still come from the input."""
+        money = ia.get("financial_or_customer_data_affected") is True
+        decisions = ia.get("business_decisions_at_risk") is True
+        ongoing = ia.get("still_ongoing") is True
+        f = incident.severity_factors
+        crit = int(f.get("critical_alerts") or 0)
+        sla = int(f.get("sla_breach_count") or 0)
+        if (money and (crit or ongoing or sla)) or (sla and crit and decisions):
+            sev = Severity.SEV1
+        elif crit or sla or ongoing or decisions or money:
+            sev = Severity.SEV2
+        else:
+            sev = Severity.SEV3
+        reason = str(ia.get("reason") or "").strip()
+        incident.severity = sev
+        incident.severity_factors = {
+            **f,
+            "financial_or_customer_data": money,
+            "business_decisions_at_risk": decisions,
+            "still_ongoing": ongoing,
+            "impact_source": "llm_assessment",
+        }
+        incident.severity_justification = (
+            f"Impact: {'financial or customer data affected' if money else 'no financial/customer data affected'}"
+            f"{'; business decisions at risk' if decisions else ''}{'; still ongoing' if ongoing else ''}"
+            f"{(' (' + reason[:160] + ')') if reason else ''}; high/critical alerts: {crit}; SLA breach: {sla}; "
+            f"Downstream spread: {f.get('downstream_spread_count', 0)} component(s)."
         )
 
     @staticmethod
@@ -2234,25 +2282,27 @@ class AgentOrchestrator:
     ) -> tuple[float, ConfidenceBreakdown, float, int, list[str], bool]:
         """Verifier evaluates evidence coverage, conflicts, applies explicit confidence formula, and decides whether to loop."""
         source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
-        profile = _evidence_profile(playbook, hypotheses[0] if hypotheses else None)
-        pillars = _PROFILE_PILLARS[profile]
+        lead0 = hypotheses[0] if hypotheses else None
         causal_pillars = {"git_diff", "config", "cloud_status", "source_data"}
+        kinds = list(getattr(lead0, "evidence_kinds_expected", None) or [])
+        if kinds:  # the model's judgment of what this failure could leave behind; only that is required
+            pillars = [({k}, _KIND_ASK[k]) for k in kinds if k in _KIND_ASK and k != "source_data"]
+            need_causal = bool(causal_pillars & set(kinds))
+        else:
+            pillars = _PROFILE_PILLARS[_evidence_profile(playbook, lead0)]
+            need_causal = True
 
         pillar_hits = sum(1 for types, _ in pillars if types & source_types_present)
         has_causal_pillar = bool(causal_pillars & source_types_present)
         has_lineage = "lineage" in source_types_present
 
-        total_expected = float(len(pillars) + 2)  # profile pillars + causal change/source + lineage
-        achieved = pillar_hits + (1.0 if has_causal_pillar else 0.0) + (1.0 if has_lineage else 0.0)
+        total_expected = float(len(pillars) + (1 if need_causal else 0) + 1)  # observations + cause record + lineage
+        achieved = pillar_hits + (1.0 if (has_causal_pillar and need_causal) else 0.0) + (1.0 if has_lineage else 0.0)
         coverage = round(min(1.0, achieved / total_expected), 2)
 
         missing: list[str] = [f"Missing: {ask}" for types, ask in pillars if ask and not types & source_types_present]
-        if not has_causal_pillar:
-            missing.append(
-                "Missing: the code/config change or source-data sample behind the failing step"
-                if profile in {"code", "data", "config"}
-                else "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
-            )
+        if need_causal and not has_causal_pillar:
+            missing.append("Missing: the change, configuration, provider status or source-data record that explains the trigger")
         if not has_lineage:
             missing.append("Missing upstream/downstream dependency lineage metadata")
 
@@ -2297,6 +2347,8 @@ class AgentOrchestrator:
             or coverage < config.min_evidence_coverage_threshold
             or bool(missing)
             or lead_conflicts > 0
+            # an undecided lead keeps the agent looking while read-only tools it has not used remain
+            or bool(lead and lead.status == "INCONCLUSIVE")
         )
         should_loop = needs_more and remaining_tools_exist and current_loop < config.max_investigation_loops
         return conf, breakdown, coverage, conflicting_count, missing, should_loop
