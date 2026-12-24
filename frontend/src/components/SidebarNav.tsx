@@ -116,7 +116,7 @@ export function TopHeader({
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
           title={theme === "dark" ? "Light mode" : "Dark mode"}
         >
-          <span key={theme} className="sea-swap grid place-items-center">
+          <span className="grid place-items-center">
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </span>
         </button>

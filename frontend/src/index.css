@@ -44,8 +44,7 @@
   --aurora-2: rgba(141, 184, 255, 0.12);
   --aurora-3: rgba(140, 217, 242, 0.1);
   --ghost: #161616;
-  --grain-opacity: 0.07;
-  --grain-filter: none;
+  --grain-opacity: 0.08;
   --tile-glow: 0 14px 40px -18px rgba(79, 148, 255, 0.35);
 }
 
@@ -86,8 +85,7 @@ html[data-theme="light"] {
   --aurora-2: rgba(29, 79, 196, 0.07);
   --aurora-3: rgba(14, 116, 144, 0.07);
   --ghost: #e5e4dc;
-  --grain-opacity: 0.035;
-  --grain-filter: invert(1);
+  --grain-opacity: 0.045;
   --tile-glow: 0 14px 34px -18px rgba(31, 95, 230, 0.35);
 }
 
@@ -108,9 +106,10 @@ html[data-theme="light"] {
   select, input, textarea { color-scheme: inherit; }
 }
 
-/* Cross-fade colours while the theme is switching (class is added briefly by the toggle) */
-html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
-  transition: background-color 0.4s ease, border-color 0.4s ease, color 0.4s ease, fill 0.4s ease, stroke 0.4s ease !important;
+/* Suspend hover color transitions for one painted frame so all cards/buttons switch atomically */
+html.no-theme-trans *, html.no-theme-trans *::before, html.no-theme-trans *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
 }
 
 .tabular-nums { font-variant-numeric: tabular-nums; }
@@ -320,18 +319,17 @@ html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *
 .aurora b { position: absolute; display: block; transition: transform 0.9s var(--ease-out); }
 .aurora i {
   display: block; width: 100%; height: 100%; border-radius: 9999px;
-  filter: blur(80px);
   animation: aurora-drift 18s ease-in-out infinite alternate;
 }
-.aurora .a1 { width: 560px; height: 480px; left: 6%; top: -10%;
+.aurora .a1 { width: 640px; height: 560px; left: 4%; top: -12%;
   transform: translate3d(calc(var(--px, 0) * -30px), calc(var(--py, 0) * -20px), 0); }
-.aurora .a2 { width: 620px; height: 520px; right: 0; top: -14%;
+.aurora .a2 { width: 700px; height: 600px; right: -2%; top: -16%;
   transform: translate3d(calc(var(--px, 0) * 26px), calc(var(--py, 0) * -16px), 0); }
-.aurora .a3 { width: 480px; height: 380px; left: 38%; top: 20%;
+.aurora .a3 { width: 560px; height: 460px; left: 36%; top: 18%;
   transform: translate3d(calc(var(--px, 0) * 14px), calc(var(--py, 0) * 10px), 0); }
-.aurora .a1 i { background: radial-gradient(closest-side, var(--aurora-1), transparent); }
-.aurora .a2 i { background: radial-gradient(closest-side, var(--aurora-2), transparent); animation-delay: -5s; animation-duration: 22s; }
-.aurora .a3 i { background: radial-gradient(closest-side, var(--aurora-3), transparent); animation-delay: -9s; animation-duration: 26s; }
+.aurora .a1 i { background: radial-gradient(closest-side, var(--aurora-1) 0%, color-mix(in srgb, var(--aurora-1) 35%, transparent) 48%, transparent 100%); }
+.aurora .a2 i { background: radial-gradient(closest-side, var(--aurora-2) 0%, color-mix(in srgb, var(--aurora-2) 35%, transparent) 48%, transparent 100%); animation-delay: -5s; animation-duration: 22s; }
+.aurora .a3 i { background: radial-gradient(closest-side, var(--aurora-3) 0%, color-mix(in srgb, var(--aurora-3) 35%, transparent) 48%, transparent 100%); animation-delay: -9s; animation-duration: 26s; }
 @keyframes aurora-drift {
   from { transform: translate3d(0, 0, 0) scale(1); }
   to { transform: translate3d(40px, 26px, 0) scale(1.14); }
@@ -342,8 +340,7 @@ html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *
   content: "";
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   opacity: var(--grain-opacity);
-  filter: var(--grain-filter);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .55 0 0 0 0 .55 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Pixel wordmark: cells assemble in a scattered order, then settle */

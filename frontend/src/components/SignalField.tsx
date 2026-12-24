@@ -40,14 +40,20 @@ const RESOLVE_MS = 1900;
  */
 export function SignalField({ className = "" }: { className?: string }) {
   const tone: Tone = useTheme();
+  const toneRef = useRef<Tone>(tone);
+  const redrawRef = useRef<(() => void) | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    toneRef.current = tone;
+    redrawRef.current?.();
+  }, [tone]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const pal = PALETTE[tone];
     const reduced = prefersReducedMotion();
     let w = 0;
     let h = 0;
@@ -75,7 +81,7 @@ export function SignalField({ className = "" }: { className?: string }) {
         vx: (Math.random() - 0.5) * 0.28,
         vy: (Math.random() - 0.5) * 0.28,
         r: 1.3 + Math.random() * 1.9,
-        hue: Math.floor(Math.random() * pal.nodes.length),
+        hue: Math.floor(Math.random() * PALETTE[toneRef.current].nodes.length),
         phase: Math.random() * Math.PI * 2,
         state: 0,
         t: 0,
@@ -145,6 +151,8 @@ export function SignalField({ className = "" }: { className?: string }) {
     };
 
     const draw = (_t: number) => {
+      const currentTone = toneRef.current;
+      const pal = PALETTE[currentTone];
       ctx.clearRect(0, 0, w, h);
       const [lr, lg, lb] = pal.link;
 
@@ -189,7 +197,7 @@ export function SignalField({ className = "" }: { className?: string }) {
       // cursor lens
       if (pointer.active) {
         const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, LENS_RADIUS);
-        g.addColorStop(0, `rgba(${pal.lens},${tone === "dark" ? 0.16 : 0.1})`);
+        g.addColorStop(0, `rgba(${pal.lens},${currentTone === "dark" ? 0.16 : 0.1})`);
         g.addColorStop(1, `rgba(${pal.lens},0)`);
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -277,6 +285,7 @@ export function SignalField({ className = "" }: { className?: string }) {
     });
     const ro = new ResizeObserver(resize);
 
+    redrawRef.current = () => draw(0);
     resize();
     io.observe(canvas);
     ro.observe(canvas);
@@ -286,6 +295,7 @@ export function SignalField({ className = "" }: { className?: string }) {
     start();
 
     return () => {
+      redrawRef.current = null;
       stop();
       io.disconnect();
       ro.disconnect();
@@ -293,7 +303,7 @@ export function SignalField({ className = "" }: { className?: string }) {
       document.documentElement.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [tone]);
+  }, []);
 
   return <canvas ref={canvasRef} aria-hidden="true" className={`pointer-events-none h-full w-full ${className}`} />;
 }
