@@ -1624,6 +1624,54 @@ def _mark_failed(store: PlatformStore, incident_id: str, message: str) -> None:
         pass
 
 
+def _bundle_fingerprint(bundle: dict[str, Any]) -> str:
+    import hashlib
+
+    def strip(o: Any) -> Any:
+        if isinstance(o, dict):
+            return {k: strip(v) for k, v in o.items() if k != "ingested_at"}
+        if isinstance(o, list):
+            return [strip(v) for v in o]
+        return o
+
+    return hashlib.sha256(json.dumps(strip(bundle), sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _find_previous(store: PlatformStore, bundle: dict[str, Any], offline: bool) -> IncidentRecord | None:
+    """Most recent finished run on identical input with the same engine kind (LLM vs offline)."""
+    want = "deterministic" if offline else "live_llm"
+    fp = _bundle_fingerprint(bundle)
+    best: IncidentRecord | None = None
+    for iid, b in store.bundles_by_incident.items():
+        inc = store.incidents.get(iid)
+        if not inc or inc.rca is None or inc.status == IncidentStatus.FAILED or not inc.approval_package:
+            continue
+        if inc.metrics and inc.metrics.execution_mode != want:
+            continue
+        if _bundle_fingerprint(b) == fp and (best is None or (inc.updated_at or "") > (best.updated_at or "")):
+            best = inc
+    return best
+
+
+def _present_result(inc: IncidentRecord, llm: dict[str, Any], prep: dict[str, Any], reports: dict[str, str], elapsed: float, args: argparse.Namespace, store: PlatformStore) -> int:
+    result = _build_result(inc, llm, lead_only=prep["lead_only"], reports=reports, elapsed_s=elapsed)
+    if result["outcome"] == "provider_failure":
+        _err(
+            f"Provider failure: {llm['provider_label']} ({llm['model']}) returned no usable response for any agent call. "
+            "Check the key and model with `nirnay doctor --test-provider`."
+        )
+    if args.json:
+        _out(json.dumps(result, indent=2, default=str))
+    elif _is_interactive() and sys.stdout.isatty() and result["outcome"] != "failed" and not getattr(args, "_in_guided", False):
+        _print_summary(result)
+        args._last_incident_id = inc.incident_id
+        _post_run_menu(result, args, store)
+    else:
+        _print_result(result)
+    args._last_incident_id = inc.incident_id  # used by the guided flow
+    return int(result["exit_code"])
+
+
 def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = None) -> int:
     data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
     prep = _prepare_input(args.path, args.description)  # validate before touching storage
@@ -1660,6 +1708,15 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
             return EXIT_OK
 
     out_dir = Path(args.out).expanduser().resolve() if args.out else (data_dir / "reports")
+    prev = None if getattr(args, "fresh", False) else _find_previous(store, prep["bundle"], offline)
+    if prev is not None:
+        _err(f"\n  Saved result  This input was already investigated ({prev.incident_id}, {(prev.updated_at or '')[:16].replace('T', ' ')}). "
+             "Showing it without re-running.\n                Use --fresh to investigate again.")
+        try:
+            reports = _write_reports(prev, out_dir)
+        except OSError:
+            reports = {}
+        return _present_result(prev, llm, prep, reports, 0.0, args, store)
     incident_id = _new_incident_id()
     renderer = ProgressRenderer(incident_id, enabled=not args.quiet)
     renderer.header()
@@ -1696,22 +1753,7 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
     except OSError as exc:
         _err(f"Warning: could not write report files to {out_dir}: {_safe(exc)}")
         reports = {}
-    result = _build_result(inc, llm, lead_only=prep["lead_only"], reports=reports, elapsed_s=renderer.elapsed_s())
-    if result["outcome"] == "provider_failure":
-        _err(
-            f"Provider failure: {llm['provider_label']} ({llm['model']}) returned no usable response for any agent call. "
-            "Check the key and model with `nirnay doctor --test-provider`."
-        )
-    if args.json:
-        _out(json.dumps(result, indent=2, default=str))
-    elif _is_interactive() and sys.stdout.isatty() and result["outcome"] != "failed" and not getattr(args, "_in_guided", False):
-        _print_summary(result)
-        args._last_incident_id = inc.incident_id
-        _post_run_menu(result, args, store)
-    else:
-        _print_result(result)
-    args._last_incident_id = inc.incident_id  # used by the guided flow
-    return int(result["exit_code"])
+    return _present_result(inc, llm, prep, reports, renderer.elapsed_s(), args, store)
 
 
 DECISION_MAP = {
@@ -2113,6 +2155,7 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress events")
     inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
     inv.add_argument("--model", help="Model id for this run (e.g. gemini-2.5-flash, gpt-4o-mini)")
+    inv.add_argument("--fresh", action="store_true", help="Re-run the investigation even if this exact input was already investigated")
     inv.add_argument("--offline", action="store_true", help="Backup mode: rule-based engine with no LLM calls (default is the LLM agent)")
     inv.add_argument("--out", help="Directory for report files (default: <data-dir>/reports)")
 

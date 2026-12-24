@@ -260,3 +260,12 @@ def test_no_provider_requires_offline_flag(env, tmp_path, capsys):
     code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--yes", "--json"])
     cap = capsys.readouterr()
     assert code == cli.EXIT_USAGE and "--offline" in cap.err and cap.out == ""
+
+
+def test_same_input_reuses_saved_result_unless_fresh(env, tmp_path, capsys):
+    _, first = _investigate(tmp_path, capsys)
+    _, again = _investigate(tmp_path, capsys)
+    _, fresh = _investigate(tmp_path, capsys, "--fresh")
+    a, b, c = (json.loads(x.out)["incident_id"] for x in (first, again, fresh))
+    assert a == b != c
+    assert "already investigated" in again.err and "already investigated" not in fresh.err
