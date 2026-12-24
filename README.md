@@ -16,6 +16,9 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-111111?style=flat-square&logo=windows11&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-111111?style=flat-square&logo=linux&logoColor=white)
 
+[![Live demo](https://img.shields.io/badge/▶_Live_demo-open_NIRNAY-1f5fe0?style=for-the-badge&logo=vercel&logoColor=white)](https://frontend-sigma-eight-44.vercel.app/)
+[![Pitch deck](https://img.shields.io/badge/Pitch_deck-14_slides-0a0a0a?style=for-the-badge)](https://frontend-sigma-eight-44.vercel.app/pitch)
+
 **[Quickstart](#-quickstart)** · **[CLI](#-command-line)** · **[Architecture](#-architecture)** · **[Guardrails](#-guardrails)** · **[API](#-http-api)** · **[Limits](#-known-limits)** · **[Design doc](deliverables/NIRNAY_Level1_Design_Document.pdf)**
 
 </div>
