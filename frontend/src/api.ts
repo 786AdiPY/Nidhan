@@ -6,6 +6,7 @@ import type {
   EvaluationResult,
   HistoricalIncident,
   IncidentRecord,
+  IngestionSummary,
   PlatformConfig,
   PlaybookDefinition,
   SampleBundleItem,
@@ -50,6 +51,16 @@ export const api = {
     req<IncidentRecord>("/api/incidents/ingest", {
       method: "POST",
       body: JSON.stringify({ bundle, source_bundle_id: sourceBundleId ?? null, run_async: runAsync }),
+    }),
+  previewFlexible: (payload: unknown, title?: string) =>
+    req<IngestionSummary>("/api/incidents/ingest-flexible/preview", {
+      method: "POST",
+      body: JSON.stringify({ payload, title: title || null }),
+    }),
+  ingestFlexible: (payload: unknown, title?: string) =>
+    req<{ incident: IncidentRecord; ingestion_summary: IngestionSummary }>("/api/incidents/ingest-flexible", {
+      method: "POST",
+      body: JSON.stringify({ payload, title: title || null, run_async: true }),
     }),
   replayIncident: (id: string, runAsync = true) =>
     req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}/replay?run_async=${runAsync}`, {

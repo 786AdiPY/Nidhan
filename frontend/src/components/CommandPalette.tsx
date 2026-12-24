@@ -99,43 +99,10 @@ export function CommandPalette({
         },
       },
       {
-        id: "mode-testing",
-        group: "Experiences",
-        label: "Test & Eval (Investigation)",
-        sublabel: "Open Investigation page to upload JSON or run sample bundles",
-        icon: <FlaskConical className="w-4 h-4 text-accent" />,
-        action: () => {
-          onNavigate("agent_ops", "investigation");
-          onClose();
-        },
-      },
-      {
-        id: "ops-overview",
-        group: "Agent Ops Pages",
-        label: "Overview",
-        sublabel: "KPIs, severity distribution, active queue",
-        icon: <LayoutDashboard className="w-4 h-4 text-accent-soft" />,
-        action: () => {
-          onNavigate("agent_ops", "overview");
-          onClose();
-        },
-      },
-      {
-        id: "ops-inbox",
-        group: "Agent Ops Pages",
-        label: "Incident Inbox",
-        sublabel: "Correlated alerts, failure class & triage",
-        icon: <Inbox className="w-4 h-4 text-accent" />,
-        action: () => {
-          onNavigate("agent_ops", "inbox");
-          onClose();
-        },
-      },
-      {
         id: "ops-inv",
-        group: "Agent Ops Pages",
-        label: "Investigation",
-        sublabel: "Workflow graph, Causal Graph & RCA, evidence & timeline",
+        group: "Investigate",
+        label: "New Investigation",
+        sublabel: "Upload an incident bundle and watch the agents work",
         icon: <Activity className="w-4 h-4 text-accent-soft" />,
         action: () => {
           onNavigate("agent_ops", "investigation");
@@ -143,44 +110,24 @@ export function CommandPalette({
         },
       },
       {
-        id: "ops-rem",
-        group: "Agent Ops Pages",
-        label: "Remediation",
-        sublabel: "Non-applied diff, risks, validation & rollback",
-        icon: <Wrench className="w-4 h-4 text-mute" />,
+        id: "ops-report",
+        group: "Investigate",
+        label: "Investigation Report",
+        sublabel: "Diagnosis, causal chain, evidence ledger, exports",
+        icon: <FlaskConical className="w-4 h-4 text-accent" />,
         action: () => {
-          onNavigate("agent_ops", "remediation");
-          onClose();
-        },
-      },
-      {
-        id: "ops-app",
-        group: "Agent Ops Pages",
-        label: "Approval Centre",
-        sublabel: "Human-in-the-loop gate & JSON package export",
-        icon: <CheckSquare className="w-4 h-4 text-mute" />,
-        action: () => {
-          onNavigate("agent_ops", "approval");
+          onNavigate("agent_ops", "report");
           onClose();
         },
       },
       {
         id: "ops-hist",
-        group: "Governance",
-        label: "History",
+        group: "Investigate",
+        label: "Investigation History",
+        sublabel: "Previously submitted incidents and their reports",
         icon: <Archive className="w-4 h-4 text-mute" />,
         action: () => {
           onNavigate("agent_ops", "history");
-          onClose();
-        },
-      },
-      {
-        id: "ops-conn",
-        group: "Governance",
-        label: "Connectors",
-        icon: <Plug className="w-4 h-4 text-mute" />,
-        action: () => {
-          onNavigate("agent_ops", "connectors");
           onClose();
         },
       },
@@ -208,13 +155,13 @@ export function CommandPalette({
 
     const incItems: CommandItem[] = incidents.map((inc) => ({
       id: `inc-${inc.incident_id}`,
-      group: "Active Incidents",
+      group: "Investigations",
       label: `${inc.incident_id} — ${inc.title}`,
       sublabel: `${inc.failure_class_name} · ${inc.first_affected_component}`,
       icon: <Activity className="w-4 h-4 text-mute" />,
       badge: <SeverityBadge severity={inc.severity} />,
       action: () => {
-        onSelectIncident(inc.incident_id, "investigation");
+        onSelectIncident(inc.incident_id, "report");
         onClose();
       },
     }));

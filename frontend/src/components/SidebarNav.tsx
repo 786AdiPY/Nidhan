@@ -2,21 +2,17 @@ import React, { useEffect, useState } from "react";
 import {
   Activity,
   Archive,
-  CheckSquare,
   Command,
-  Inbox,
-  LayoutDashboard,
+  FileText,
   Lock,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Plug,
   ScrollText,
   Settings,
   ShieldCheck,
   Sun,
-  Wrench,
   X,
 } from "lucide-react";
 import { PixelText } from "./PixelText";
@@ -27,6 +23,7 @@ import nirnayLogo from "../assets/nirnay-logo.png";
 export type ExperienceMode = "product_overview" | "agent_ops";
 
 export type OpsPageId =
+  | "report"
   | "overview"
   | "inbox"
   | "investigation"
@@ -42,25 +39,16 @@ const NAV_GROUPS: Array<{
   items: Array<{ id: OpsPageId; label: string; icon: React.ReactNode; badgeKey?: string }>;
 }> = [
   {
-    label: "Operations",
+    label: "Investigate",
     items: [
-      { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4 h-4" /> },
-      { id: "inbox", label: "Incident Inbox", icon: <Inbox className="w-4 h-4" />, badgeKey: "inbox" },
+      { id: "investigation", label: "New Investigation", icon: <Activity className="w-4 h-4" /> },
+      { id: "report", label: "Report", icon: <FileText className="w-4 h-4" /> },
+      { id: "history", label: "History", icon: <Archive className="w-4 h-4" />, badgeKey: "inbox" },
     ],
   },
   {
-    label: "Workbench",
+    label: "System",
     items: [
-      { id: "investigation", label: "Investigation", icon: <Activity className="w-4 h-4" /> },
-      { id: "remediation", label: "Remediation", icon: <Wrench className="w-4 h-4" /> },
-      { id: "approval", label: "Approval Centre", icon: <CheckSquare className="w-4 h-4" />, badgeKey: "pending" },
-    ],
-  },
-  {
-    label: "Governance",
-    items: [
-      { id: "history", label: "History", icon: <Archive className="w-4 h-4" /> },
-      { id: "connectors", label: "Connectors", icon: <Plug className="w-4 h-4" /> },
       { id: "audit", label: "Audit Log", icon: <ScrollText className="w-4 h-4" /> },
       { id: "configure", label: "Configure", icon: <Settings className="w-4 h-4" /> },
     ],
@@ -138,7 +126,7 @@ export function TopHeader({
           onClick={onOpenIngest}
           className="px-4 py-2 rounded-lg bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] shadow-xs transition-colors cursor-pointer whitespace-nowrap"
         >
-          + Ingest Signal
+          + New Investigation
         </button>
       </div>
     </header>
@@ -299,7 +287,7 @@ export function SidebarNav({
             Read-Only Advisor
           </div>
           <p className="text-mute leading-relaxed">
-            Mutations are blocked at tool & API layers pending human approval.
+            Investigation only. Write operations are blocked at the tool and API layers.
           </p>
         </div>
       ) : (

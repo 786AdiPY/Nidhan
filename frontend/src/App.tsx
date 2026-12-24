@@ -1,49 +1,51 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Activity, CheckSquare, Wrench } from "lucide-react";
 import { api, apiUrl } from "./api";
 import type {
-  ApprovalDecisionType,
   AuditEntry,
   ConnectorConfig,
   DashboardSummary,
-  HistoricalIncident,
   IncidentRecord,
   LlmStatus,
   PlatformConfig,
   PlaybookDefinition,
   SampleBundleItem,
+  SubmissionPayload,
 } from "./types";
 import { SidebarNav, TopHeader, type ExperienceMode, type OpsPageId } from "./components/SidebarNav";
 import { CommandPalette } from "./components/CommandPalette";
-import { IngestModal } from "./components/IngestModal";
-import { SeverityBadge, StatusBadge } from "./components/EvidenceBadge";
-import { PAGE_INDEX } from "./components/PageHeader";
-import { OpsOverviewSkeleton, PageSkeleton, TopProgress } from "./components/Skeleton";
+import { PageSkeleton, TopProgress } from "./components/Skeleton";
+import { buildPayload } from "./lib/bundle";
+import { isTerminal } from "./lib/report";
 import { ProductOverview } from "./pages/ProductOverview";
 
 // The landing page stays in the main bundle (critical path). Everything else is
 // split out and warmed up in the background once the first data has rendered.
 const pageLoaders = {
-  overview: () => import("./pages/OpsOverview").then((m) => ({ default: m.OpsOverview })),
-  inbox: () => import("./pages/IncidentInbox").then((m) => ({ default: m.IncidentInbox })),
-  investigation: () => import("./pages/Investigation").then((m) => ({ default: m.Investigation })),
-  remediation: () => import("./pages/Remediation").then((m) => ({ default: m.Remediation })),
-  approval: () => import("./pages/ApprovalCentre").then((m) => ({ default: m.ApprovalCentre })),
+  investigation: () => import("./pages/NewInvestigation").then((m) => ({ default: m.NewInvestigation })),
+  report: () => import("./pages/InvestigationReport").then((m) => ({ default: m.InvestigationReport })),
   history: () => import("./pages/IncidentHistory").then((m) => ({ default: m.IncidentHistory })),
-  connectors: () => import("./pages/Connectors").then((m) => ({ default: m.Connectors })),
   audit: () => import("./pages/AuditLog").then((m) => ({ default: m.AuditLog })),
   configure: () => import("./pages/Configure").then((m) => ({ default: m.Configure })),
 };
 
-const OpsOverview = lazy(pageLoaders.overview);
-const IncidentInbox = lazy(pageLoaders.inbox);
-const Investigation = lazy(pageLoaders.investigation);
-const Remediation = lazy(pageLoaders.remediation);
-const ApprovalCentre = lazy(pageLoaders.approval);
+const NewInvestigation = lazy(pageLoaders.investigation);
+const InvestigationReport = lazy(pageLoaders.report);
 const IncidentHistory = lazy(pageLoaders.history);
-const Connectors = lazy(pageLoaders.connectors);
 const AuditLog = lazy(pageLoaders.audit);
 const Configure = lazy(pageLoaders.configure);
+
+/** Level 01 ships three investigation pages. Links to retired console pages land on the nearest equivalent. */
+const PAGE_REDIRECT: Partial<Record<OpsPageId, OpsPageId>> = {
+  overview: "investigation",
+  inbox: "history",
+  remediation: "report",
+  approval: "report",
+  connectors: "configure",
+};
+
+function resolvePage(p: OpsPageId): OpsPageId {
+  return PAGE_REDIRECT[p] ?? p;
+}
 
 function preloadPages(): void {
   Object.values(pageLoaders).forEach((load) => void load().catch(() => undefined));
@@ -54,28 +56,18 @@ function errorMessage(reason: unknown): string {
   return raw.length > 160 ? `${raw.slice(0, 157)}…` : raw;
 }
 
-const WORKBENCH_PAGES: OpsPageId[] = ["investigation", "remediation", "approval"];
-
-const WORKBENCH_TABS: Array<{ id: OpsPageId; label: string; icon: React.ReactNode }> = [
-  { id: "investigation", label: "Investigation", icon: <Activity className="w-4 h-4" /> },
-  { id: "remediation", label: "Remediation", icon: <Wrench className="w-4 h-4" /> },
-  { id: "approval", label: "Approval Gate", icon: <CheckSquare className="w-4 h-4" /> },
-];
-
 export function App() {
   const [mode, setMode] = useState<ExperienceMode>("product_overview");
-  const [opsPage, setOpsPage] = useState<OpsPageId>("overview");
+  const [opsPage, setOpsPage] = useState<OpsPageId>("investigation");
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [activeIncidentId, setActiveIncidentId] = useState<string>("");
-  const [history, setHistory] = useState<HistoricalIncident[]>([]);
   const [connectors, setConnectors] = useState<ConnectorConfig[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [config, setConfig] = useState<PlatformConfig | null>(null);
   const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookDefinition[]>([]);
   const [sampleBundles, setSampleBundles] = useState<SampleBundleItem[]>([]);
-  const [ingestOpen, setIngestOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -83,18 +75,23 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inflight, setInflight] = useState(0);
   const [isNavPending, startNav] = useTransition();
+  // The run shown live on the New Investigation page, and what the user submitted for it (for the JSON package).
+  const [runId, setRunId] = useState<string>("");
+  const [submissions, setSubmissions] = useState<Record<string, SubmissionPayload>>({});
 
   const sseRef = useRef<EventSource | null>(null);
+  const opsPageRef = useRef<OpsPageId>("investigation");
+  const runIdRef = useRef("");
   const mainRef = useRef<HTMLElement | null>(null);
 
   // Navigation runs as a transition so the current screen stays put (no flash)
   // while a lazy page chunk is fetched.
   const goMode = useCallback((m: ExperienceMode) => startNav(() => setMode(m)), []);
-  const goPage = useCallback((p: OpsPageId) => startNav(() => setOpsPage(p)), []);
+  const goPage = useCallback((p: OpsPageId) => startNav(() => setOpsPage(resolvePage(p))), []);
   const goTo = useCallback((m: ExperienceMode, page?: OpsPageId) => {
     startNav(() => {
       setMode(m);
-      if (page) setOpsPage(page);
+      if (page) setOpsPage(resolvePage(page));
     });
   }, []);
 
@@ -112,7 +109,6 @@ export function App() {
         );
       });
       const rest = [
-        api.listHistory().then(setHistory),
         api.listConnectors().then(setConnectors),
         api.listAudit().then(setAudit),
         api.getConfig().then(setConfig),
@@ -148,6 +144,13 @@ export function App() {
   }, [booting]);
 
   useEffect(() => {
+    opsPageRef.current = opsPage;
+  }, [opsPage]);
+  useEffect(() => {
+    runIdRef.current = runId;
+  }, [runId]);
+
+  useEffect(() => {
     mainRef.current?.scrollTo({ top: 0, behavior: "instant" });
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [mode, opsPage]);
@@ -173,23 +176,46 @@ export function App() {
       const es = new EventSource(apiUrl(`/api/incidents/${encodeURIComponent(incidentId)}/stream`));
       sseRef.current = es;
 
-      es.onmessage = async () => {
+      // Every SSE message means the backend recorded something new. Pull the authoritative record,
+      // coalescing bursts (the stream replays all past events on connect) into at most one trailing fetch.
+      let pulling = false;
+      let dirty = false;
+      const pull = async () => {
+        if (pulling) {
+          dirty = true;
+          return;
+        }
+        pulling = true;
         try {
           const updated = await api.getIncident(incidentId);
-          setIncidents((prev) => {
-            const exists = prev.some((i) => i.incident_id === incidentId);
-            return exists ? prev.map((i) => (i.incident_id === incidentId ? updated : i)) : [updated, ...prev];
-          });
+          setIncidents((prev) =>
+            prev.some((i) => i.incident_id === incidentId)
+              ? prev.map((i) => (i.incident_id === incidentId ? updated : i))
+              : [updated, ...prev]
+          );
         } catch {
-          // ignore transient poll
+          // transient; the next event or the completion refresh will catch up
+        } finally {
+          pulling = false;
+          if (dirty) {
+            dirty = false;
+            void pull();
+          }
         }
       };
+
+      es.onmessage = () => void pull();
 
       es.addEventListener("complete", async () => {
         setIsStreaming(false);
         es.close();
         sseRef.current = null;
         await refreshAll();
+        // Open the report once the run this page is showing has finished.
+        if (opsPageRef.current === "investigation" && runIdRef.current === incidentId) {
+          setActiveIncidentId(incidentId);
+          startNav(() => setOpsPage("report"));
+        }
       });
 
       es.onerror = async () => {
@@ -202,29 +228,51 @@ export function App() {
     [refreshAll]
   );
 
-  const handleIngest = async (bundle: Record<string, unknown>, sourceBundleId?: string) => {
-    const inc = await api.ingestBundle(bundle, sourceBundleId, true);
-    setIncidents((prev) => [inc, ...prev]);
-    setActiveIncidentId(inc.incident_id);
-    goTo("agent_ops", "investigation");
-    subscribeLive(inc.incident_id);
+  const beginRun = useCallback(
+    (inc: IncidentRecord, submission: SubmissionPayload) => {
+      setIncidents((prev) => [inc, ...prev.filter((i) => i.incident_id !== inc.incident_id)]);
+      setSubmissions((prev) => ({ ...prev, [inc.incident_id]: submission }));
+      setActiveIncidentId(inc.incident_id);
+      setRunId(inc.incident_id);
+      runIdRef.current = inc.incident_id;
+      goTo("agent_ops", "investigation");
+      subscribeLive(inc.incident_id);
+    },
+    [goTo, subscribeLive]
+  );
+
+  const handleStart = async (submission: SubmissionPayload) => {
+    const { incident } = await api.ingestFlexible(buildPayload(submission), submission.title);
+    beginRun(incident, submission);
   };
 
-  const handleReplay = async (id: string) => {
-    await api.replayIncident(id, true);
+  const handleStartSample = async (sb: SampleBundleItem) => {
+    const inc = await api.ingestBundle(sb.bundle, sb.bundle_id, true);
+    beginRun(inc, { title: sb.title, files: { [`${sb.bundle_id}.json`]: JSON.stringify(sb.bundle) } });
+  };
+
+  const handleWatchLive = (id: string) => {
+    setRunId(id);
+    runIdRef.current = id;
     setActiveIncidentId(id);
-    goPage("investigation");
-    subscribeLive(id);
+    goTo("agent_ops", "investigation");
+    const inc = incidents.find((i) => i.incident_id === id);
+    if (inc && !isTerminal(inc.status)) subscribeLive(id);
   };
 
-  const handleDecision = async (id: string, decision: ApprovalDecisionType, reviewer: string, notes: string) => {
-    await api.submitDecision(id, decision, reviewer, notes);
-    await refreshAll();
-  };
+  /** Start a fresh intake. If a run is still in flight, just bring it back into view instead of discarding it. */
+  const startNew = useCallback(() => {
+    const current = incidents.find((i) => i.incident_id === runIdRef.current);
+    if (!current || isTerminal(current.status)) {
+      setRunId("");
+      runIdRef.current = "";
+    }
+    goTo("agent_ops", "investigation");
+  }, [incidents, goTo]);
 
-  const handleTestConnector = async (id: string, op = "commit_patch") => {
-    await api.testConnector(id, op);
-    await refreshAll();
+  const openReport = (id: string) => {
+    setActiveIncidentId(id);
+    goTo("agent_ops", "report");
   };
 
   const handleSaveConfig = async (cfg: PlatformConfig) => {
@@ -242,16 +290,11 @@ export function App() {
     await refreshAll();
   };
 
-  const selectIncidentAndGo = (id: string, page: OpsPageId) => {
-    startNav(() => {
-      setActiveIncidentId(id);
-      setMode("agent_ops");
-      setOpsPage(page);
-    });
-  };
+  const selectIncidentAndGo = (id: string, _page: OpsPageId) => openReport(id);
 
   const activeIncident = incidents.find((i) => i.incident_id === activeIncidentId) ?? incidents[0] ?? null;
-  const pendingApprovals = incidents.filter((i) => i.status === "PENDING_APPROVAL").length;
+  const runIncident = incidents.find((i) => i.incident_id === runId) ?? null;
+
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col">
@@ -259,8 +302,7 @@ export function App() {
       <TopHeader
         mode={mode}
         setMode={goMode}
-        pendingApprovals={pendingApprovals}
-        onOpenIngest={() => setIngestOpen(true)}
+        onOpenIngest={startNew}
         onOpenCommand={() => setCommandOpen(true)}
         mobileMenuOpen={mobileMenuOpen}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
@@ -293,7 +335,7 @@ export function App() {
             llmStatus={llmStatus}
             connectors={connectors}
             onNavigate={goTo}
-            onOpenIngest={() => setIngestOpen(true)}
+            onOpenIngest={startNew}
           />
         </main>
       )}
@@ -302,119 +344,56 @@ export function App() {
         <div className="page-enter flex flex-1 min-h-0">
           <SidebarNav
             activePage={opsPage}
-            onSelectPage={goPage}
+            onSelectPage={(p) => (p === "investigation" ? startNew() : goPage(p))}
             onSwitchMode={goMode}
             totalIncidents={incidents.length}
-            pendingApprovals={pendingApprovals}
+            pendingApprovals={0}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
           <main ref={mainRef} className="dot-grid flex-1 min-w-0 p-5 sm:p-7 lg:p-9 overflow-y-auto">
             <div className="max-w-7xl mx-auto space-y-6">
-              {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
-                <p className="eyebrow">
-                  <span className="mr-3 text-accent">{PAGE_INDEX[opsPage]}</span>
-                  Workbench · {WORKBENCH_TABS.find((t) => t.id === opsPage)?.label}
-                </p>
-              )}
-              {WORKBENCH_PAGES.includes(opsPage) && incidents.length > 0 && (
-                <div className="px-5 py-3.5 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-mute-2">
-                      Incident
-                    </span>
-                    <select
-                      value={activeIncident?.incident_id ?? ""}
-                      onChange={(e) => setActiveIncidentId(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-inset border border-line-strong text-ink font-mono text-[13px] max-w-full sm:max-w-md focus:outline-none focus:border-accent"
-                    >
-                      {incidents.map((i) => (
-                        <option key={i.incident_id} value={i.incident_id}>
-                          {i.incident_id} — {i.title.slice(0, 56)}
-                        </option>
-                      ))}
-                    </select>
-                    {activeIncident && (
-                      <div className="flex items-center gap-2">
-                        <SeverityBadge severity={activeIncident.severity} />
-                        <StatusBadge status={activeIncident.status} />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Clean 3-stage incident workbench switcher */}
-                  <div className="flex items-center gap-1 bg-canvas p-1 rounded-xl border border-line">
-                    {WORKBENCH_TABS.map((t) => {
-                      const active = opsPage === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => goPage(t.id)}
-                          className={`px-3 py-1.5 rounded-lg text-[13px] font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                            active
-                              ? "bg-surface text-accent-soft border border-line-strong shadow-xs"
-                              : "text-mute-2 hover:text-ink border border-transparent"
-                          }`}
-                        >
-                          {t.icon}
-                          <span className="hidden sm:inline">{t.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* Keyed so each page (and the skeleton → content swap) plays its own entrance. */}
               <div key={`${opsPage}:${booting ? "boot" : "ready"}`} className="page-enter">
                 <Suspense fallback={<PageSkeleton />}>
                   {booting ? (
-                    opsPage === "overview" ? <OpsOverviewSkeleton /> : <PageSkeleton />
+                    <PageSkeleton />
                   ) : (
                     <>
-                    {opsPage === "overview" && (
-                      <OpsOverview
-                        summary={summary}
-                        incidents={incidents}
-                        onSelectIncident={selectIncidentAndGo}
-                        onOpenIngest={() => setIngestOpen(true)}
-                      />
-                    )}
-                    {opsPage === "inbox" && (
-                      <IncidentInbox
-                        incidents={incidents}
-                        onSelectIncident={selectIncidentAndGo}
-                        onOpenIngest={() => setIngestOpen(true)}
-                      />
-                    )}
-                    {opsPage === "investigation" && (
-                      <Investigation
-                        incident={activeIncident}
-                        onReplay={handleReplay}
-                        isStreaming={isStreaming}
-                        onOpenIngest={() => setIngestOpen(true)}
-                      />
-                    )}
-                    {opsPage === "remediation" && <Remediation incident={activeIncident} />}
-                    {opsPage === "approval" && (
-                      <ApprovalCentre incident={activeIncident} onDecision={handleDecision} />
-                    )}
-                    {opsPage === "history" && <IncidentHistory history={history} />}
-                    {opsPage === "connectors" && (
-                      <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
-                    )}
-                    {opsPage === "audit" && <AuditLog audit={audit} />}
-                    {opsPage === "configure" && (
-                      <Configure
-                        config={config}
-                        llmStatus={llmStatus}
-                        playbooks={playbooks}
-                        onSaveConfig={handleSaveConfig}
-                        onSaveApiKey={handleSaveApiKey}
-                        onAddPlaybook={handleAddPlaybook}
-                      />
-                    )}
+                      {opsPage === "investigation" && (
+                        <NewInvestigation
+                          run={runIncident}
+                          isStreaming={isStreaming}
+                          sampleBundles={sampleBundles}
+                          onStart={handleStart}
+                          onStartSample={handleStartSample}
+                          onReset={startNew}
+                          onOpenReport={openReport}
+                        />
+                      )}
+                      {opsPage === "report" && (
+                        <InvestigationReport
+                          incident={activeIncident}
+                          submission={activeIncident ? submissions[activeIncident.incident_id] ?? null : null}
+                          onNew={startNew}
+                          onWatchLive={handleWatchLive}
+                          onOpenHistory={() => goPage("history")}
+                        />
+                      )}
+                      {opsPage === "history" && (
+                        <IncidentHistory incidents={incidents} onOpenReport={openReport} onNew={startNew} />
+                      )}
+                      {opsPage === "audit" && <AuditLog audit={audit} />}
+                      {opsPage === "configure" && (
+                        <Configure
+                          config={config}
+                          llmStatus={llmStatus}
+                          playbooks={playbooks}
+                          onSaveConfig={handleSaveConfig}
+                          onSaveApiKey={handleSaveApiKey}
+                          onAddPlaybook={handleAddPlaybook}
+                        />
+                      )}
                     </>
                   )}
                 </Suspense>
@@ -430,14 +409,7 @@ export function App() {
         incidents={incidents}
         onNavigate={goTo}
         onSelectIncident={selectIncidentAndGo}
-        onOpenIngest={() => setIngestOpen(true)}
-      />
-
-      <IngestModal
-        open={ingestOpen}
-        onClose={() => setIngestOpen(false)}
-        sampleBundles={sampleBundles}
-        onIngest={handleIngest}
+        onOpenIngest={startNew}
       />
     </div>
   );

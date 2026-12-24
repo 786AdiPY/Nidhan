@@ -205,6 +205,52 @@ async def ingest_incident(request: Request, req: IngestRequest) -> dict[str, Any
     return inc.model_dump()
 
 
+def _ingestion_summary(res: Any) -> dict[str, Any]:
+    """Honest, derived-only description of what a flexible ingest actually parsed."""
+    source_types: dict[str, int] = {}
+    components: dict[str, int] = {}
+    files: set[str] = set()
+    for rec in res.records:
+        source_types[rec.source_type] = source_types.get(rec.source_type, 0) + 1
+        if rec.component and rec.component != "unknown":
+            components[rec.component] = components.get(rec.component, 0) + 1
+        fname = (rec.source_locator or {}).get("file") or rec.source_name
+        if fname:
+            files.add(str(fname))
+    return {
+        "normalized_records_count": len(res.records),
+        "deduplicated_count": res.deduplicated_count,
+        "warnings": res.warnings,
+        "unsupported_files": res.unsupported_files,
+        "source_types": source_types,
+        "components": dict(sorted(components.items(), key=lambda kv: -kv[1])[:12]),
+        "parsed_file_count": len(files),
+        "secrets_redacted_count": res.secrets_redacted_count,
+        "prompt_injections_detected": res.prompt_injections_detected,
+    }
+
+
+@app.post("/api/incidents/ingest-flexible/preview", dependencies=[Depends(require_api_auth)])
+async def preview_flexible_ingest(request: Request, req: FlexibleIngestRequest) -> dict[str, Any]:
+    """Dry run: normalize + summarise a bundle without creating an incident or calling any agent."""
+    from backend.ingestion import FlexibleIngestor
+
+    rate_limiter.check(request, bucket="ingest")
+    raw = await request.body()
+    enforce_payload_size(raw)
+    try:
+        res = FlexibleIngestor().ingest(
+            req.payload,
+            title=req.title,
+            component=req.component,
+            severity=req.severity,
+            enable_redaction=store.config.enable_secret_redaction,
+        )
+    except (TypeError, ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=422, detail=f"Could not read bundle: {str(exc)[:200]}") from exc
+    return _ingestion_summary(res)
+
+
 @app.post("/api/incidents/ingest-flexible", dependencies=[Depends(require_api_auth)])
 async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest) -> dict[str, Any]:
     from backend.ingestion import FlexibleIngestor
@@ -226,12 +272,7 @@ async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest)
     )
     return {
         "incident": inc.model_dump(),
-        "ingestion_summary": {
-            "normalized_records_count": len(ing_res.records),
-            "deduplicated_count": ing_res.deduplicated_count,
-            "warnings": ing_res.warnings,
-            "unsupported_files": ing_res.unsupported_files,
-        },
+        "ingestion_summary": _ingestion_summary(ing_res),
     }
 
 

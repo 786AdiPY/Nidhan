@@ -21,6 +21,7 @@ export interface EvidenceItem {
   evidence_id: string;
   source_type: string;
   source_ref: string;
+  source_locator?: Record<string, unknown>;
   timestamp: string;
   title: string;
   content: string;
@@ -182,10 +183,18 @@ export interface GuardrailReport {
   human_gate_enforced: boolean;
 }
 
+export type TokenMeasurement = "none_deterministic" | "provider_reported" | "unavailable" | "mock" | "estimated";
+
 export interface RunMetrics {
   run_id: string;
   seed: number;
   engine_mode: string;
+  execution_mode?: "deterministic" | "mock" | "live_llm";
+  provider?: string;
+  llm_calls?: number;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  token_measurement?: TokenMeasurement;
   model_version: string;
   playbook_id: string;
   playbook_version: string;
@@ -444,4 +453,23 @@ export interface HistoricalIncident {
   confidence: number;
   created_at: string;
   approved_by?: string;
+}
+
+export interface IngestionSummary {
+  normalized_records_count: number;
+  deduplicated_count: number;
+  warnings: string[];
+  unsupported_files: string[];
+  source_types: Record<string, number>;
+  components: Record<string, number>;
+  parsed_file_count: number;
+  secrets_redacted_count: number;
+  prompt_injections_detected: number;
+}
+
+/** What the user submitted, kept so a run can be reproduced from its input reference. */
+export interface SubmissionPayload {
+  title?: string;
+  description?: string;
+  files: Record<string, string>;
 }

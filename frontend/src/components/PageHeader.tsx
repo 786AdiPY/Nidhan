@@ -3,16 +3,18 @@ import { PixelText } from "./PixelText";
 
 /** Page order, shared by the sidebar index, page headers and the workbench eyebrow. */
 export const PAGE_INDEX: Record<string, string> = {
-  overview: "01",
-  inbox: "02",
-  investigation: "03",
-  remediation: "04",
-  approval: "05",
-  history: "06",
-  connectors: "07",
-  audit: "08",
-  configure: "09",
-  testing: "10",
+  investigation: "01",
+  report: "02",
+  history: "03",
+  audit: "04",
+  configure: "05",
+  // Legacy console pages (hidden from navigation until Level 02).
+  overview: "06",
+  inbox: "07",
+  remediation: "08",
+  approval: "09",
+  connectors: "10",
+  testing: "11",
 };
 
 /**
