@@ -68,6 +68,11 @@ _CODE_ERR_RE = re.compile(
     r"not a number|cast|string amount|unexpected type",
     re.I,
 )
+_CONFIG_RE = re.compile(
+    r"schedul|cron|sensor|lifecycle|retention|polic|terraform|\.tf\b|certificate|ssl|tls|expired|permission|iam|"
+    r"access|manual|console|delete from|principal|rate.?limit|429|pagination|truncat|deleted",
+    re.I,
+)
 _DATA_RE = re.compile(r"row count|rows_loaded|missing rows|dropped|duplicate|stale|freshness|below|above|mismatch|silent|ledger|timezone", re.I)
 
 
@@ -80,6 +85,8 @@ def _evidence_profile(playbook: Any, lead: Any) -> str:
     cid = getattr(playbook, "class_id", "")
     if cid in {"schema_contract_changes", "sql_transformation_errors", "framework_application_defects"} or _CODE_ERR_RE.search(text):
         return "code"
+    if cid in {"infrastructure_config_changes", "auth_permissions_connectivity", "api_rate_limits_dependencies"} or _CONFIG_RE.search(text):
+        return "config"
     if cid == "data_quality_source_conditions" or _DATA_RE.search(text):
         return "data"
     return "runtime"
@@ -89,6 +96,8 @@ def _evidence_profile(playbook: Any, lead: Any) -> str:
 _PROFILE_PILLARS: dict[str, list[tuple[set[str], str]]] = {  # empty ask = optional
     "credential": [({"logs"}, "Authentication/error logs from the failing component around the failure window")],
     "code": [({"logs"}, "The error log or stack trace from the failing step")],
+    # config/schedule/certificate/permission/manual-action faults show up in logs + the change or audit record, never in latency metrics
+    "config": [({"logs"}, "The error or audit log from the affected component around the failure window")],
     "data": [({"metrics", "metadata", "source_data"}, "Row counts or data-quality metrics for the affected table vs its baseline")],
     "runtime": [
         ({"logs"}, "Error/execution logs from the failing component around the failure window"),
@@ -1239,6 +1248,7 @@ class AgentOrchestrator:
 
         # Primary LLM synthesis & remediation when configured + API key present (strict pre-LLM redaction)
         used_llm_rca = False
+        llm_class_id = ""
         pt_rr: Optional[int] = None
         ct_rr: Optional[int] = None
         llm_rem_patch: dict[str, Any] | None = None
@@ -1248,6 +1258,9 @@ class AgentOrchestrator:
                 {
                     "title": incident.title,
                     "failure_class": playbook.name,
+                    "failure_classes": [
+                        {"id": pb.class_id, "name": pb.name} for pb in self.registry.list_all() if not pb.is_fallback
+                    ],
                     "severity": incident.severity.value,
                     "symptom": rca.symptom_description,
                     "root_cause_candidate": rca.root_cause_description,
@@ -1306,6 +1319,7 @@ class AgentOrchestrator:
                             on_guardrail("GUARDRAIL_BLOCK", {"operation": "llm_uncited_claim_rejected", "count": len(rej_claims)})
                 if isinstance(llm_rr.get("remediation"), dict):
                     llm_rem_patch = llm_rr["remediation"]
+                llm_class_id = str(llm_rr.get("failure_class_id") or "")
 
         self._finalize_blast_radius(incident, rca, deps)
         incident.rca = rca
@@ -1361,7 +1375,7 @@ class AgentOrchestrator:
             remediation.status = "PROPOSED_NOT_APPLIED"
             remediation.applied = False
         incident.remediation = remediation
-        playbook = self._reclassify_from_diagnosis(incident, rca, remediation, playbook, llm_diagnosis=used_llm_rca)
+        playbook = self._reclassify_from_diagnosis(incident, rca, remediation, playbook, llm_diagnosis=used_llm_rca, llm_class_id=llm_class_id)
         self._emit_audit(
             incident.incident_id,
             actor="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
@@ -1680,7 +1694,24 @@ class AgentOrchestrator:
             r"Downstream spread: \d+", f"Downstream spread: {len(blast)}", incident.severity_justification
         )
 
-    def _reclassify_from_diagnosis(self, incident: IncidentRecord, rca: RootCauseAnalysis, remediation: Any, playbook: Any, *, llm_diagnosis: bool = False) -> Any:
+    @staticmethod
+    def _class_from_changed_file(incident: IncidentRecord, lead_ids: set[str]) -> str:
+        """If the lead hypothesis rests on a git change, the kind of file changed says what class of fault it is."""
+        for e in incident.evidence_ledger:
+            if e.evidence_id not in lead_ids or e.source_type not in {"git_diff", "config"}:
+                continue
+            ref = f"{e.source_ref} {e.title}".lower()
+            if re.search(r"\.tf\b|terraform|helm|\.ya?ml\b|k8s|kubernetes|lifecycle|schedule|cron|dags?/", ref):
+                return "infrastructure_config_changes"
+            if re.search(r"\.proto\b|\.avsc\b|schema|contract", ref):
+                return "schema_contract_changes"
+            if re.search(r"\.sql\b|models/", ref):
+                return "sql_transformation_errors"
+            if re.search(r"\.(py|java|go|js|ts|scala|rb|cs)\b", ref):
+                return "framework_application_defects"
+        return ""
+
+    def _reclassify_from_diagnosis(self, incident: IncidentRecord, rca: RootCauseAnalysis, remediation: Any, playbook: Any, *, llm_diagnosis: bool = False, llm_class_id: str = "") -> Any:
         """The failure class describes the ROOT CAUSE, not the alert. Detection only saw the symptom, so once the
         diagnosis exists, re-score the classes against it and keep whichever describes the cause best."""
         live = [h for h in incident.hypotheses if h.status != "REFUTED"]
@@ -1695,8 +1726,28 @@ class AgentOrchestrator:
                 getattr(remediation, "minimal_change_description", "") or "",
             ]
         )
-        if rca.uncertainty_level == "LOW_CONFIDENCE_UNCERTAIN" or not rca.is_real_incident:
+        if not rca.is_real_incident:
+            return playbook
+        # 1. the model's pick, made from the diagnosed cause, when it names a real class
+        cand = self.registry.get(llm_class_id) if llm_class_id else None
+        if cand is not None and cand.class_id == llm_class_id and not cand.is_fallback:
+            playbook = cand
+            incident.failure_class_id = rca.failure_class_id = playbook.class_id
+            incident.failure_class_name = rca.failure_class_name = playbook.name
+            return playbook
+        if rca.uncertainty_level == "LOW_CONFIDENCE_UNCERTAIN":
             return playbook  # no established cause to classify; "unclassified" is the honest answer
+        # 2. what kind of file the cause changed
+        live_h = [h for h in incident.hypotheses if h.status != "REFUTED"] or incident.hypotheses
+        lead_h = max(live_h, key=lambda h: h.confidence, default=None)
+        by_file = self._class_from_changed_file(incident, set(lead_h.supporting_evidence_ids) if lead_h else set())
+        if by_file and by_file != playbook.class_id and playbook.class_id in {"generic_fallback", "data_quality_source_conditions", "data_pipeline_failures"}:
+            new_pb = self.registry.get(by_file)
+            if new_pb.class_id == by_file:
+                playbook = new_pb
+                incident.failure_class_id = rca.failure_class_id = playbook.class_id
+                incident.failure_class_name = rca.failure_class_name = playbook.name
+                return playbook
         _, _, scores = self.registry.classify_text(corpus)
         if not scores:
             return playbook
@@ -1727,7 +1778,14 @@ class AgentOrchestrator:
         blast = len({str(d.get("downstream", "")) for d in deps if d.get("downstream")})
         corpus = " ".join(str(a.get("message", "")) for a in alerts).lower()
         biz_impact = any(k in corpus for k in ["revenue", "exec", "dashboard", "billing", "customer", "production", "sla", "margin", "settlement"])
-        biz_label = "High (business-facing reporting/revenue/customer table)" if biz_impact else "Localized (internal pipeline/serving)"
+        wide = f"{corpus} {bundle.get('title', '')} {bundle.get('description', '')}".lower()
+        # money is wrong or missing (revenue, billing, ledger...) or customer records were lost: the business acts on this data
+        money = bool(re.search(r"revenue|billing|finance|ledger|payment|invoice|settlement|margin", wide))
+        customer_loss = bool(re.search(r"customer", wide) and re.search(r"lost|deleted|disappeared|missing|dropped", wide))
+        if money or customer_loss:
+            biz_label = "Critical (financial figures or customer records are wrong or missing)"
+        else:
+            biz_label = "High (business-facing reporting/revenue/customer table)" if biz_impact else "Localized (internal pipeline/serving)"
 
         factors = {
             "business_impact": biz_label,
@@ -1735,6 +1793,7 @@ class AgentOrchestrator:
             "downstream_spread_count": blast,
             "critical_alerts": crit_count,
             "failed_runs": failed_runs,
+            "financial_or_customer_data": money or customer_loss,
         }
         if is_false_alarm:
             return (
@@ -1743,7 +1802,7 @@ class AgentOrchestrator:
                 factors,
             )
 
-        if sla_count >= 1 and (crit_count >= 1 or blast >= 2 or biz_impact):
+        if (sla_count >= 1 and (crit_count >= 1 or blast >= 2 or biz_impact)) or (crit_count >= 1 and (money or customer_loss)):
             return (
                 Severity.SEV1,
                 f"Business impact: {biz_label}; SLA breach: {sla_count} breached; Downstream spread: {blast} dependent component(s).",
@@ -2191,7 +2250,7 @@ class AgentOrchestrator:
         if not has_causal_pillar:
             missing.append(
                 "Missing: the code/config change or source-data sample behind the failing step"
-                if profile in {"code", "data"}
+                if profile in {"code", "data", "config"}
                 else "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
             )
         if not has_lineage:
