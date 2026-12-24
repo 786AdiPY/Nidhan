@@ -1,6 +1,6 @@
 import { PageHeader } from "../components/PageHeader";
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, KeyRound, Lock, Plus, Save, Settings } from "lucide-react";
+import { AlertTriangle, CheckCircle2, KeyRound, Lock, Save, Settings } from "lucide-react";
 import type { LlmStatus, PlatformConfig, PlaybookDefinition } from "../types";
 
 export function Configure({
@@ -9,25 +9,18 @@ export function Configure({
   playbooks,
   onSaveConfig,
   onSaveApiKey,
-  onAddPlaybook,
 }: {
   config: PlatformConfig | null;
   llmStatus: LlmStatus | null;
   playbooks: PlaybookDefinition[];
   onSaveConfig: (cfg: PlatformConfig) => Promise<void>;
   onSaveApiKey: (provider: string, apiKey: string) => Promise<void>;
-  onAddPlaybook: (pb: PlaybookDefinition) => Promise<void>;
 }) {
   const [draft, setDraft] = useState<PlatformConfig | null>(config);
   const [savedBanner, setSavedBanner] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [apiKeyProvider, setApiKeyProvider] = useState<"gemini" | "openai">("gemini");
   const [savingKey, setSavingKey] = useState(false);
-  const [newClassId, setNewClassId] = useState("");
-  const [newClassName, setNewClassName] = useState("");
-  const [newKeywords, setNewKeywords] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newFixType, setNewFixType] = useState<PlaybookDefinition["default_fix_type"]>("config_change");
 
   React.useEffect(() => {
     if (config) setDraft(config);
@@ -52,39 +45,6 @@ export function Configure({
     } finally {
       setSavingKey(false);
     }
-  };
-
-  const submitPlaybook = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newClassId.trim() || !newClassName.trim()) return;
-    await onAddPlaybook({
-      class_id: newClassId.trim().toLowerCase().replaceAll(" ", "_"),
-      class_number: playbooks.filter((p) => !p.is_fallback).length + 1,
-      name: newClassName.trim(),
-      description: newDesc.trim() || `Custom playbook for ${newClassName}`,
-      version: "1.0.0",
-      is_fallback: false,
-      signal_keywords: newKeywords
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      preferred_tools: ["query_logs", "fetch_metrics", "trace_lineage", "read_git_diff", "fetch_config_history"],
-      diagnostic_checks: ["Verify anomaly telemetry", "Check upstream changes and lineage"],
-      hypothesis_templates: [
-        {
-          title: `Upstream regression in ${newClassName.trim()}`,
-          description: "Retrieved telemetry indicates fault matching custom playbook keywords.",
-        },
-      ],
-      default_fix_type: newFixType,
-      min_evidence_for_confidence: 3,
-      escalation_threshold: 0.55,
-    });
-    setNewClassId("");
-    setNewClassName("");
-    setNewKeywords("");
-    setNewDesc("");
-    setSavedBanner("New failure-class playbook registered cleanly without modifying agent code!");
   };
 
   return (
@@ -301,9 +261,9 @@ export function Configure({
         </div>
       </div>
 
-      {/* Playbooks Registry + Add New Playbook */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 p-6 rounded-xl panel-surface space-y-4">
+      {/* Playbooks registry (read-only here; new classes are added through the API) */}
+      <div className="grid grid-cols-1 gap-5">
+        <div className="p-6 rounded-xl panel-surface space-y-4">
           <h2 className="text-base font-bold text-ink">
             Failure-Class Playbooks ({playbooks.length} registered)
           </h2>
@@ -328,10 +288,10 @@ export function Configure({
           </div>
           <div className="p-4 rounded-xl bg-surface-1 border border-line text-xs text-mute space-y-1">
             <div className="font-mono font-bold uppercase text-mute-2">
-              Add a Failure Class Without Rewriting Agents
+              Failure classes are data, not code
             </div>
             <p className="leading-relaxed">
-              Submit the form or call <code className="text-accent-soft font-semibold">POST /api/playbooks</code> with{" "}
+              Add a class by calling <code className="text-accent-soft font-semibold">POST /api/playbooks</code> with{" "}
               <code className="text-ink">class_id</code>, <code className="text-ink">signal_keywords</code>,{" "}
               <code className="text-ink">preferred_tools</code>, and <code className="text-ink">default_fix_type</code>.
               Unmatched signals route automatically to <code className="text-mute font-semibold">generic_fallback</code>.
@@ -339,74 +299,6 @@ export function Configure({
           </div>
         </div>
 
-        <form onSubmit={submitPlaybook} className="lg:col-span-4 p-6 rounded-xl panel-surface space-y-3.5 text-[13px]">
-          <h2 className="text-base font-bold text-ink flex items-center gap-2">
-            <Plus className="w-4 h-4 text-accent-soft" />
-            Add Failure Class
-          </h2>
-          <p className="text-xs text-mute-2">
-            Register a new failure playbook dynamically at runtime.
-          </p>
-          <div>
-            <label className="block text-mute font-medium mb-1">Class ID</label>
-            <input
-              required
-              value={newClassId}
-              onChange={(e) => setNewClassId(e.target.value)}
-              placeholder="e.g. streaming_watermark_skew"
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink font-mono focus:outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-mute font-medium mb-1">Display Name</label>
-            <input
-              required
-              value={newClassName}
-              onChange={(e) => setNewClassName(e.target.value)}
-              placeholder="e.g. Streaming Watermark Skew"
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink focus:outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-mute font-medium mb-1">Signal Keywords (comma-separated)</label>
-            <input
-              value={newKeywords}
-              onChange={(e) => setNewKeywords(e.target.value)}
-              placeholder="watermark, late event, flink"
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink font-mono focus:outline-none focus:border-accent"
-            />
-          </div>
-          <div>
-            <label className="block text-mute font-medium mb-1">Default Fix Type</label>
-            <select
-              value={newFixType}
-              onChange={(e) => setNewFixType(e.target.value as PlaybookDefinition["default_fix_type"])}
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink focus:outline-none focus:border-accent"
-            >
-              <option value="config_change">config_change</option>
-              <option value="code_change">code_change</option>
-              <option value="infrastructure">infrastructure</option>
-              <option value="permission">permission</option>
-              <option value="data_correction">data_correction</option>
-              <option value="escalate">escalate</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-mute font-medium mb-1">Description</label>
-            <textarea
-              rows={2}
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink focus:outline-none focus:border-accent"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-ink hover:bg-ink-hover text-canvas font-semibold cursor-pointer transition-colors"
-          >
-            Register Playbook Dynamically
-          </button>
-        </form>
       </div>
     </div>
   );

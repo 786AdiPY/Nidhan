@@ -414,11 +414,6 @@ export function App() {
     await refreshAll();
   };
 
-  const handleAddPlaybook = async (pb: PlaybookDefinition) => {
-    await api.upsertPlaybook(pb);
-    await refreshAll();
-  };
-
   const selectIncidentAndGo = (id: string, _page: OpsPageId) => openReport(id);
 
   const reportIncident = incidents.find((i) => i.incident_id === reportId) ?? null;
@@ -538,7 +533,6 @@ export function App() {
                           playbooks={playbooks}
                           onSaveConfig={handleSaveConfig}
                           onSaveApiKey={handleSaveApiKey}
-                          onAddPlaybook={handleAddPlaybook}
                         />
                       )}
                     </>
