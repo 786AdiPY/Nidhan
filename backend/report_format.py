@@ -136,6 +136,10 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
         ledger[i].component for i in (lead.supporting_evidence_ids if lead else [])
         if i in ledger and ledger[i].source_type not in {"prior_incident", "lineage"} and ledger[i].component
     ]
+    deps = (inc.raw_bundle_sanitized.get("metadata") or {}).get("dependencies") or inc.raw_bundle_sanitized.get("dependencies") or []
+    graph = {str(d.get(k, "")).strip() for d in deps if isinstance(d, dict) for k in ("upstream", "downstream")} - {""}
+    if graph:  # with a lineage graph, only real pipeline components count (not log sources like gcp_status)
+        named = [n for n in named if n in graph]
     affected = list(dict.fromkeys([comp, *named, inc.first_affected_component, *(rca.blast_radius_components if rca else [])]))
     return chain, [c for c in affected if c and c != "unknown"]
 
