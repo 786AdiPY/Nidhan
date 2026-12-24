@@ -81,7 +81,27 @@ pip install -r requirements.txt; python nirnay.py interactive
 
 `nirnay.py` (or `python -m backend.cli`) accepts incident JSON bundles, raw `.log` files, piped `stdin`, inline `--signal` alerts, or interactive terminal input.
 
-### 1. Interactive Wizard (Easiest)
+### `nirnay` command (recommended)
+
+```bash
+pip install -e .              # exposes the `nirnay` command
+nirnay                        # guided start: provider setup (Gemini/OpenAI), input, run, decision
+nirnay investigate ./incident.json            # preview -> confirm -> live agent events -> summary
+nirnay investigate ./incident.json --yes --json > result.json   # progress on stderr, JSON on stdout
+nirnay investigate --description "Pipeline is failing"          # free text = unverified lead
+nirnay decide <incident-id> approve           # records approval only; never executes anything
+nirnay decide <incident-id> reject --reason "Evidence does not support RCA"
+nirnay decide <incident-id> more --note "Check deployment history"
+nirnay history | nirnay doctor [--test-provider] | nirnay --version
+```
+
+Input: `.json` bundle, a directory or `.zip` of incident files, or a single `.yaml/.csv/.log/.txt/.diff/.patch/.jsonl` file.
+Reports (`*_approval_package.md/json`, `*_reasoning_trace.json`) go to `<data-dir>/reports` (default `.platform_data/reports`). Incidents, decisions and audit records live in the SQLite DB `.platform_data/nirnay.db`.
+Config precedence: option > env (`NIRNAY_PROVIDER`, `NIRNAY_MODEL`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `NIRNAY_DATA_DIR`) > saved config > defaults.
+Exit codes: `0` ok, `1` investigation/provider failure, `2` invalid args/input/config, `3` inconclusive RCA (report still saved), `4` decision not recorded.
+The older `run` / `interactive` / `samples` / `status` / `export-deliverables` commands still work but are not listed in `--help`.
+
+### 1. Interactive Wizard (legacy)
 
 Prompts for sample/file/pasted logs, streams every agent step live, prints the approval summary, and lets you **Approve**, **Reject**, or **Request More Investigation** right from your terminal:
 

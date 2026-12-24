@@ -1,3 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nirnay"
+version = "1.0.0"
+description = "NIRNAY - evidence-grounded, read-only incident investigation with a human approval gate"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.111.0",
+    "uvicorn>=0.29.0",
+    "pydantic>=2.7.0",
+    "httpx>=0.27.0",
+    "PyYAML>=6.0",
+    "rank-bm25>=0.2.2",
+    "supabase>=2.0.0",
+]
+
+[project.scripts]
+nirnay = "backend.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["backend*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

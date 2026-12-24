@@ -53,6 +53,112 @@ def save_local_api_key(provider: str, api_key: str) -> dict[str, Any]:
     return {"saved": True, "env_var": env_var, "provider": provider}
 
 
+# Providers the engine can actually call (see call_llm_json_detailed). Nothing else is offered.
+SUPPORTED_PROVIDERS: dict[str, dict[str, Any]] = {
+    "gemini": {
+        "label": "Google Gemini",
+        "env_var": "GEMINI_API_KEY",
+        "alt_env_vars": ["GOOGLE_API_KEY"],
+        "engine_mode": "gemini_agentic",
+        "default_model": "gemini-2.5-flash",
+        "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+    },
+    "openai": {
+        "label": "OpenAI",
+        "env_var": "OPENAI_API_KEY",
+        "alt_env_vars": [],
+        "engine_mode": "openai_agentic",
+        "default_model": "gpt-4o-mini",
+        "models": ["gpt-4o-mini", "gpt-4o"],
+    },
+}
+
+
+def provider_for_engine_mode(engine_mode: str) -> Optional[str]:
+    """Map a PlatformConfig.engine_mode onto a supported provider name (None = deterministic/mock)."""
+    mode = (engine_mode or "").lower()
+    if "openai" in mode:
+        return "openai"
+    if "gemini" in mode:
+        return "gemini"
+    if mode == "live_llm":
+        prov = _active_provider(PlatformConfig(engine_mode="live_llm"))
+        return prov if prov in SUPPORTED_PROVIDERS else None
+    return None
+
+
+def api_key_source(provider: str) -> Optional[str]:
+    """Report where the active key for `provider` comes from without returning the key itself."""
+    _load_dotenv_once()
+    spec = SUPPORTED_PROVIDERS.get(provider)
+    if not spec:
+        return None
+    dotenv_vals: dict[str, str] = {}
+    if DOTENV_PATH.exists():
+        try:
+            for line in DOTENV_PATH.read_text(encoding="utf-8").splitlines():
+                if "=" in line and not line.strip().startswith("#"):
+                    k, v = line.split("=", 1)
+                    dotenv_vals[k.strip()] = v.strip().strip('"').strip("'")
+        except Exception:
+            pass
+    for var in [spec["env_var"], *spec["alt_env_vars"]]:
+        val = (os.getenv(var) or "").strip()
+        if val:
+            if dotenv_vals.get(var) == val:
+                return f"{DOTENV_PATH} ({var})"
+            return f"environment variable {var}"
+    return None
+
+
+def validate_provider_key(provider: str, api_key: str, model_id: str, timeout_s: float = 15.0) -> tuple[bool, str]:
+    """
+    Make one small real request to the provider to check that the key is accepted and the
+    model exists (model metadata lookup; no prompt is sent, no tokens are generated).
+    The key is never included in the returned message.
+    """
+    import urllib.error
+    import urllib.parse
+
+    key = (api_key or "").strip()
+    if provider not in SUPPORTED_PROVIDERS:
+        return False, f"Unsupported provider '{provider}'. Supported: {', '.join(SUPPORTED_PROVIDERS)}."
+    if not key:
+        return False, "No API key provided."
+    model = urllib.parse.quote(model_id.strip(), safe="")
+    if provider == "gemini":
+        req = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}",
+            headers={"x-goog-api-key": key},
+            method="GET",
+        )
+    else:
+        req = urllib.request.Request(
+            f"https://api.openai.com/v1/models/{model}",
+            headers={"Authorization": f"Bearer {key}"},
+            method="GET",
+        )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            if 200 <= resp.status < 300:
+                return True, f"{SUPPORTED_PROVIDERS[provider]['label']} accepted the key; model '{model_id}' is available."
+            return False, f"Provider returned HTTP {resp.status}."
+    except urllib.error.HTTPError as exc:
+        hint = {
+            400: "request rejected (often an invalid API key)",
+            401: "API key rejected (unauthorized)",
+            403: "API key lacks permission for this model/API",
+            404: f"model '{model_id}' was not found for this key",
+            429: "rate limited or quota exhausted",
+        }.get(exc.code, "request failed")
+        return False, f"Provider returned HTTP {exc.code}: {hint}."
+    except urllib.error.URLError as exc:
+        reason = str(getattr(exc, "reason", exc)).replace(key, "***")
+        return False, f"Could not reach provider: {reason}"
+    except Exception as exc:  # pragma: no cover - defensive
+        return False, f"Validation failed: {type(exc).__name__}: {str(exc).replace(key, '***')}"
+
+
 def _active_provider(config: PlatformConfig) -> str:
     mode = config.engine_mode.lower()
     if mode in {"deterministic", "deterministic_framework"}:

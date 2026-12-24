@@ -4,7 +4,7 @@ import asyncio
 import threading
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from backend.bundles.samples import GROUND_TRUTH_CATALOG, SAMPLE_BUNDLES
 from backend.evaluator import evaluate_against_ground_truth
@@ -124,7 +124,7 @@ SEED_HISTORICAL_INCIDENTS: list[dict[str, Any]] = [
 
 
 class PlatformStore:
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(self, data_dir: Path, *, seed_demo_incidents: bool = True) -> None:
         self.data_dir = data_dir
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
@@ -162,7 +162,7 @@ class PlatformStore:
         if loaded_inc:
             self.incidents = loaded_inc
             self.bundles_by_incident = loaded_bundles
-        else:
+        elif seed_demo_incidents:
             self._bootstrap_initial_incidents()
             for iid, inc in self.incidents.items():
                 self.persistence.save_incident_state(inc, self.bundles_by_incident.get(iid, {}))
@@ -193,10 +193,15 @@ class PlatformStore:
             except Exception:
                 pass
 
-    def _make_orchestrator(self) -> AgentOrchestrator:
+    def _make_orchestrator(self, extra_on_event: Callable[[AgentEvent], None] | None = None) -> AgentOrchestrator:
+        def _on_event(ev: AgentEvent) -> None:
+            self._publish_event(ev)
+            if extra_on_event is not None:
+                extra_on_event(ev)
+
         return AgentOrchestrator(
             registry=self.registry,
-            on_event=self._publish_event,
+            on_event=_on_event,
             on_audit=self._append_audit,
             persistence=self.persistence,
             hook_engine=self.hook_engine,
@@ -271,9 +276,11 @@ class PlatformStore:
         run_async: bool = True,
         step_delay_s: float = 0.25,
         record_evaluation: bool = False,
+        on_event: Callable[[AgentEvent], None] | None = None,
+        incident_id: str | None = None,
     ) -> IncidentRecord:
         inc_num = len(self.incidents) + 1
-        inc_id = f"INC-2027-{inc_num:03d}-{uuid.uuid4().hex[:4].upper()}"
+        inc_id = incident_id or f"INC-2027-{inc_num:03d}-{uuid.uuid4().hex[:4].upper()}"
         title = str(bundle.get("title") or bundle.get("description") or f"Abnormal Signal {inc_id}")
         inc = IncidentRecord(
             incident_id=inc_id,
@@ -290,7 +297,7 @@ class PlatformStore:
         self.persistence.save_incident_state(inc, bundle)
 
         def worker() -> None:
-            orch = self._make_orchestrator()
+            orch = self._make_orchestrator(on_event)
             orch.run_incident(
                 incident=inc,
                 bundle=bundle,
@@ -347,6 +354,7 @@ class PlatformStore:
         decision: ApprovalDecisionType,
         reviewer: str,
         notes: str,
+        on_event: Callable[[AgentEvent], None] | None = None,
     ) -> IncidentRecord:
         with self._lock:
             inc = self.incidents.get(incident_id)
@@ -428,7 +436,7 @@ class PlatformStore:
                 inc.approval_package.human_gate_status = "NEEDS_MORE_INFO"
                 inc.approval_package.decision_history = inc.decisions
             if bundle:
-                orch = self._make_orchestrator()
+                orch = self._make_orchestrator(on_event)
                 orch.run_incident(
                     incident=inc,
                     bundle=bundle,

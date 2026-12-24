@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -716,61 +717,1236 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
     return declaration
 
 
+
+
+# ======================================================================
+# `nirnay` terminal interface
+#   nirnay                      guided start (TTY only)
+#   nirnay investigate <path>   investigate a supported input
+#   nirnay decide <id> <action> record a human review decision (never executes)
+#   nirnay history | doctor | --version | --help
+# Progress, prompts and diagnostics go to stderr; results go to stdout.
+# ======================================================================
+
+EXIT_OK = 0
+EXIT_FAILURE = 1
+EXIT_USAGE = 2
+EXIT_INCONCLUSIVE = 3
+EXIT_DECISION = 4
+EXIT_INTERRUPTED = 130
+
+# Bundle sections the engine's read-only toolkit retrieves evidence from.
+EVIDENCE_SECTIONS = (
+    "logs", "metrics", "changes", "git_diffs", "configs", "execution_history", "tickets",
+    "cloud_events", "cloud_logs", "iam_events", "kubernetes", "k8s", "source_data_samples",
+)
+SIGNAL_SECTIONS = ("alerts",)
+FLEX_INGEST_SUFFIXES = {".zip", ".yaml", ".yml", ".csv", ".log", ".txt", ".diff", ".patch", ".jsonl"}
+
+STAGE_LABELS = {
+    "DETECTION": "Detection",
+    "INVESTIGATION": "Investigation",
+    "HYPOTHESIS_GENERATION": "Hypotheses",
+    "ADVERSARIAL_CHALLENGE": "Challenger",
+    "VERIFICATION": "Verifier",
+    "RCA": "RCA",
+    "REMEDIATION": "Remediation",
+    "APPROVAL_GATE": "Approval gate",
+}
+
+LOGO = r"""
+ _   _ ___ ____  _   _    _ __   __
+| \ | |_ _|  _ \| \ | |  / \\ \ / /
+|  \| || || |_) |  \| | / _ \\ V /
+| |\  || ||  _ <| |\  |/ ___ \| |
+|_| \_|___|_| \_\_| \_/_/   \_\_|
+"""
+TAGLINE = "Incident intelligence from evidence."
+
+
+class CliError(Exception):
+    def __init__(self, message: str, code: int = EXIT_USAGE) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+# ---------------------------------------------------------------- terminal I/O
+
+def _glyphs() -> dict[str, str]:
+    enc = (getattr(sys.stderr, "encoding", None) or "ascii").lower()
+    try:
+        "✓●○✗↳".encode(enc)
+        return {"done": "✓", "active": "●", "pending": "○", "fail": "✗", "sub": "↳"}
+    except Exception:
+        return {"done": "[x]", "active": "[>]", "pending": "[ ]", "fail": "[!]", "sub": "->"}
+
+
+def _secret_values() -> list[str]:
+    vals = []
+    for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY"):
+        v = (os.getenv(var) or "").strip()
+        if len(v) >= 6:
+            vals.append(v)
+    return vals
+
+
+def _safe(text: Any) -> str:
+    """Redact credentials before anything reaches the terminal."""
+    out = str(text)
+    for v in _secret_values():
+        out = out.replace(v, "***")
+    redacted, _, _ = redact_sensitive_text(out, enabled=True)
+    return redacted
+
+
+def _err(msg: str = "") -> None:
+    print(_safe(msg), file=sys.stderr, flush=True)
+
+
+def _out(msg: str = "") -> None:
+    print(msg, file=sys.stdout, flush=True)
+
+
+def _is_interactive() -> bool:
+    try:
+        return sys.stdin.isatty() and sys.stderr.isatty()
+    except Exception:
+        return False
+
+
+def _ask(prompt: str, default: str = "") -> str:
+    print(prompt, end="", file=sys.stderr, flush=True)
+    try:
+        val = input()
+    except EOFError:
+        return default
+    return val.strip() or default
+
+
+def _confirm(prompt: str, default: bool = True) -> bool:
+    suffix = " [Y/n] " if default else " [y/N] "
+    ans = _ask(prompt + suffix, "").lower()
+    if not ans:
+        return default
+    return ans in {"y", "yes"}
+
+
+def _clip(text: Any, limit: int = 300) -> str:
+    s = " ".join(str(text or "").split())
+    return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def _wrap(text: str, indent: str = "", width: int = 92) -> str:
+    import textwrap
+
+    return "\n".join(textwrap.wrap(text, width=width, initial_indent=indent, subsequent_indent=indent + "  ")) or indent
+
+
+# ---------------------------------------------------------------- config & storage
+
+def _resolve_data_dir(opt: str | None) -> Path:
+    raw = opt or os.getenv("NIRNAY_DATA_DIR")
+    return Path(raw).expanduser().resolve() if raw else (ROOT_DIR / ".platform_data")
+
+
+def _open_store(data_dir: Path) -> PlatformStore:
+    try:
+        return PlatformStore(data_dir=data_dir, seed_demo_incidents=False)
+    except Exception as exc:
+        raise CliError(f"Could not open incident storage at {data_dir}: {_safe(exc)}", EXIT_USAGE) from exc
+
+
+def _resolve_llm(store: PlatformStore, provider_opt: str | None = None, model_opt: str | None = None) -> tuple[PlatformConfig, dict[str, Any]]:
+    """Precedence: command-line option > environment variable > saved config > default."""
+    from backend.orchestrator.llm_client import SUPPORTED_PROVIDERS, api_key_source, provider_for_engine_mode
+
+    cfg = store.config.model_copy(deep=True)
+    saved = store.persistence.load_config() is not None
+    env_provider = (os.getenv("NIRNAY_PROVIDER") or "").strip().lower() or None
+    if provider_opt:
+        provider, p_src = provider_opt.lower(), "--provider option"
+    elif env_provider:
+        provider, p_src = env_provider, "NIRNAY_PROVIDER"
+    else:
+        provider = provider_for_engine_mode(cfg.engine_mode)
+        p_src = "saved config" if saved else "default"
+    if provider is not None and provider not in SUPPORTED_PROVIDERS:
+        raise CliError(f"Unsupported provider '{provider}' (from {p_src}). Supported: {', '.join(SUPPORTED_PROVIDERS)}.")
+
+    model, m_src = None, "default"
+    if provider:
+        spec = SUPPORTED_PROVIDERS[provider]
+        cfg.engine_mode = spec["engine_mode"]  # type: ignore[assignment]
+        env_model = (os.getenv("NIRNAY_MODEL") or "").strip() or None
+        saved_model = cfg.llm_model_id if (cfg.llm_model_id or "").startswith("gemini") == (provider == "gemini") else None
+        if model_opt:
+            model, m_src = model_opt, "--model option"
+        elif env_model:
+            model, m_src = env_model, "NIRNAY_MODEL"
+        elif saved_model and saved:
+            model, m_src = saved_model, "saved config"
+        else:
+            model = spec["default_model"]
+        cfg.llm_model_id = model
+    status = get_llm_status(cfg)
+    key_src = api_key_source(provider) if provider else None
+    return cfg, {
+        "provider": provider,
+        "provider_label": SUPPORTED_PROVIDERS[provider]["label"] if provider else None,
+        "provider_source": p_src,
+        "model": model,
+        "model_source": m_src,
+        "engine_mode": cfg.engine_mode,
+        "configured": bool(provider) and bool(status.get("key_configured")),
+        "key_source": key_src,
+        "execution_mode": status.get("execution_mode"),
+    }
+
+
+def _llm_line(info: dict[str, Any]) -> str:
+    if info.get("configured"):
+        return f"{info['provider_label']} / {info['model']}  (key: {info['key_source']})"
+    if info.get("provider"):
+        return f"Not configured — no {info['provider_label']} API key found"
+    return f"Not configured — engine mode '{info.get('engine_mode')}' (no LLM calls)"
+
+
+def _storage_check(data_dir: Path) -> dict[str, Any]:
+    import sqlite3
+
+    db = data_dir / "nirnay.db"
+    res: dict[str, Any] = {"engine": "SQLite", "path": str(db), "writable": False, "error": None, "incidents": None}
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        probe = data_dir / f".write-probe-{uuid.uuid4().hex[:6]}"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        conn = sqlite3.connect(str(db), timeout=5)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("ROLLBACK")
+            try:
+                res["incidents"] = conn.execute("SELECT COUNT(*) FROM incidents_state").fetchone()[0]
+            except sqlite3.Error:
+                res["incidents"] = 0
+        finally:
+            conn.close()
+        res["writable"] = True
+    except Exception as exc:
+        res["error"] = _safe(exc)
+    ephemeral = any(os.getenv(v) for v in ("RENDER", "DYNO", "K_SERVICE"))
+    res["durability"] = (
+        "host disk of a managed platform — may be ephemeral; records can be lost on redeploy"
+        if ephemeral
+        else "local disk — records persist across process restarts on this machine"
+    )
+    return res
+
+
+# ---------------------------------------------------------------- onboarding
+
+def _onboard_provider(store: PlatformStore) -> bool:
+    import getpass
+
+    from backend.models import AuditEntry
+    from backend.orchestrator.llm_client import (
+        DOTENV_PATH,
+        SUPPORTED_PROVIDERS,
+        api_key_source,
+        save_local_api_key,
+        validate_provider_key,
+    )
+
+    names = list(SUPPORTED_PROVIDERS)
+    _err("\nLLM provider")
+    for i, n in enumerate(names, 1):
+        _err(f"  {i}) {SUPPORTED_PROVIDERS[n]['label']}")
+    pick = _ask(f"Select provider [1-{len(names)}] (default 1): ", "1")
+    if pick.isdigit() and 1 <= int(pick) <= len(names):
+        provider = names[int(pick) - 1]
+    elif pick.lower() in names:
+        provider = pick.lower()
+    else:
+        _err(f"Unrecognised choice '{pick}'. Setup cancelled.")
+        return False
+    spec = SUPPORTED_PROVIDERS[provider]
+    pre_existing = api_key_source(provider)
+
+    while True:
+        try:
+            key = getpass.getpass(f"{spec['label']} API key (input hidden): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            _err("\nSetup cancelled.")
+            return False
+        if not key:
+            _err("No key entered. Setup cancelled.")
+            return False
+        model = _ask(f"Model [{spec['default_model']}] (supported: {', '.join(spec['models'])}): ", spec["default_model"])
+        if _confirm("Test the key now with a small request to the provider?", True):
+            _err("  Contacting provider…")
+            ok, msg = validate_provider_key(provider, key, model)
+            _err(f"  {'Passed' if ok else 'Failed'}: {msg}")
+            if not ok:
+                if _confirm("Try a different key/model?", True):
+                    continue
+                if not _confirm("Save this key anyway?", False):
+                    _err("Nothing saved.")
+                    return False
+        break
+
+    save_local_api_key(provider, key)
+    store.config.engine_mode = spec["engine_mode"]  # type: ignore[assignment]
+    store.config.llm_model_id = model
+    store.persistence.save_config(store.config)
+    store._append_audit(
+        AuditEntry(
+            audit_id=f"AUD-{uuid.uuid4().hex[:8]}",
+            timestamp=utc_now_iso(),
+            incident_id="PLATFORM",
+            actor="CLIConfigure",
+            category="CONFIG_CHANGE",
+            action=f"Configured LLM provider via CLI (engine={spec['engine_mode']}, model={model}); key stored locally, not logged",
+            status="OK",
+        )
+    )
+    _err(f"\nSaved. Key -> {DOTENV_PATH} ({spec['env_var']}); provider & model -> {store.persistence.db_path}")
+    if pre_existing and pre_existing.startswith("environment variable"):
+        _err(f"Note: {pre_existing} is set in your shell and takes precedence over the saved key.")
+    return True
+
+
+# ---------------------------------------------------------------- input preparation
+
+def _count_section(val: Any) -> int:
+    if isinstance(val, list):
+        return len(val)
+    if isinstance(val, dict):
+        return 1 if val else 0
+    return 0
+
+
+def _validate_bundle(bundle: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for key in (*SIGNAL_SECTIONS, *EVIDENCE_SECTIONS):
+        if key not in bundle:
+            continue
+        val = bundle[key]
+        if key in {"kubernetes", "k8s"} and isinstance(val, dict):
+            continue
+        if not isinstance(val, list):
+            errors.append(f"'{key}' must be a list of records (got {type(val).__name__}).")
+            continue
+        bad = [i for i, item in enumerate(val) if not isinstance(item, dict)]
+        if bad:
+            errors.append(f"'{key}' items must be JSON objects; item(s) {', '.join(map(str, bad[:5]))} are not.")
+    md = bundle.get("metadata")
+    if md is not None and not isinstance(md, dict):
+        errors.append(f"'metadata' must be an object (got {type(md).__name__}).")
+    return errors
+
+
+def _prepare_input(path_arg: str | None, description: str | None) -> dict[str, Any]:
+    """Load + validate input through the existing ingestion code. Raises CliError on unusable input."""
+    warnings: list[str] = []
+    fmt = "description"
+    source = "--description"
+    bundle: dict[str, Any]
+    lead_only = False
+
+    if path_arg:
+        path = Path(path_arg).expanduser()
+        source = str(path)
+        if not path.exists():
+            raise CliError(f"Input not found: {path}")
+        suffix = path.suffix.lower()
+        if path.is_file() and suffix == ".json":
+            fmt = "JSON"
+            raw = path.read_text(encoding="utf-8", errors="replace")
+            if not raw.strip():
+                raise CliError(f"{path} is empty.")
+            try:
+                parsed = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise CliError(f"{path} is not valid JSON: {exc.msg} (line {exc.lineno}, column {exc.colno}).") from exc
+            if not isinstance(parsed, dict):
+                raise CliError(f"{path} must contain a JSON object (an incident bundle), not a {type(parsed).__name__}.")
+            if not any(k in parsed for k in (*SIGNAL_SECTIONS, *EVIDENCE_SECTIONS)):
+                warnings.append(
+                    "No recognised evidence sections (alerts, logs, metrics, changes, configs, …); "
+                    "the whole object is wrapped as one alert and one log record."
+                )
+            bundle = parse_raw_input(raw, bundle_id=path.stem.upper())
+        elif path.is_dir() or suffix in FLEX_INGEST_SUFFIXES:
+            from backend.ingestion.normalizer import ingest_flexible
+
+            fmt = "directory" if path.is_dir() else ("ZIP archive" if suffix == ".zip" else f"{suffix[1:].upper()} file")
+            try:
+                res = ingest_flexible(path)
+            except Exception as exc:
+                raise CliError(f"Could not ingest {path}: {_safe(exc)}") from exc
+            bundle = res.bundle
+            bundle.setdefault("bundle_id", path.stem.upper())
+            warnings.extend(res.warnings)
+        else:
+            raise CliError(
+                f"Unsupported input '{path.name}'. Supported: a .json bundle, a directory or .zip of incident files, "
+                f"or a single {', '.join(sorted(FLEX_INGEST_SUFFIXES - {'.zip'}))} file."
+            )
+        if description and description.strip():
+            note = f"Reporter description (unverified lead): {description.strip()}"
+            bundle["description"] = f"{bundle['description']}\n{note}" if bundle.get("description") else note
+            bundle.setdefault("title", description.strip()[:140])
+    elif description and description.strip():
+        lead_only = True
+        desc = description.strip()
+        bundle = {
+            "bundle_id": f"CLI-{uuid.uuid4().hex[:6].upper()}",
+            "title": desc[:140],
+            "description": f"Reporter description (unverified lead): {desc}",
+            "alerts": [
+                {
+                    "timestamp": utc_now_iso(),
+                    "component": "unknown",
+                    "severity": "HIGH",
+                    "message": desc[:500],
+                    "source": "cli_description_lead",
+                }
+            ],
+        }
+    else:
+        raise CliError("No incident input. Pass a path (e.g. nirnay investigate ./incident.json) or --description \"…\".")
+
+    errors = _validate_bundle(bundle)
+    counts = {k: _count_section(bundle.get(k)) for k in EVIDENCE_SECTIONS if _count_section(bundle.get(k))}
+    md = bundle.get("metadata")
+    lineage = len((md.get("dependencies") or [])) if isinstance(md, dict) and isinstance(md.get("dependencies"), list) else 0
+    if lineage:
+        counts["lineage_edges"] = lineage
+    alerts = _count_section(bundle.get("alerts"))
+    evidence_total = sum(counts.values())
+
+    if not errors and evidence_total == 0 and alerts == 0 and not lead_only:
+        errors.append("The input contains no alerts and no evidence records.")
+    if not errors and evidence_total == 0:
+        warnings.append(
+            "No evidence records: the description/alert is an initial lead, not verified evidence. "
+            "Expect an inconclusive result."
+        )
+    elif not errors and evidence_total < 3:
+        warnings.append(f"Only {evidence_total} evidence record(s); the investigation may be inconclusive.")
+
+    return {
+        "bundle": bundle,
+        "source": source,
+        "format": fmt,
+        "errors": errors,
+        "warnings": warnings,
+        "alerts": alerts,
+        "evidence_total": evidence_total,
+        "evidence_by_section": counts,
+        "lead_only": lead_only,
+        "title": str(bundle.get("title") or ""),
+    }
+
+
+def _print_preview(prep: dict[str, Any]) -> None:
+    _err("\nIncident input")
+    _err(f"  Source:          {prep['source']}")
+    _err(f"  Format:          {prep['format']}")
+    if prep["title"]:
+        _err(f"  Title:           {_clip(prep['title'], 90)}")
+    state = "Failed" if prep["errors"] else ("Passed with warnings" if prep["warnings"] else "Passed")
+    _err(f"  Validation:      {state}")
+    _err(f"  Alerts/signals:  {prep['alerts']}")
+    breakdown = ", ".join(f"{k} {v}" for k, v in prep["evidence_by_section"].items())
+    _err(f"  Evidence items:  {prep['evidence_total']}{f'  ({breakdown})' if breakdown else ''}")
+    for e in prep["errors"]:
+        _err(_wrap(f"ERROR: {e}", indent="  "))
+    for w in prep["warnings"]:
+        _err(_wrap(f"WARNING: {w}", indent="  "))
+
+
+# ---------------------------------------------------------------- live progress
+
+class ProgressRenderer:
+    """Prints real backend AgentEvents to stderr as they arrive. No simulated progress."""
+
+    def __init__(self, incident_id: str, enabled: bool = True) -> None:
+        self.incident_id = incident_id
+        self.enabled = enabled
+        self.g = _glyphs()
+        self.tool_calls = 0
+        self.evidence = 0
+        self.stages: dict[str, str] = {}  # label -> started | completed
+        self.order: list[str] = []
+        self.started = time.perf_counter()
+
+    def header(self, status: str = "INVESTIGATING") -> None:
+        if self.enabled:
+            _err(f"\nNIRNAY  /  {self.incident_id}{' ' * max(2, 40 - len(self.incident_id))}{status}\n")
+
+    def __call__(self, ev: AgentEvent) -> None:
+        label = STAGE_LABELS.get(ev.phase, ev.phase.replace("_", " ").title())
+        et = ev.event_type
+        if et == "TOOL_CALL":
+            self.tool_calls += 1
+        elif et == "EVIDENCE_FOUND":
+            self.evidence += 1
+        if ev.phase != "GUARDRAILS":
+            if label not in self.stages:
+                self.stages[label] = "started"
+                self.order.append(label)
+            if et in {"STAGE_COMPLETED", "PACKAGE_READY", "HYPOTHESIS_UPDATE", "CHALLENGE", "VERIFICATION"}:
+                self.stages[label] = "completed"
+        if not self.enabled:
+            return
+        g = self.g
+        loop = f" (loop {ev.loop_number})" if ev.loop_number and ev.loop_number > 1 else ""
+        msg = _clip(ev.message, 110)
+        if et == "STAGE_STARTED":
+            _err(f"{g['active']} {label:<14} {msg}{loop}")
+        elif et in {"STAGE_COMPLETED", "PACKAGE_READY", "HYPOTHESIS_UPDATE", "CHALLENGE", "VERIFICATION"}:
+            _err(f"{g['done']} {label:<14} {msg}{loop}")
+        elif et == "TOOL_CALL":
+            _err(f"    {g['sub']} tool      {msg}")
+        elif et == "EVIDENCE_FOUND":
+            _err(f"    {g['sub']} evidence  {msg}")
+        elif et == "LOOP_TRIGGERED":
+            _err(f"{g['active']} Loop           {msg}")
+        elif et == "GUARDRAIL_ALERT":
+            _err(f"    ! guardrail {msg}")
+        elif et == "ERROR":
+            _err(f"{g['fail']} {label:<14} {msg}")
+        elif et == "HUMAN_DECISION":
+            _err(f"{g['done']} Human gate     {msg}")
+
+    def elapsed_s(self) -> float:
+        return time.perf_counter() - self.started
+
+    def footer(self, inc: IncidentRecord | None) -> None:
+        if not self.enabled:
+            return
+        g = self.g
+        _err("")
+        for label in self.order:
+            done = self.stages[label] == "completed"
+            _err(f"  {g['done'] if done else g['fail']} {label:<14} {'completed' if done else 'did not complete'}")
+        m = inc.metrics if inc else None
+        tools = m.tool_calls_count if m else self.tool_calls
+        ev_n = len(inc.evidence_ledger) if inc else self.evidence
+        _err(f"\n  Tool calls: {tools}   Evidence retrieved: {ev_n}   Tokens: {_token_text(m)}")
+        _err(f"  Elapsed: {self.elapsed_s():.1f}s\n")
+
+
+def _token_text(m: Any) -> str:
+    if m is None:
+        return "unavailable"
+    if m.token_measurement == "provider_reported":
+        return f"{m.total_tokens:,} (provider-reported, {m.llm_calls} LLM call(s))"
+    if m.token_measurement == "none_deterministic":
+        return "n/a (deterministic engine, 0 LLM calls)"
+    if m.token_measurement == "mock":
+        return "n/a (mock engine)"
+    return f"unavailable (provider did not report usage; {m.llm_calls} LLM call(s))"
+
+
+# ---------------------------------------------------------------- result
+
+def _is_inconclusive(inc: IncidentRecord) -> bool:
+    if inc.is_false_alarm or inc.status == IncidentStatus.FALSE_ALARM:
+        return False
+    if not inc.rca:
+        return True
+    if inc.rca.uncertainty_level == "LOW_CONFIDENCE_UNCERTAIN":
+        return True
+    lead = max(inc.hypotheses, key=lambda h: h.confidence, default=None)
+    return bool(lead and lead.status == "INCONCLUSIVE")
+
+
+def _build_result(inc: IncidentRecord, llm: dict[str, Any], *, lead_only: bool, reports: dict[str, str], elapsed_s: float) -> dict[str, Any]:
+    ledger = {e.evidence_id: e for e in inc.evidence_ledger}
+    rca = inc.rca
+    s = inc.approval_package.one_screen_summary if inc.approval_package else {}
+    cited: list[str] = []
+    if rca:
+        for cc in rca.claim_checks:
+            for eid in cc.cited_evidence_ids:
+                if eid not in cited:
+                    cited.append(eid)
+    if not cited and inc.hypotheses:
+        lead = max(inc.hypotheses, key=lambda h: h.confidence)
+        cited = list(lead.supporting_evidence_ids)
+    resolved = [eid for eid in cited if eid in ledger]
+    unresolved = [eid for eid in cited if eid not in ledger]
+
+    m = inc.metrics
+    # A provider was configured and used for this run, but the engine got zero usable LLM responses.
+    provider_failed = bool(llm.get("configured")) and m is not None and m.llm_calls == 0 and m.execution_mode != "mock"
+    inconclusive = _is_inconclusive(inc)
+    if inc.status == IncidentStatus.FAILED:
+        outcome, code = "failed", EXIT_FAILURE
+    elif provider_failed:
+        outcome, code = "provider_failure", EXIT_FAILURE
+    elif inc.status == IncidentStatus.FALSE_ALARM or inc.is_false_alarm:
+        outcome, code = "false_alarm", EXIT_OK
+    elif inconclusive:
+        outcome, code = "inconclusive", EXIT_INCONCLUSIVE
+    else:
+        outcome, code = "completed", EXIT_OK
+
+    uncertainty: list[str] = []
+    if rca:
+        if rca.uncertainty_rationale:
+            uncertainty.append(rca.uncertainty_rationale)
+        for me in rca.missing_evidence:
+            uncertainty.append(f"Missing: {me}")
+        if rca.conflicting_evidence_count:
+            uncertainty.append(f"{rca.conflicting_evidence_count} conflicting evidence item(s).")
+        for cc in [c for c in rca.claim_checks if c.verification_status != "VERIFIED"][:3]:
+            uncertainty.append(f"Claim {cc.verification_status.lower()}: {_clip(cc.claim, 140)}")
+        if rca.rejected_uncited_claims:
+            uncertainty.append(f"{len(rca.rejected_uncited_claims)} uncited claim(s) rejected by the citation check.")
+    if unresolved:
+        uncertainty.append(f"Cited but not found in the evidence ledger: {', '.join(unresolved)}")
+    if lead_only:
+        uncertainty.append("Input was a free-text description only; it is an initial lead, not verified evidence.")
+    if provider_failed:
+        uncertainty.append(
+            f"The configured provider ({llm.get('provider_label')} / {llm.get('model')}) returned no usable response; "
+            "the engine fell back to deterministic analysis."
+        )
+    elif m and m.execution_mode == "deterministic":
+        uncertainty.append("Produced by the engine's deterministic fallback (no LLM calls).")
+
+    if outcome == "false_alarm":
+        next_step = "No action needed: the engine classified this as a false alarm. Approve or reject that classification."
+    elif inconclusive:
+        needs = (rca.missing_evidence if rca else []) or ["additional logs, metrics or change history for the affected component"]
+        next_step = f"Gather more evidence: {'; '.join(needs[:4])}. Then run `nirnay decide {inc.incident_id} more --note \"…\"`."
+    elif inc.remediation:
+        next_step = f"Proposed (NOT applied): {inc.remediation.title}. {inc.remediation.minimal_change_description}"
+    else:
+        next_step = "Review the report."
+
+    finding = _clip(rca.root_cause_description, 420) if rca else ""
+    if inconclusive and outcome != "false_alarm" and not finding.lower().startswith("inconclusive"):
+        finding = f"Inconclusive — {finding}" if finding else "Inconclusive"
+
+    return {
+        "incident_id": inc.incident_id,
+        "title": inc.title,
+        "status": inc.status.value,
+        "outcome": outcome,
+        "exit_code": code,
+        "what_happened": _clip(s.get("what_broke") or (rca.symptom_description if rca else inc.title), 400),
+        "affected_component": s.get("first_affected_component") or inc.first_affected_component,
+        "severity": s.get("severity") or inc.severity.value,
+        "root_cause": {
+            "finding": finding or "Inconclusive",
+            "component": rca.root_cause_component if rca else None,
+            "failure_class": inc.failure_class_name,
+            "confidence": rca.confidence if rca else None,
+            "uncertainty_level": rca.uncertainty_level if rca else None,
+            "evidence_coverage": rca.evidence_coverage if rca else None,
+        },
+        "evidence": [
+            {
+                "evidence_id": eid,
+                "source_type": ledger[eid].source_type,
+                "source_ref": ledger[eid].source_ref,
+                "title": ledger[eid].title,
+            }
+            for eid in resolved
+        ],
+        "unresolved_evidence_ids": unresolved,
+        "evidence_retrieved": len(inc.evidence_ledger),
+        "uncertainty": uncertainty,
+        "next_step": next_step,
+        "proposed_remediation_applied": False,
+        "production_changes_made": False,
+        "engine": {
+            "provider": llm.get("provider") if llm.get("configured") else None,
+            "model": llm.get("model") if llm.get("configured") else None,
+            "execution_mode": m.execution_mode if m else None,
+            "llm_calls": m.llm_calls if m else 0,
+        },
+        "metrics": {
+            "tool_calls": m.tool_calls_count if m else len(inc.tool_calls),
+            "total_tokens": m.total_tokens if m and m.token_measurement == "provider_reported" else None,
+            "token_measurement": m.token_measurement if m else "unavailable",
+            "investigation_loops": m.investigation_loops if m else inc.current_loop,
+            "engine_wall_clock_ms": m.wall_clock_ms if m else None,
+            "cli_elapsed_s": round(elapsed_s, 2),
+        },
+        "decisions": [d.model_dump() for d in inc.decisions],
+        "reports": reports,
+    }
+
+
+def _print_result(r: dict[str, Any]) -> None:
+    label = {
+        "completed": "COMPLETE",
+        "inconclusive": "INCONCLUSIVE",
+        "false_alarm": "COMPLETE (FALSE ALARM)",
+        "provider_failure": "COMPLETE (PROVIDER FAILURE, DETERMINISTIC FALLBACK)",
+        "failed": "FAILED",
+    }[r["outcome"]]
+    rc = r["root_cause"]
+    _out(f"INVESTIGATION {label}  /  {r['incident_id']}")
+    _out("")
+    _out("WHAT HAPPENED")
+    _out(_wrap(f"{r['what_happened']} (affected: {r['affected_component']}, severity {r['severity']})"))
+    _out("")
+    _out("ROOT-CAUSE FINDING")
+    _out(_wrap(rc["finding"]))
+    if rc["confidence"] is not None:
+        _out(f"Confidence {int(rc['confidence'] * 100)}% ({rc['uncertainty_level']}), evidence coverage {int((rc['evidence_coverage'] or 0) * 100)}%")
+    _out("")
+    _out("WHY")
+    if r["evidence"]:
+        for ev in r["evidence"][:6]:
+            _out(_wrap(f"- {ev['evidence_id']} [{ev['source_type']}: {ev['source_ref']}]: {_clip(ev['title'], 120)}"))
+        if len(r["evidence"]) > 6:
+            _out(f"- … {len(r['evidence']) - 6} more cited item(s) in the report")
+    else:
+        _out("- No evidence citations supported a finding.")
+    _out("")
+    _out("UNCERTAINTY")
+    if r["uncertainty"]:
+        for u in r["uncertainty"][:6]:
+            _out(_wrap(f"- {_clip(u, 260)}"))
+    else:
+        _out("- None reported by the verifier.")
+    _out("")
+    _out("NEXT STEP")
+    _out(_wrap(_clip(r["next_step"], 500)))
+    _out("")
+    _out("No production changes were made.")
+    if r["reports"].get("report"):
+        _out(f"Report: {r['reports']['report']}")
+        _out(f"Package: {r['reports']['package']}  |  Trace: {r['reports']['trace']}")
+    if r["outcome"] != "failed":
+        _out(f"Review: nirnay decide {r['incident_id']} approve | reject --reason \"…\" | more --note \"…\"")
+
+
+def _write_reports(inc: IncidentRecord, out_dir: Path) -> dict[str, str]:
+    if inc.approval_package is None:
+        return {}
+    _write_incident_artifacts(inc, out_dir)
+    return {
+        "report": str(out_dir / f"{inc.incident_id}_approval_package.md"),
+        "package": str(out_dir / f"{inc.incident_id}_approval_package.json"),
+        "trace": str(out_dir / f"{inc.incident_id}_reasoning_trace.json"),
+    }
+
+
+# ---------------------------------------------------------------- commands
+
+def _new_incident_id() -> str:
+    return f"INC-{time.strftime('%Y%m%d', time.gmtime())}-{uuid.uuid4().hex[:6].upper()}"
+
+
+def _mark_failed(store: PlatformStore, incident_id: str, message: str) -> None:
+    inc = store.incidents.get(incident_id)
+    if inc is None:
+        return
+    inc.status = IncidentStatus.FAILED
+    inc.events.append(
+        AgentEvent(
+            event_id=f"EVT-{uuid.uuid4().hex[:8]}",
+            timestamp=utc_now_iso(),
+            incident_id=incident_id,
+            agent="CLI",
+            phase=inc.events[-1].phase if inc.events else "DETECTION",
+            event_type="ERROR",
+            message=message,
+            loop_number=inc.current_loop,
+        )
+    )
+    inc.updated_at = utc_now_iso()
+    try:
+        store.persistence.save_incident_state(inc, store.bundles_by_incident.get(incident_id, {}))
+    except Exception:
+        pass
+
+
+def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = None) -> int:
+    data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
+    prep = _prepare_input(args.path, args.description)  # validate before touching storage
+    store = store or _open_store(data_dir)
+    cfg, llm = _resolve_llm(store, args.provider, args.model)
+    _print_preview(prep)
+    if prep["errors"]:
+        _err("\nInput rejected. Nothing was investigated.")
+        return EXIT_USAGE
+
+    _err(f"\n  Engine:          {_llm_line(llm)}")
+    if not llm["configured"]:
+        _err("                   Deterministic fallback will run (no LLM calls). Run `nirnay` to configure a provider.")
+    _err(f"  Storage:         SQLite {store.persistence.db_path}")
+
+    if not args.yes:
+        if not _is_interactive():
+            _err("\nRefusing to start without confirmation in a non-interactive session. Re-run with --yes.")
+            return EXIT_USAGE
+        if not _confirm("\nStart investigation?", True):
+            _err("Cancelled. Nothing was investigated.")
+            return EXIT_OK
+
+    out_dir = Path(args.out).expanduser().resolve() if args.out else (data_dir / "reports")
+    incident_id = _new_incident_id()
+    renderer = ProgressRenderer(incident_id, enabled=not args.quiet)
+    renderer.header()
+    store.config = cfg  # applies to this run only; not persisted
+    try:
+        inc = store.create_and_run_incident(
+            prep["bundle"],
+            source_bundle_id=str(prep["bundle"].get("bundle_id") or "") or None,
+            run_async=False,
+            step_delay_s=0.0,
+            on_event=renderer,
+            incident_id=incident_id,
+        )
+    except KeyboardInterrupt:
+        _mark_failed(store, incident_id, "Run interrupted by the user (Ctrl+C); partial results were not verified.")
+        _err(
+            f"\nInterrupted (Ctrl+C). The run happened inside this process and has stopped; nothing continues in the background.\n"
+            f"Incident {incident_id} is saved with status FAILED and no RCA. This CLI has no resume command; "
+            f"re-run `nirnay investigate` to start over.\nNo production changes were made."
+        )
+        return EXIT_INTERRUPTED
+    except Exception as exc:
+        _mark_failed(store, incident_id, f"Run failed: {type(exc).__name__}")
+        _err(f"\nInvestigation failed: {type(exc).__name__}: {_safe(exc)}")
+        _err(f"Incident {incident_id} saved with status FAILED. No production changes were made.")
+        return EXIT_FAILURE
+
+    renderer.footer(inc)
+    try:
+        reports = _write_reports(inc, out_dir)
+    except OSError as exc:
+        _err(f"Warning: could not write report files to {out_dir}: {_safe(exc)}")
+        reports = {}
+    result = _build_result(inc, llm, lead_only=prep["lead_only"], reports=reports, elapsed_s=renderer.elapsed_s())
+    if result["outcome"] == "provider_failure":
+        _err(
+            f"Provider failure: {llm['provider_label']} ({llm['model']}) returned no usable response for any agent call. "
+            "Check the key and model with `nirnay doctor --test-provider`."
+        )
+    if args.json:
+        _out(json.dumps(result, indent=2, default=str))
+    else:
+        _print_result(result)
+    args._last_incident_id = inc.incident_id  # used by the guided flow
+    return int(result["exit_code"])
+
+
+DECISION_MAP = {
+    "approve": ApprovalDecisionType.APPROVE,
+    "reject": ApprovalDecisionType.REJECT,
+    "more": ApprovalDecisionType.REQUEST_MORE_INVESTIGATION,
+}
+DECIDABLE_STATUSES = {IncidentStatus.PENDING_APPROVAL, IncidentStatus.NEEDS_MORE_INFO, IncidentStatus.FALSE_ALARM}
+
+
+def _default_reviewer() -> str:
+    import getpass
+
+    env = (os.getenv("NIRNAY_REVIEWER") or "").strip()
+    if env:
+        return env
+    try:
+        return f"cli:{getpass.getuser()}"
+    except Exception:
+        return "cli-reviewer"
+
+
+def cmd_decide(args: argparse.Namespace, *, store: PlatformStore | None = None) -> int:
+    data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
+    store = store or _open_store(data_dir)
+    action = args.action
+    decision = DECISION_MAP[action]
+    interactive = _is_interactive()
+
+    inc = store.incidents.get(args.incident_id)
+    if inc is None:
+        _err(f"Incident '{args.incident_id}' not found in {store.persistence.db_path}. See `nirnay history`.")
+        return EXIT_DECISION
+    if inc.approval_package is None or inc.status not in DECIDABLE_STATUSES:
+        _err(
+            f"Incident {inc.incident_id} has status {inc.status.value}; a decision can only be recorded when it is "
+            f"{' / '.join(sorted(s.value for s in DECIDABLE_STATUSES))} and has an approval package."
+        )
+        return EXIT_DECISION
+
+    # `--reason` is the documented flag for reject and `--note` for more; either is accepted for both.
+    note = ((args.reason if action == "reject" else args.note) or args.note or args.reason or "").strip()
+    if action in {"reject", "more"} and not note:
+        flag = "--reason" if action == "reject" else "--note"
+        if interactive:
+            q = "Reason for rejection" if action == "reject" else "What should be investigated further"
+            note = _ask(f"{q} (required): ").strip()
+        if not note:
+            _err(f"`decide {action}` requires {flag} \"…\".")
+            return EXIT_USAGE
+
+    reviewer = (args.reviewer or _default_reviewer()).strip()
+    effect = {
+        "approve": "Records approval of the investigation package only. No remediation is executed; nothing in production changes.",
+        "reject": "Records the rejection and your reason. No changes are applied.",
+        "more": "Records your request and runs one additional read-only investigation loop using your note as guidance.",
+    }[action]
+    _err(f"\nIncident:        {inc.incident_id} — {_clip(inc.title, 70)}")
+    _err(f"Current status:  {inc.status.value}")
+    _err(f"Requested:       {decision.value}")
+    if note:
+        _err(f"{'Reason:' if action == 'reject' else 'Note:':<17}{_clip(note, 200)}")
+    _err(f"Reviewer:        {reviewer}")
+    _err(f"Effect:          {effect}")
+
+    if not args.yes:
+        if not interactive:
+            _err("\nRefusing to record a decision without confirmation in a non-interactive session. Re-run with --yes.")
+            return EXIT_USAGE
+        if not _confirm("\nRecord this decision?", False):
+            _err("Cancelled. No decision recorded.")
+            return EXIT_OK
+
+    cfg, llm = _resolve_llm(store)
+    store.config = cfg
+    renderer = ProgressRenderer(inc.incident_id, enabled=(action == "more" and not args.quiet))
+    if action == "more":
+        renderer.header("RE-INVESTIGATING")
+    try:
+        inc = store.record_human_decision(inc.incident_id, decision, reviewer, note, on_event=renderer)
+    except PermissionError as exc:
+        _err(f"Decision blocked by approval-gate policy: {_safe(exc)}")
+        return EXIT_DECISION
+    except KeyboardInterrupt:
+        _err("\nInterrupted during the additional investigation loop. The decision may be only partially saved; check `nirnay history`.")
+        return EXIT_INTERRUPTED
+    except Exception as exc:
+        _err(f"Could not record decision: {type(exc).__name__}: {_safe(exc)}")
+        return EXIT_DECISION
+
+    rec = inc.decisions[-1]
+    out_dir = Path(args.out).expanduser().resolve() if getattr(args, "out", None) else (data_dir / "reports")
+    try:
+        reports = _write_reports(inc, out_dir)
+    except OSError:
+        reports = {}
+
+    payload: dict[str, Any] = {
+        "incident_id": inc.incident_id,
+        "decision": rec.decision.value,
+        "decision_id": rec.decision_id,
+        "reviewer": rec.reviewer,
+        "notes": rec.notes,
+        "timestamp": rec.timestamp,
+        "status": inc.status.value,
+        "execution_performed": rec.execution_performed,
+        "production_changes_made": False,
+        "recorded_in": str(store.persistence.db_path),
+        "reports": reports,
+    }
+    if action == "more":
+        renderer.footer(inc)
+        payload["result"] = _build_result(inc, llm, lead_only=False, reports=reports, elapsed_s=renderer.elapsed_s())
+    if args.json:
+        _out(json.dumps(payload, indent=2, default=str))
+    else:
+        _out(f"Recorded {rec.decision.value} for {inc.incident_id} ({rec.decision_id}) by {rec.reviewer} at {rec.timestamp}.")
+        _out(f"Status: {inc.status.value}. Stored in {store.persistence.db_path} (decision + audit log).")
+        _out("No remediation was executed. No production changes were made.")
+        if action == "more":
+            _out("")
+            _print_result(payload["result"])
+    return EXIT_OK
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
+    store = _open_store(data_dir)
+    rows = sorted(store.incidents.values(), key=lambda i: i.updated_at or "", reverse=True)[: max(1, args.limit)]
+    if args.json:
+        _out(json.dumps([
+            {
+                "incident_id": i.incident_id,
+                "title": i.title,
+                "status": i.status.value,
+                "confidence": i.rca.confidence if i.rca else None,
+                "uncertainty_level": i.rca.uncertainty_level if i.rca else None,
+                "created_at": i.created_at,
+                "updated_at": i.updated_at,
+                "last_decision": i.decisions[-1].decision.value if i.decisions else None,
+            }
+            for i in rows
+        ], indent=2))
+        return EXIT_OK
+    _err(f"Incidents in {store.persistence.db_path} ({len(store.incidents)} total)")
+    if not rows:
+        _out("No incidents yet. Start one with: nirnay investigate <path>")
+        return EXIT_OK
+    _out(f"{'INCIDENT':<24} {'STATUS':<17} {'CONF':>5}  {'UPDATED':<19}  TITLE")
+    for i in rows:
+        conf = f"{int(i.rca.confidence * 100)}%" if i.rca else "-"
+        dec = f" [{i.decisions[-1].decision.value}]" if i.decisions else ""
+        _out(f"{i.incident_id:<24} {i.status.value:<17} {conf:>5}  {(i.updated_at or '')[:19]:<19}  {_clip(i.title, 60)}{dec}")
+    return EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from backend import __version__
+    from backend.orchestrator.llm_client import validate_provider_key
+
+    data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
+    report: dict[str, Any] = {"version": __version__, "python": sys.version.split()[0]}
+    code = EXIT_OK
+    storage = _storage_check(data_dir)
+    report["storage"] = storage
+    store = None
+    if storage["writable"]:
+        try:
+            store = _open_store(data_dir)
+        except CliError as exc:
+            storage["writable"], storage["error"] = False, str(exc)
+    if not storage["writable"]:
+        code = EXIT_USAGE
+
+    llm: dict[str, Any] = {"configured": False}
+    if store is not None:
+        try:
+            _, llm = _resolve_llm(store, getattr(args, "provider", None), getattr(args, "model", None))
+        except CliError as exc:
+            llm = {"configured": False, "error": str(exc)}
+            code = EXIT_USAGE
+        mem_repo = type(getattr(store.memory, "repo", None)).__name__
+        report["investigation_memory"] = "PostgreSQL/Supabase" if "Postgres" in mem_repo else f"SQLite ({storage['path']})"
+        report["playbooks"] = len(store.registry.list_all())
+        report["guardrails"] = {
+            "read_only_tools": store.config.enforce_read_only_tools,
+            "human_approval_gate": store.config.require_human_approval_gate,
+            "secret_redaction": store.config.enable_secret_redaction,
+        }
+    report["llm"] = llm
+
+    test_res = None
+    if args.test_provider:
+        if llm.get("configured"):
+            key_vars = {"gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "openai": ("OPENAI_API_KEY",)}[llm["provider"]]
+            key = next((os.getenv(v) for v in key_vars if (os.getenv(v) or "").strip()), "")
+            if not args.json:
+                _err("Testing provider with a small request…")
+            ok, msg = validate_provider_key(llm["provider"], key or "", llm["model"])
+            test_res = {"ok": ok, "message": msg}
+            if not ok:
+                code = EXIT_FAILURE
+        else:
+            test_res = {"ok": False, "message": "No provider configured; nothing to test."}
+            code = code or EXIT_USAGE
+    report["provider_test"] = test_res
+    report["exit_code"] = code
+
+    if args.json:
+        _out(json.dumps(report, indent=2, default=str))
+        return code
+
+    g = _glyphs()
+    ok_s, bad_s = g["done"], g["fail"]
+    _out(f"NIRNAY doctor  (v{__version__}, Python {report['python']})")
+    _out("")
+    if llm.get("error"):
+        _out(f"  {bad_s} LLM provider         {llm['error']}")
+    elif llm.get("configured"):
+        _out(f"  {ok_s} LLM provider         {_llm_line(llm)}")
+        _out(f"                         provider from {llm['provider_source']}, model from {llm['model_source']}")
+    else:
+        _out(f"  {g['pending']} LLM provider         {_llm_line(llm) if 'engine_mode' in llm else 'Not configured'}")
+        _out("                         investigations run the deterministic fallback; run `nirnay` to configure Gemini or OpenAI")
+    if test_res is None:
+        _out(f"  {g['pending']} Provider test        skipped (`nirnay doctor --test-provider` makes one small real request)")
+    else:
+        _out(f"  {ok_s if test_res['ok'] else bad_s} Provider test        {test_res['message']}")
+    if storage["writable"]:
+        _out(f"  {ok_s} Incident storage     SQLite {storage['path']} (writable, {storage['incidents']} incident(s))")
+        _out(f"                         {storage['durability']}")
+    else:
+        _out(f"  {bad_s} Incident storage     SQLite {storage['path']} NOT writable: {storage['error']}")
+    if "investigation_memory" in report:
+        _out(f"  {ok_s} Investigation memory {report['investigation_memory']}")
+        _out(f"  {ok_s} Playbooks            {report['playbooks']} loaded")
+        gr = report["guardrails"]
+        _out(f"  {ok_s} Guardrails           read-only tools={gr['read_only_tools']}, human approval gate={gr['human_approval_gate']}, redaction={gr['secret_redaction']}")
+    _out(f"  {ok_s} Reports directory    {data_dir / 'reports'}")
+    return code
+
+
+def cmd_guided(args: argparse.Namespace) -> int:
+    data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
+    _err(LOGO.rstrip("\n"))
+    _err(f"\n{TAGLINE}\n")
+    storage = _storage_check(data_dir)
+    _err("Setup check")
+    if not storage["writable"]:
+        _err(f"  Incident storage  SQLite NOT writable at {storage['path']}: {storage['error']}")
+        return EXIT_USAGE
+    store = _open_store(data_dir)
+    _, llm = _resolve_llm(store)
+    _err(f"  LLM provider      {_llm_line(llm) if llm['configured'] else 'Not configured'}")
+    _err(f"  Incident storage  SQLite available ({storage['path']})")
+
+    if not llm["configured"]:
+        if _confirm("\nConfigure your LLM provider now?", True):
+            if not _onboard_provider(store):
+                _err("Continuing without an LLM provider: investigations use the deterministic fallback (no LLM calls).")
+        else:
+            _err("Continuing without an LLM provider: investigations use the deterministic fallback (no LLM calls).")
+
+    _err("\nIncident input")
+    _err("  Enter a path to a JSON incident bundle (or a directory / .zip of incident files),")
+    _err("  or press Enter to describe the incident in words.")
+    path = _ask("  Path: ").strip().strip('"').strip("'")
+    description = None
+    if not path:
+        description = _ask("  Describe the incident: ").strip()
+        if not description:
+            _err("No input given. Nothing to investigate.")
+            return EXIT_USAGE
+    inv_args = argparse.Namespace(
+        path=path or None, description=description, yes=False, json=False, quiet=False,
+        provider=None, model=None, out=None, data_dir=getattr(args, "data_dir", None),
+    )
+    code = cmd_investigate(inv_args, store=store)
+    inc_id = getattr(inv_args, "_last_incident_id", None)
+    if not inc_id or code not in {EXIT_OK, EXIT_INCONCLUSIVE}:
+        return code
+    choice = _ask("\nRecord a review decision now? [a]pprove / [r]eject / [m]ore investigation / [s]kip (default s): ", "s").lower()
+    action = {"a": "approve", "r": "reject", "m": "more"}.get(choice[:1])
+    if not action:
+        _err(f"Skipped. Decide later with: nirnay decide {inc_id} approve|reject|more")
+        return code
+    dec_args = argparse.Namespace(
+        incident_id=inc_id, action=action, reason=None, note=None, reviewer=None,
+        yes=False, json=False, quiet=False, out=None, data_dir=getattr(args, "data_dir", None),
+    )
+    dcode = cmd_decide(dec_args, store=store)
+    return dcode if dcode != EXIT_OK else code
+
+
+# ---------------------------------------------------------------- parser
+
+HELP_EPILOG = """\
+examples:
+  nirnay                                   guided start (terminal only)
+  nirnay investigate ./incident.json       preview, confirm, run, summarise
+  nirnay investigate ./incident.json --yes --json > result.json
+  nirnay investigate --description "Pipeline is failing"
+  nirnay decide INC-20261224-ABC123 approve
+  nirnay decide INC-20261224-ABC123 reject --reason "Evidence does not support RCA"
+  nirnay decide INC-20261224-ABC123 more --note "Check deployment history"
+  nirnay history
+  nirnay doctor --test-provider
+
+supported input: a .json incident bundle; a directory or .zip of incident files; or a single
+.yaml/.yml/.csv/.log/.txt/.diff/.patch/.jsonl file (parsed by the existing ingestion adapters).
+
+configuration precedence: command-line option > environment (NIRNAY_PROVIDER, NIRNAY_MODEL,
+GEMINI_API_KEY / OPENAI_API_KEY, NIRNAY_DATA_DIR) > saved config (.env + SQLite) > defaults.
+
+exit codes: 0 ok | 1 investigation/runtime/provider failure | 2 invalid arguments, input or config
+            3 completed but root cause inconclusive | 4 decision not recorded / rejected by validation
+
+Approving never executes a remediation. NIRNAY makes no production changes.
+"""
+
+
+def _add_legacy_parsers(sub: Any) -> None:
+    """Pre-existing commands, kept working but hidden from --help."""
+    run_p = sub.add_parser("run")
+    run_p.add_argument("bundle", nargs="?")
+    run_p.add_argument("--sample")
+    run_p.add_argument("--signal", "--alert", dest="signal")
+    run_p.add_argument("--log-file", type=Path)
+    run_p.add_argument("--log", action="append", default=[])
+    run_p.add_argument("--component")
+    run_p.add_argument("--severity", default="HIGH")
+    run_p.add_argument("--stdin", action="store_true")
+    run_p.add_argument("-i", "--interactive", action="store_true")
+    run_p.add_argument("--engine", choices=["gemini_agentic", "openai_agentic", "deterministic_framework", "deterministic", "mock", "live_llm"])
+    run_p.add_argument("--model")
+    run_p.add_argument("--api-key")
+    run_p.add_argument("--out", type=Path, default=Path("deliverables/custom"))
+    run_p.add_argument("--no-out", action="store_true")
+    run_p.add_argument("--save", action="store_true")
+    run_p.add_argument("--decide", choices=["APPROVE", "REJECT", "REQUEST_MORE_INVESTIGATION"])
+    run_p.add_argument("--reviewer", default="oncall-engineer")
+    run_p.add_argument("--notes", default="")
+    run_p.add_argument("--json", action="store_true")
+    run_p.add_argument("-q", "--quiet", action="store_true")
+    int_p = sub.add_parser("interactive")
+    int_p.add_argument("--out", type=Path, default=Path("deliverables/custom"))
+    int_p.add_argument("--save", action="store_true")
+    sub.add_parser("samples")
+    sub.add_parser("status")
+    exp_p = sub.add_parser("export-deliverables")
+    exp_p.add_argument("--dir", type=Path, default=ROOT_DIR / "deliverables")
+
+
 def build_parser() -> argparse.ArgumentParser:
+    from backend import __version__
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--data-dir", default=argparse.SUPPRESS, help="Incident storage directory (default: <repo>/.platform_data; env NIRNAY_DATA_DIR)")
+
     parser = argparse.ArgumentParser(
         prog="nirnay",
-        description="NIRNAY — Agentic Incident Intelligence CLI",
+        description="NIRNAY — evidence-grounded incident investigation from your terminal.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    sub = parser.add_subparsers(dest="command")
+    parser.add_argument("--version", action="version", version=f"nirnay {__version__}")
+    parser.add_argument("--data-dir", default=None, help=argparse.SUPPRESS)
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
 
-    run_p = sub.add_parser("run", help="Ingest an incident input and run the 8-agent pipeline")
-    run_p.add_argument("bundle", nargs="?", help="Path to incident JSON/log file, or '-' for stdin")
-    run_p.add_argument("--sample", help="Run a built-in practice bundle (e.g. BUNDLE-001)")
-    run_p.add_argument("--signal", "--alert", dest="signal", help="Inline incident alert summary or title")
-    run_p.add_argument("--log-file", type=Path, help="Path to raw log or stacktrace file")
-    run_p.add_argument("--log", action="append", default=[], help="Inline log line (repeatable)")
-    run_p.add_argument("--component", help="Affected service or pipeline component name")
-    run_p.add_argument("--severity", default="HIGH", help="Incident severity (CRITICAL, HIGH, MEDIUM, LOW, SEV1..SEV4)")
-    run_p.add_argument("--stdin", action="store_true", help="Read JSON bundle or plain logs from stdin")
-    run_p.add_argument("-i", "--interactive", action="store_true", help="Prompt interactively for inputs & human gate decision")
-    run_p.add_argument("--engine", choices=["gemini_agentic", "openai_agentic", "deterministic_framework", "deterministic", "mock", "live_llm"], help="Agent execution engine")
-    run_p.add_argument("--model", help="Override LLM model id (e.g. gemini-2.5-flash, gpt-4o)")
-    run_p.add_argument("--api-key", help="Provide LLM API key for this CLI run")
-    run_p.add_argument("--out", type=Path, default=Path("deliverables/custom"), help="Directory to export approval package & trace")
-    run_p.add_argument("--no-out", action="store_true", help="Do not write output files to disk")
-    run_p.add_argument("--save", action="store_true", help="Persist incident state to .platform_data for Web Dashboard sync")
-    run_p.add_argument("--decide", choices=["APPROVE", "REJECT", "REQUEST_MORE_INVESTIGATION"], help="Record human gate decision non-interactively")
-    run_p.add_argument("--reviewer", default="oncall-engineer", help="Reviewer identity for human gate")
-    run_p.add_argument("--notes", default="", help="Decision notes or re-investigation guidance")
-    run_p.add_argument("--json", action="store_true", help="Print machine-readable JSON summary only")
-    run_p.add_argument("-q", "--quiet", action="store_true", help="Suppress live agent event stream")
+    inv = sub.add_parser("investigate", parents=[common], help="Investigate an incident input",
+                         description="Preview and validate the input, confirm, run the existing agent engine, and print an evidence-backed summary.")
+    inv.add_argument("path", nargs="?", help="Incident input: .json bundle, directory, .zip, or a supported single file")
+    inv.add_argument("-d", "--description", help="Free-text incident description (treated as an initial lead, not evidence)")
+    inv.add_argument("-y", "--yes", action="store_true", help="Skip the confirmation prompt (scripts, CI, demos)")
+    inv.add_argument("--json", action="store_true", help="Print the result as JSON on stdout (progress stays on stderr)")
+    inv.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress events")
+    inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
+    inv.add_argument("--model", help="Model id for this run (e.g. gemini-2.5-flash, gpt-4o-mini)")
+    inv.add_argument("--out", help="Directory for report files (default: <data-dir>/reports)")
 
-    int_p = sub.add_parser("interactive", help="Launch guided interactive CLI workflow")
-    int_p.add_argument("--out", type=Path, default=Path("deliverables/custom"), help="Output directory")
-    int_p.add_argument("--save", action="store_true", help="Persist result to .platform_data")
+    dec = sub.add_parser("decide", parents=[common], help="Record a human review decision (approve | reject | more)",
+                         description="Record a human review decision in the incident and audit records. Approval never executes a remediation.")
+    dec.add_argument("incident_id", help="Incident ID (see `nirnay history`)")
+    dec.add_argument("action", choices=["approve", "reject", "more"], help="approve the package | reject it | request more investigation")
+    dec.add_argument("--reason", help="Reason for rejection (required for reject)")
+    dec.add_argument("--note", help="Note/question for further investigation (required for more)")
+    dec.add_argument("--reviewer", help="Reviewer identity for the audit log (default: env NIRNAY_REVIEWER or cli:<os user>)")
+    dec.add_argument("-y", "--yes", action="store_true", help="Record without the confirmation prompt (required when non-interactive)")
+    dec.add_argument("--json", action="store_true", help="Print the recorded decision as JSON on stdout")
+    dec.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress for `more`")
+    dec.add_argument("--out", help="Directory for updated report files (default: <data-dir>/reports)")
 
-    sub.add_parser("samples", help="List built-in practice incident bundles")
-    sub.add_parser("status", help="Inspect LLM engine, key status, playbooks, and guardrails")
+    his = sub.add_parser("history", parents=[common], help="List stored incidents and their review status")
+    his.add_argument("-n", "--limit", type=int, default=20, help="Number of incidents to show (default 20)")
+    his.add_argument("--json", action="store_true", help="Print as JSON")
 
-    exp_p = sub.add_parser("export-deliverables", help="Generate packages, traces, and usage declaration for all practice bundles")
-    exp_p.add_argument("--dir", type=Path, default=ROOT_DIR / "deliverables", help="Deliverables directory")
+    doc = sub.add_parser("doctor", parents=[common], help="Check provider configuration and incident storage")
+    doc.add_argument("--test-provider", action="store_true", help="Make one small real request to validate the configured provider key/model")
+    doc.add_argument("--provider", choices=["gemini", "openai"], help=argparse.SUPPRESS)
+    doc.add_argument("--model", help=argparse.SUPPRESS)
+    doc.add_argument("--json", action="store_true", help="Print as JSON")
+
+    _add_legacy_parsers(sub)
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    _ensure_utf8_stdio()
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    if args.command is None:
-        if sys.stdin.isatty():
-            args.command = "interactive"
-            args.out = Path("deliverables/custom")
-            args.save = False
-        else:
-            parser.print_help()
-            return 0
-
+def _run_legacy(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    """Pre-existing commands (run / interactive / samples / status / export-deliverables)."""
     if args.command == "samples":
         print("Built-in NIRNAY Sample Bundles:")
         for b in SAMPLE_BUNDLES:
@@ -780,18 +1956,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "status":
         cfg = PlatformConfig()
         reg = PlaybookRegistry()
-        print(
-            json.dumps(
-                {
-                    "platform": "NIRNAY — Agentic Incident Intelligence",
-                    "llm_status": get_llm_status(cfg),
-                    "playbooks_loaded": len(reg.list_all()),
-                    "read_only_enforced": cfg.enforce_read_only_tools,
-                    "human_gate_enforced": cfg.require_human_approval_gate,
-                },
-                indent=2,
-            )
-        )
+        print(json.dumps({
+            "platform": "NIRNAY — Agentic Incident Intelligence",
+            "llm_status": get_llm_status(cfg),
+            "playbooks_loaded": len(reg.list_all()),
+            "read_only_enforced": cfg.enforce_read_only_tools,
+            "human_gate_enforced": cfg.require_human_approval_gate,
+        }, indent=2))
         return 0
 
     if args.command == "export-deliverables":
@@ -802,14 +1973,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "interactive":
         bundle, source_id, cfg = _prompt_interactive_input()
         print("\nRunning 8-agent investigation pipeline...\n")
-        inc = run_bundle(
-            bundle,
-            source_bundle_id=source_id,
-            out_dir=args.out,
-            config=cfg,
-            stream_events=True,
-            save_to_store=args.save,
-        )
+        inc = run_bundle(bundle, source_bundle_id=source_id, out_dir=args.out, config=cfg, stream_events=True, save_to_store=args.save)
         _print_report(inc, cfg)
         inc = _interactive_human_gate(inc, bundle, cfg, args.out, args.save)
         if args.out:
@@ -822,49 +1986,25 @@ def main(argv: list[str] | None = None) -> int:
         else:
             stdin_data = sys.stdin.read() if args.stdin else None
             bundle, source_id = build_input_bundle(
-                bundle_arg=args.bundle,
-                sample_id=args.sample,
-                signal=args.signal,
-                log_file=args.log_file,
-                log_lines=args.log,
-                component=args.component,
-                severity=args.severity,
-                stdin_text=stdin_data,
+                bundle_arg=args.bundle, sample_id=args.sample, signal=args.signal, log_file=args.log_file,
+                log_lines=args.log, component=args.component, severity=args.severity, stdin_text=stdin_data,
             )
-
         cfg = _build_config(engine=args.engine, model=args.model, api_key=args.api_key)
         out_target = None if args.no_out else args.out
         stream = not args.json and not args.quiet
         if stream:
             safe_hdr, _, _ = redact_sensitive_text(str(bundle.get("title") or ""), enabled=cfg.enable_secret_redaction)
             print(f"\nRunning NIRNAY agents on '{safe_hdr}'...\n")
-        inc = run_bundle(
-            bundle,
-            source_bundle_id=source_id,
-            out_dir=out_target,
-            config=cfg,
-            stream_events=stream,
-            save_to_store=args.save,
-        )
-
+        inc = run_bundle(bundle, source_bundle_id=source_id, out_dir=out_target, config=cfg, stream_events=stream, save_to_store=args.save)
         if args.decide:
             inc = _apply_decision(
-                inc,
-                bundle,
-                ApprovalDecisionType(args.decide),
-                reviewer=args.reviewer,
-                notes=args.notes,
-                config=cfg,
-                out_dir=out_target,
-                save_to_store=args.save,
-                stream_events=stream,
+                inc, bundle, ApprovalDecisionType(args.decide), reviewer=args.reviewer, notes=args.notes,
+                config=cfg, out_dir=out_target, save_to_store=args.save, stream_events=stream,
             )
-
         if args.json:
             payload = inc.approval_package.one_screen_summary if inc.approval_package else {}
             print(json.dumps({"incident_id": inc.incident_id, "status": inc.status.value, "summary": payload}, indent=2))
             return 0
-
         _print_report(inc, cfg)
         if args.interactive:
             inc = _interactive_human_gate(inc, bundle, cfg, out_target, args.save)
@@ -873,7 +2013,38 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     parser.print_help()
-    return 1
+    return EXIT_USAGE
+
+
+def main(argv: list[str] | None = None) -> int:
+    _ensure_utf8_stdio()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        if args.command is None:
+            if _is_interactive():
+                return cmd_guided(args)
+            parser.print_help(sys.stderr)
+            return EXIT_OK
+        if args.command == "investigate":
+            return cmd_investigate(args)
+        if args.command == "decide":
+            return cmd_decide(args)
+        if args.command == "history":
+            return cmd_history(args)
+        if args.command == "doctor":
+            return cmd_doctor(args)
+        return _run_legacy(args, parser)
+    except CliError as exc:
+        _err(f"Error: {exc}")
+        return exc.code
+    except KeyboardInterrupt:
+        _err("\nInterrupted.")
+        return EXIT_INTERRUPTED
+    except (ValueError, FileNotFoundError) as exc:
+        _err(f"Error: {_safe(exc)}")
+        return EXIT_USAGE
 
 
 if __name__ == "__main__":
