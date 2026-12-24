@@ -154,11 +154,24 @@ export function Configure({
           </div>
           <div>
             <label className="block text-mute font-medium mb-1">LLM Model ID</label>
-            <input
-              value={draft.llm_model_id}
-              onChange={(e) => setDraft({ ...draft, llm_model_id: e.target.value })}
-              className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink font-mono focus:outline-none focus:border-accent"
-            />
+            {(() => {
+              const isOpenAI = draft.engine_mode.startsWith("openai");
+              const known = isOpenAI
+                ? ["gpt-4o-mini", "gpt-4o", "gpt-4.1-mini", "gpt-4.1"]
+                : ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-flash-latest"];
+              const options = known.includes(draft.llm_model_id) ? known : [draft.llm_model_id, ...known];
+              return (
+                <select
+                  value={draft.llm_model_id}
+                  onChange={(e) => setDraft({ ...draft, llm_model_id: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-lg bg-inset border border-line-strong text-ink font-mono focus:outline-none focus:border-accent"
+                >
+                  {options.map((m) => (
+                    <option key={m} value={m}>{m}{m === known[0] ? "  (recommended)" : ""}</option>
+                  ))}
+                </select>
+              );
+            })()}
           </div>
           <div className="p-3.5 rounded-xl panel-inset space-y-2.5">
             <div className="flex items-center justify-between text-xs font-semibold text-ink">
