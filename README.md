@@ -66,37 +66,46 @@ Root cause, blast radius, proposed fix, risks and rollback. Confirmed incidents 
 
 **You need:** Python 3.10+, Node.js 20+, and a **Google Gemini or OpenAI API key**. Investigations run through an LLM agent; without a key there is no result.
 
+One command installs everything (a `.venv`, backend packages, the web frontend) and starts the app at **http://127.0.0.1:8000**.
+
 <details open>
 <summary><b> &nbsp;macOS / Linux</b></summary>
 
 ```bash
 git clone https://github.com/786AdiPY/Nirnay.git && cd Nirnay
-
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt && pip install -e .
-(cd frontend && npm ci && npm run build)
-
 export GEMINI_API_KEY="your-key"     # or OPENAI_API_KEY
-python run.py                        # → http://127.0.0.1:8000
+./setup.sh
 ```
 
 </details>
 
-<details>
+<details open>
 <summary><b>🪟 &nbsp;Windows (PowerShell)</b></summary>
 
 ```powershell
 git clone https://github.com/786AdiPY/Nirnay.git; cd Nirnay
-
-py -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt; pip install -e .
-cd frontend; npm ci; npm run build; cd ..
-
 $env:GEMINI_API_KEY = "your-key"     # or OPENAI_API_KEY
-python run.py                        # → http://127.0.0.1:8000
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-If activation is blocked, run `Set-ExecutionPolicy -Scope Process RemoteSigned` first.
+</details>
+
+| Option | macOS / Linux | Windows |
+|---|---|---|
+| Install and start the web app | `./setup.sh` | `.\setup.ps1` |
+| Install only, don't start | `./setup.sh --no-start` | `.\setup.ps1 -NoStart` |
+| Terminal only (no Node.js needed) | `./setup.sh --cli` | `.\setup.ps1 -CliOnly` |
+| Start again later | `.venv/bin/python run.py` | `.\.venv\Scripts\python.exe run.py` |
+
+<details>
+<summary><b>Manual setup</b> (what the scripts run)</summary>
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate      # Windows: py -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt && pip install -e .
+(cd frontend && npm ci && npm run build)
+python run.py                                          # → http://127.0.0.1:8000
+```
 
 </details>
 
