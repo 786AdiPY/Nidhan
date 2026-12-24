@@ -49,14 +49,15 @@ Root cause, blast radius, proposed fix, risks and rollback. Confirmed incidents 
 
 ## 🎬 See it run
 
-<table>
-<tr>
-<td width="50%"><img alt="Animated macOS terminal running nirnay investigate" src="docs/readme/terminal-mac.svg" width="100%"></td>
-<td width="50%"><img alt="Animated Windows PowerShell running nirnay investigate" src="docs/readme/terminal-windows.svg" width="100%"></td>
-</tr>
-</table>
+<img alt="Recorded nirnay session: investigate an incident, approve it, list history" src="docs/readme/cli-mac.svg" width="100%">
 
-<sub>Output lines come from a real run on the bundled "stale revenue dashboard" incident, shortened to fit, in the offline evaluation mode.</sub>
+<details>
+<summary><b>🪟 &nbsp;Same session, Windows window style</b></summary>
+<br>
+<img alt="The same recorded nirnay session in a Windows window frame" src="docs/readme/cli-windows.svg" width="100%">
+</details>
+
+<sub>A recording of the real CLI on the bundled "stale revenue dashboard" incident: investigate, approve, history. Captured on macOS in the offline evaluation mode; paced for reading, with the no-API-key notice and local paths removed.</sub>
 
 ## ⚡ Quickstart
 

@@ -5,7 +5,6 @@
 """
 import math
 import random
-from html import escape
 from pathlib import Path
 
 OUT = Path(__file__).parent
@@ -97,56 +96,7 @@ def pipeline(t):
     return svg(W, H, "".join(body), style)
 
 
-# Lines copied from a real `nirnay investigate` run (offline evaluation mode), shortened to fit.
-SESSION = [
-    ("cmd", "nirnay investigate ./incident.json"),
-    ("dim", "Validation: Passed   Alerts: 2   Evidence items: 9"),
-    ("ok", "✓ Detection      SEV1 · first affected: dbt_finance_orders_mart"),
-    ("tool", "    ↳ tool      query_logs (READ_ONLY) -> 2 evidence item(s)"),
-    ("tool", "    ↳ tool      read_git_diff (READ_ONLY) -> 1 evidence item(s)"),
-    ("tool", "    ↳ evidence  EV-003: Git change a94c21f8 in schemas/orders_v2.avsc"),
-    ("ok", "✓ Hypotheses     3 competing hypotheses"),
-    ("ok", "✓ Challenger     adversarial challenge completed"),
-    ("ok", "✓ Verifier       Confidence=85%, Evidence coverage=100%"),
-    ("ok", "✓ Remediation    code_change, STATUS: NOT APPLIED"),
-    ("ok", "✓ Approval gate  stopped at mandatory human approval"),
-    ("out", "Root cause: schema change in 'orders_cdc_ingest' (85% confidence)"),
-]
-
-
-def terminal(os_name):
-    W, H = 900, 450
-    mac = os_name == "mac"
-    bg, bar = ("#0d0d0f", "#1b1b1e") if mac else ("#0c0c0c", "#202020")
-    body = [f'<rect width="{W}" height="{H}" rx="{12 if mac else 8}" fill="{bg}" stroke="#333"/>',
-            f'<path d="M0 40V{12 if mac else 8}Q0 0 {12 if mac else 8} 0H{W - (12 if mac else 8)}Q{W} 0 {W} {12 if mac else 8}V40Z" fill="{bar}"/>']
-    if mac:
-        body += [f'<circle cx="{22 + i * 20}" cy="20" r="6" fill="{c}"/>' for i, c in enumerate(["#ff5f57", "#febc2e", "#28c840"])]
-        body.append(f'<text x="{W / 2}" y="25" text-anchor="middle" font-family="{SANS}" font-size="13" fill="#9a9a9a">nirnay — zsh</text>')
-        prompt = "➜ ~ "
-    else:
-        body.append(f'<path d="M10 40V14q0-6 6-6h210q6 0 6 6v26Z" fill="{bg}"/>'
-                    f'<text x="24" y="28" font-family="{SANS}" font-size="12" fill="#ddd">&gt;_  Windows PowerShell</text>'
-                    f'<g stroke="#bbb" stroke-width="1" fill="none"><path d="M{W - 112} 20h10"/><rect x="{W - 72}" y="15" width="10" height="10"/>'
-                    f'<path d="M{W - 32} 15l10 10M{W - 22} 15l-10 10"/></g>')
-        prompt = "PS C:\\nirnay&gt; "
-    colors = dict(cmd="#ffffff", dim="#8a8a8a", ok="#d6d6d6", tool="#7d8ea8", out="#8db8ff")
-    total, css = 14.0, []
-    for i, (kind, text) in enumerate(SESSION):
-        y = 74 + i * 29 + (8 if kind == "out" else 0)
-        at = (0.4 if i == 0 else 2.4 + (i - 1) * .6) / total * 100
-        css.append(f".l{i}{{animation:k{i} {total}s infinite}}@keyframes k{i}{{0%,{at:.2f}%{{opacity:0}}{at + 1:.2f}%,96%{{opacity:1}}100%{{opacity:0}}}}")
-        t = escape(text)
-        if t.startswith("✓"):
-            t = f'<tspan fill="#3fd07a">✓</tspan>{t[1:]}'
-        pre = f'<tspan fill="#4f94ff">{prompt}</tspan>' if kind == "cmd" else ""
-        body.append(f'<text class="l{i}" x="22" y="{y}" xml:space="preserve" font-family="{MONO}" font-size="14.5" fill="{colors[kind]}">{pre}{t}</text>')
-    return svg(W, H, "".join(body), "".join(css))
-
-
 if __name__ == "__main__":
     for name, theme in THEMES.items():
         (OUT / f"hero-{name}.svg").write_text(hero(theme), encoding="utf-8")
         (OUT / f"pipeline-{name}.svg").write_text(pipeline(theme), encoding="utf-8")
-    for os_name in ("mac", "windows"):
-        (OUT / f"terminal-{os_name}.svg").write_text(terminal(os_name), encoding="utf-8")
