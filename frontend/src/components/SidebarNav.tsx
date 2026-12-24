@@ -5,7 +5,6 @@ import {
   FileText,
   LayoutDashboard,
   Plug,
-  Lock,
   Menu,
   Moon,
   PanelLeftClose,
@@ -237,24 +236,6 @@ export function SidebarNav({
         ))}
 
       </div>
-
-      {!isCollapsed ? (
-        <div className="p-3.5 rounded-xl bg-canvas border border-line space-y-1.5 text-xs mt-6">
-          <div className="flex items-center gap-1.5 text-accent-soft font-semibold">
-            <Lock className="w-3.5 h-3.5" />
-            Read-Only Advisor
-          </div>
-          <p className="text-mute leading-relaxed">
-            Investigation only. Write operations are blocked at the tool and API layers.
-          </p>
-        </div>
-      ) : (
-        <div className="flex justify-center mt-6" title="Read-Only Advisor Mode">
-          <span className="p-2 rounded-lg bg-canvas border border-line text-accent-soft">
-            <Lock className="w-4 h-4" />
-          </span>
-        </div>
-      )}
     </div>
   );
 
