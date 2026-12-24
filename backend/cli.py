@@ -2122,7 +2122,7 @@ def cmd_guided(args: argparse.Namespace) -> int:
 HELP_EPILOG = """\
 examples:
   nirnay                                   guided start (terminal only)
-  nirnay investigate ./incident.json       preview, confirm, run, summarise
+  nirnay investigate ./incident.json       preview, run, summarise  
   nirnay investigate ./incident.json --yes --json > result.json
   nirnay investigate --description "Pipeline is failing"
   nirnay decide INC-20261224-ABC123 approve
