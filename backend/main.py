@@ -37,7 +37,8 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.getenv("NIRNAY_DATA_DIR") or (ROOT_DIR / ".platform_data")).expanduser()  # same default as the CLI
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 
-store = PlatformStore(data_dir=DATA_DIR)
+# Demo incidents are opt-in (tests set NIRNAY_SEED_DEMO=1); a normal install never shows dummy data.
+store = PlatformStore(data_dir=DATA_DIR, seed_demo_incidents=os.getenv("NIRNAY_SEED_DEMO") == "1")
 
 app = FastAPI(
     title="NIRNAY — Self-Healing Incident Intelligence Platform",

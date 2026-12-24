@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from fastapi.testclient import TestClient
 
@@ -776,7 +777,7 @@ def test_eval_center_k8s_classification_no_memory_poisoning_and_persistence() ->
         assert not any(eid in h["contradicting_evidence_ids"] for eid in [e["evidence_id"] for e in inc["evidence_ledger"] if e["source_type"] == "prior_incident"])
 
     # Verify Eval Center persisted evaluation into SQLite
-    persisted_ids = {e.eval_id for e in ArtifactPersistence(Path(".platform_data")).load_evaluations()}
+    persisted_ids = {e.eval_id for e in ArtifactPersistence(Path(os.environ["NIRNAY_DATA_DIR"])).load_evaluations()}
     assert ev["eval_id"] in persisted_ids
 
 
