@@ -16,7 +16,7 @@
 ![Windows](https://img.shields.io/badge/Windows-supported-111111?style=flat-square&logo=windows11&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-supported-111111?style=flat-square&logo=linux&logoColor=white)
 
-**[Quickstart](#-quickstart)** · **[CLI](#-command-line)** · **[Architecture](#-architecture)** · **[Guardrails](#-guardrails)** · **[API](#-http-api)** · **[Limits](#-known-limits)** · **[Design doc](DESIGN.md)**
+**[Quickstart](#-quickstart)** · **[CLI](#-command-line)** · **[Architecture](#-architecture)** · **[Guardrails](#-guardrails)** · **[API](#-http-api)** · **[Limits](#-known-limits)** · **[Design doc](docs/DESIGN.md)**
 
 </div>
 
