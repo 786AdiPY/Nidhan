@@ -4,8 +4,8 @@ import { PixelNumber } from "../components/PixelText";
 import { B, useStep } from "./steps";
 
 /**
- * A step-through of one real engine run (practice bundle BUNDLE-001, offline
- * deterministic mode). Values are copied from that run's incident record;
+ * A step-through of one real engine run (practice bundle BUNDLE-001, rule-based
+ * evaluation mode). Values are copied from that run's incident record;
  * evidence text is shortened to fit the slide.
  */
 const EVIDENCE = [
@@ -19,7 +19,7 @@ const EVIDENCE = [
 ];
 
 const HYPOTHESES = [
-  { id: "H-1", text: "Upstream git change in orders_cdc_ingest broke the schema contract", before: 0, after: 0.9, verdict: "VERIFIED", note: "Survived: timing, lineage and sources align." },
+  { id: "H-1", text: "Upstream git change in orders_cdc_ingest broke the schema contract", before: 0, after: 0.85, verdict: "VERIFIED", note: "Survived: timing, lineage and sources align." },
   { id: "H-2", text: "Producer emitted malformed records", before: 0, after: 0.74, verdict: "SUPPORTED", note: "Survived, with less support." },
   { id: "H-3", text: "Local fault on the dashboard itself", before: 0, after: 0.12, verdict: "REFUTED", note: "It sits downstream of a failing component (EV-001)." },
 ];
@@ -39,7 +39,7 @@ export function Replay() {
         <span className="text-accent">05</span>
         <span className="h-px w-16 bg-line-strong" />
         Watch it investigate
-        <span className="ml-auto text-[18px] tracking-[0.18em] text-faint">Replay of a real run · BUNDLE-001 · offline mode</span>
+        <span className="ml-auto text-[18px] tracking-[0.18em] text-faint">Replay of a real run · BUNDLE-001 · evaluation mode</span>
       </div>
 
       <h2 className="ps-rise mt-7 text-[62px] font-semibold tracking-[-0.035em] text-strong" style={{ "--d": 1 } as React.CSSProperties}>

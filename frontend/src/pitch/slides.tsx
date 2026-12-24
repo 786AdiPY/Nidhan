@@ -322,7 +322,7 @@ function Guardrails() {
     { icon: Eye, title: "Read-only at the tool layer", body: "Only allowlisted read tools run. Writes, deploys, restarts and IAM changes are rejected and logged." },
     { icon: Quote, title: "Claims must cite evidence", body: "Structured claims must cite a retrieved EV-ID. Uncited ones are rejected and recorded." },
     { icon: ShieldAlert, title: "Injection flagging", body: "Known injection patterns in retrieved evidence are flagged and excluded from hypothesis evidence." },
-    { icon: KeyRound, title: "Redaction before any LLM", body: "Common secret formats, emails and SSNs are masked before model calls." },
+    { icon: KeyRound, title: "Redaction before the model", body: "Common secret formats, emails and SSNs are masked before model calls." },
     { icon: Hourglass, title: "Run budgets", body: "Defaults per automated run: 15 minutes, 3 loops, 40 tool calls, 120k tokens." },
     { icon: UserCheck, title: "A human gate", body: "Every confirmed incident waits for a person. Nothing is applied to production." },
   ];
@@ -356,9 +356,7 @@ function Confidence() {
   return (
     <Frame n="07" label="Honest confidence">
       <H size={80}>
-        An auditable score —
-        <br />
-        and the honesty to say <span className="text-accent-soft">“I’m not sure.”</span>
+        A score that can say <span className="text-accent-soft">“I’m not sure.”</span>
       </H>
 
       <div className="mt-auto grid grid-cols-[1.2fr_1fr] gap-10">
@@ -376,10 +374,10 @@ function Confidence() {
           <B at={1} className={`${CARD} p-9`}>
             <Mono className="text-[21px] uppercase tracking-[0.2em] text-mute">Worked example</Mono>
             <div className="mt-5 flex items-center gap-10">
-              <PixelNumber value={77} suffix="%" className="block h-auto w-[250px] text-strong" />
+              <PixelNumber value={85} suffix="%" className="block h-auto w-[250px] text-strong" />
               <p className="font-mono text-[26px] leading-[1.6] text-mute">
                 H 0.90 → 0.405
-                <br />C 0.80 → 0.360
+                <br />C 1.00 → 0.450
                 <br />0 conflicts · 0 missing
               </p>
             </div>
@@ -514,9 +512,9 @@ function Proof() {
       <div className="mt-auto grid grid-cols-[1fr_1.05fr] gap-16">
         <div className="flex flex-col justify-end gap-10">
           <B at={0}>
-            <PixelNumber value={100} className="block h-auto w-[400px] text-strong" />
+            <PixelText text="98.3" className="block h-auto w-[400px] text-strong" label="98.3" />
             <p className="mt-5 text-[26px] leading-[1.35] text-mute">
-              on our <span className="text-strong">7 development bundles</span> — a regression check, not an accuracy estimate.
+              mean across the <span className="text-strong">7 development bundles</span> — a regression check, not an accuracy estimate.
             </p>
           </B>
           <B at={1}>
@@ -538,7 +536,7 @@ function Proof() {
             <Bar at={3} label="Uncertainty calibration" value={0.917} shown="91.7%" />
           </div>
           <p className="mt-7 text-[21px] leading-[1.45] text-faint">
-            Built-in evaluator, offline deterministic mode (no API key). Development suite also made 13 redactions and raised 5 injection flags.
+            Built-in evaluator, rule-based evaluation mode (no model calls). Measures the pipeline, not LLM accuracy.
           </p>
         </div>
       </div>
@@ -579,9 +577,9 @@ function Extend() {
         </B>
         <B at={4} className={`${CARD} h-[300px] p-9`}>
           <ScrollText className="size-[40px] text-accent" strokeWidth={1.5} />
-          <h3 className="mt-6 text-[38px] font-semibold tracking-[-0.02em] text-strong">Bring a model — or none</h3>
+          <h3 className="mt-6 text-[38px] font-semibold tracking-[-0.02em] text-strong">Bring your model key</h3>
           <p className="mt-3 text-[25px] leading-[1.45] text-mute">
-            Runs fully offline and deterministic. Gemini or OpenAI can augment detection, hypotheses and synthesis. Memory in SQLite or Postgres.
+            Investigations run on Gemini or OpenAI, after redaction. Reports export to Markdown, JSON and PDF. Memory in SQLite or Postgres.
           </p>
         </B>
       </div>
@@ -624,15 +622,17 @@ function Audiences() {
 /* ------------------------------------------------------------------ */
 function Status() {
   const today = [
-    "Eight agent stages — offline runs are reproducible",
+    "Eight agent stages with a human gate",
     "Web console and command-line interface",
     "14 read-only tools, including Kubernetes",
-    "Built-in evaluator with 19 scored scenarios",
+    "Markdown, JSON and PDF reports",
+    "65 automated tests",
   ];
   const next = [
-    "Connectors that pull live, read-only data from production, credentials kept in your vault",
-    "Better model handling of ambiguous, free-text stack traces",
-    "More playbooks, learned from your own incident history",
+    "Connectors that pull live, read-only data from production",
+    "Better handling of ambiguous, free-text stack traces",
+    "Broader redaction and injection detection",
+    "More playbooks from real incident history",
   ];
   return (
     <Frame n="13" label="Where it stands">
@@ -664,7 +664,7 @@ function Status() {
       <B at={3} className="mt-9">
         <p className="max-w-[1500px] text-[25px] leading-[1.45] text-mute">
           <FileSearch className="mr-3 inline size-[26px] text-mute-2" />
-          Known limits: free-text traces without standard error keywords route to the generic strategy, and connectors check configuration only and do not yet pull live data.
+          Known limits: connectors check configuration only and do not pull live data; a Gemini or OpenAI key is required.
         </p>
       </B>
     </Frame>
@@ -771,7 +771,7 @@ export function buildSlides(actions: DeckActions): SlideDef[] {
       title: "Watch it investigate",
       steps: 5,
       look: L([5.1, 1.4], 0.45, 0.2, 12),
-      notes: "This is a replay of a real run on practice bundle 001. Advance through it: the signal, the evidence, three competing hypotheses, then the Challenger refuting the dashboard theory, the 85% verdict, and finally the human gate. The Approve and Reject buttons here are a demonstration and execute nothing.",
+      notes: "This is a replay of a real run on practice bundle 001 in the rule-based evaluation mode. Advance through it: the signal, the evidence, three competing hypotheses, then the Challenger refuting the dashboard theory, the 85% verdict, and finally the human gate. The Approve and Reject buttons here are a demonstration and execute nothing.",
       render: () => <Replay />,
     },
     {
@@ -784,10 +784,10 @@ export function buildSlides(actions: DeckActions): SlideDef[] {
     },
     {
       id: "confidence",
-      title: "A score you can audit — and “I’m not sure”",
+      title: "A score that can say “I’m not sure”",
       steps: 3,
       look: L([4.4, 7.1], 0.95, 0, 18),
-      notes: "Confidence is a fixed formula; with a model enabled, the hypothesis strength H is model-estimated. The worked example: leading hypothesis 0.90 and 80% coverage with no conflicts gives 0.77. If evidence is thin or conflicting the caps bite, and the report says so and recommends escalation instead of guessing.",
+      notes: "Confidence is a fixed formula; with a model enabled, the hypothesis strength H is model-estimated. The worked example is the run shown earlier: hypothesis 0.90 with full coverage and no conflicts gives 0.85. If evidence is thin or conflicting the caps bite, and the report says so and recommends escalation instead of guessing.",
       render: () => <Confidence />,
     },
     {
@@ -811,7 +811,7 @@ export function buildSlides(actions: DeckActions): SlideDef[] {
       title: "Measured against ground truth",
       steps: 3,
       look: L([5.5, 4], 0.9, 0.7, 15),
-      notes: "Be precise here. The seven development bundles average 100, which shows nothing has regressed rather than how accurate it is. Twelve more synthetic scenarios written by the team average 98.3 (not a blind test): class and component accuracy are 100%, citation support and uncertainty calibration are 91.7%. All in offline deterministic mode with no API key.",
+      notes: "Be precise. Seven development bundles average 98.3, a regression check since the product was built against them; the one miss is the failure class on the false-alarm case. Twelve more synthetic scenarios written by the team also average 98.3, not a blind test. Both run in rule-based evaluation mode, so they measure the pipeline, not model accuracy.",
       render: () => <Proof />,
     },
     {
@@ -819,7 +819,7 @@ export function buildSlides(actions: DeckActions): SlideDef[] {
       title: "Extensible by design",
       steps: 4,
       look: L([8.3, 6.6], 0.75, 0, 14),
-      notes: "Four integration points: playbooks as data, a CLI for terminal-first teams, connector configuration checks (live data pull is next), and an optional model — with redaction before anything leaves the machine. Memory persists in SQLite or Postgres.",
+      notes: "Four integration points: playbooks as data, a CLI for terminal-first teams, connector configuration checks (live data pull is next), and a Gemini or OpenAI model, with redaction before anything leaves the machine. Memory persists in SQLite or Postgres.",
       render: () => <Extend />,
     },
     {
@@ -835,7 +835,7 @@ export function buildSlides(actions: DeckActions): SlideDef[] {
       title: "Working today. Honest about what’s next",
       steps: 3,
       look: L([3.8, 2.9], 0.7, 0, 12),
-      notes: "State the limits plainly: free-text traces without standard error keywords fall back to the generic strategy, and connectors only check configuration; they do not pull live data yet. Next steps are live read-only connectors, better model handling of ambiguous traces, and playbooks learned from history.",
+      notes: "State the limits plainly: connectors check configuration only, a model key is required, and redaction and injection detection are pattern-based.",
       render: () => <Status />,
     },
     {

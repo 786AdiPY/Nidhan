@@ -252,7 +252,7 @@ Nine classes and a generic fallback ship built in. Register another from the Con
 Both run in the rule-based evaluation mode, so they measure the pipeline and scorer, **not** LLM accuracy.
 
 ```bash
-python -m pytest        # 59 tests, no API key needed
+python -m pytest        # 65 tests, no API key needed
 ```
 
 ## 🧭 Known limits
