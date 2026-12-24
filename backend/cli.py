@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 import time
 import uuid
 from pathlib import Path
@@ -1513,6 +1514,75 @@ def _print_result(r: dict[str, Any]) -> None:
         _out(f"{th.c('Review ', 'dim')}nirnay decide {th.c(r['incident_id'], 'soft')} approve | reject --reason \"…\" | more --note \"…\"")
 
 
+def _print_summary(r: dict[str, Any]) -> None:
+    """Clean post-run screen: diagnosis, confidence, status, then a menu (details on demand)."""
+    label, tone = {
+        "completed": ("Diagnosed", "ok"),
+        "inconclusive": ("Inconclusive", "warn"),
+        "false_alarm": ("False alarm", "ok"),
+        "provider_failure": ("Diagnosed (fallback engine)", "warn"),
+        "failed": ("Failed", "err"),
+    }[r["outcome"]]
+    th = Theme(sys.stdout)
+    rep = r["incident_report"]
+    rc, det = rep["root_cause"], rep["detection"]
+    finding = rc["finding"] if rc["finding"] else r["root_cause"]["finding"]
+    if rc["hypothesis_unverified"] and "hypothes" not in finding.lower():
+        finding = f"Likely: {finding} (hypothesis, not yet verified)"
+    finding = re.sub(r"\s*\(\d+% confidence\)", "", finding)
+    conf = rc["confidence_pct"]
+    level = {"HIGH_CONFIDENCE": "high", "MODERATE_CONFIDENCE": "moderate", "LOW_CONFIDENCE_UNCERTAIN": "low"}.get(
+        r["root_cause"].get("uncertainty_level") or "", "")
+    cites = ", ".join(k["evidence_id"] for k in rep["evidence"]["key"]) or "none"
+    w = max(40, min(96, shutil.get_terminal_size((100, 20)).columns - 16))
+
+    def row(name: str, value: str, style: str = "") -> None:
+        lines = textwrap.wrap(value, w) or [""]
+        _out(f"  {th.c(name.ljust(11), 'dim')}{th.c(lines[0], style) if style else lines[0]}")
+        for extra in lines[1:]:
+            _out(f"  {' ' * 11}{th.c(extra, style) if style else extra}")
+
+    _out("")
+    _out(f"  {th.c('INVESTIGATION COMPLETE', 'accent bold')}  {th.c(r['incident_id'], 'dim')}")
+    _out("")
+    row("Diagnosis", finding, "bold")
+    row("Confidence", f"{conf}%" + (f" ({level})" if level else ""))
+    row("Status", f"{label}  ·  {det['severity']}  ·  {det['failure_domain']}", tone)
+    row("Evidence", cites, "cyan")
+    nxt = re.split(r"(?<=[.)])\s+(?=[A-Z])", rep["investigation"]["next_step"].strip(), maxsplit=1)[0]
+    row("Next step", _clip(nxt, 150))
+    _out("")
+    _out(th.c("  No production changes were made.", "ok"))
+
+
+def _post_run_menu(r: dict[str, Any], args: argparse.Namespace, store: PlatformStore) -> None:
+    th = Theme(sys.stdout)
+    while True:
+        _out("")
+        _out(f"  {th.c('What would you like to do?', 'bold')}")
+        _out(f"  {th.c('[r]', 'accent')} Run another investigation")
+        _out(f"  {th.c('[v]', 'accent')} View detailed evidence")
+        _out(f"  {th.c('[s]', 'accent')} Exit")
+        choice = _ask("\n  Select an option", "s").strip().lower()[:1]
+        if choice == "v":
+            _out("")
+            _print_result(r)
+        elif choice == "r":
+            nxt = _ask("\n  Path to the incident file or folder (blank to cancel)", "").strip().strip('"')
+            if not nxt:
+                continue
+            nargs = argparse.Namespace(**{**vars(args), "path": nxt, "description": None})
+            try:
+                cmd_investigate(nargs, store=store)
+                args._last_incident_id = getattr(nargs, "_last_incident_id", getattr(args, "_last_incident_id", None))
+            except CliError as exc:
+                _err(f"  {exc}")
+            return
+        else:
+            _out(th.c(f"\n  Review later: nirnay decide {r['incident_id']} approve | reject --reason \"...\" | more --note \"...\"", "dim"))
+            return
+
+
 def _write_reports(inc: IncidentRecord, out_dir: Path) -> dict[str, str]:
     if inc.approval_package is None:
         return {}
@@ -1564,9 +1634,24 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
         _err("\nInput rejected. Nothing was investigated.")
         return EXIT_USAGE
 
+    offline = bool(getattr(args, "offline", False))
+    if offline:  # explicit backup mode: never call a provider, even if a key is saved
+        cfg.engine_mode = "deterministic"  # type: ignore[assignment]
+        llm = {**llm, "configured": False, "execution_mode": "deterministic"}
+    if not llm["configured"] and not offline:
+        if _is_interactive() and _onboard_provider(store):
+            cfg, llm = _resolve_llm(store, args.provider, args.model)
+        if not llm["configured"]:
+            _err(
+                "\nNo LLM provider is configured. NIRNAY investigates with an LLM agent by default.\n"
+                "  Set one up:   nirnay            (guided setup, saves the key to .env)\n"
+                "  Or one run:   set GEMINI_API_KEY (or OPENAI_API_KEY) and pass --provider gemini|openai\n"
+                "  Backup only:  nirnay investigate ... --offline   (rule-based engine, no LLM, weaker reasoning)"
+            )
+            return EXIT_USAGE
     _err(f"\n  Engine:          {_llm_line(llm)}")
     if not llm["configured"]:
-        _err("                   Deterministic fallback will run (no LLM calls). Run `nirnay` to configure a provider.")
+        _err("                   OFFLINE: rule-based fallback only (no LLM calls); conclusions are weaker.")
     _err(f"  Storage:         SQLite {store.persistence.db_path}")
 
     if not args.yes:
@@ -1622,6 +1707,10 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
         )
     if args.json:
         _out(json.dumps(result, indent=2, default=str))
+    elif _is_interactive() and sys.stdout.isatty() and result["outcome"] != "failed" and not getattr(args, "_in_guided", False):
+        _print_summary(result)
+        args._last_incident_id = inc.incident_id
+        _post_run_menu(result, args, store)
     else:
         _print_result(result)
     args._last_incident_id = inc.incident_id  # used by the guided flow
@@ -2027,6 +2116,7 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress events")
     inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
     inv.add_argument("--model", help="Model id for this run (e.g. gemini-2.5-flash, gpt-4o-mini)")
+    inv.add_argument("--offline", action="store_true", help="Backup mode: rule-based engine with no LLM calls (default is the LLM agent)")
     inv.add_argument("--out", help="Directory for report files (default: <data-dir>/reports)")
 
     dec = sub.add_parser("decide", parents=[common], help="Record a human review decision (approve | reject | more)",

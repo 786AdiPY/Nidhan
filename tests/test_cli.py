@@ -25,8 +25,9 @@ def _bundle_file(tmp_path: Path, idx: int = 0) -> Path:
     return p
 
 
-def _investigate(tmp_path, capsys, *extra):
-    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--yes", "--json", *extra])
+def _investigate(tmp_path, capsys, *extra, offline=True):
+    flags = ["--offline"] if offline else []
+    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--yes", "--json", *flags, *extra])
     cap = capsys.readouterr()
     return code, cap
 
@@ -62,7 +63,7 @@ def test_evidence_references_resolve_to_retrieved_records(env, tmp_path, capsys)
 
 
 def test_requires_confirmation_when_not_interactive(env, tmp_path, capsys):
-    code = cli.main(["investigate", str(_bundle_file(tmp_path))])
+    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--offline"])
     assert code == cli.EXIT_USAGE
     assert "--yes" in capsys.readouterr().err
     assert not (env / "reports").exists()
@@ -81,7 +82,7 @@ def test_malformed_input_rejected_safely(env, tmp_path, capsys, content):
 
 
 def test_description_only_is_lead_and_inconclusive(env, capsys):
-    code = cli.main(["investigate", "--description", "Pipeline is failing", "--yes", "--json", "-q"])
+    code = cli.main(["investigate", "--description", "Pipeline is failing", "--yes", "--json", "-q", "--offline"])
     cap = capsys.readouterr()
     data = json.loads(cap.out)
     assert code == cli.EXIT_INCONCLUSIVE == data["exit_code"]
@@ -94,7 +95,7 @@ def test_provider_failure_exits_1_and_never_leaks_key(env, tmp_path, capsys, mon
     secret = "FAKEKEY-abcdef-123456-SECRET"
     monkeypatch.setenv("GEMINI_API_KEY", secret)
     monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError(f"boom {secret}")))
-    code, cap = _investigate(tmp_path, capsys)
+    code, cap = _investigate(tmp_path, capsys, offline=False)
     assert code == cli.EXIT_FAILURE
     assert json.loads(cap.out)["outcome"] == "provider_failure"
     assert secret not in cap.out and secret not in cap.err
@@ -180,7 +181,7 @@ def test_directory_input_uses_existing_ingestion(env, tmp_path, capsys):
     (d / "app.log").write_text("2026-12-24T10:02:11Z ERROR checkout OOMKilled\n2026-12-24T10:02:12Z ERROR 502\n")
     (d / "values.yaml").write_text("resources:\n  limits:\n    memory: 512Mi\n")
     (d / "pic.png").write_text("x")
-    code = cli.main(["investigate", str(d), "--yes", "--json", "-q"])
+    code = cli.main(["investigate", str(d), "--yes", "--json", "-q", "--offline"])
     cap = capsys.readouterr()
     assert code in (0, 3)
     assert json.loads(cap.out)["evidence_retrieved"] > 0
@@ -254,3 +255,9 @@ def test_sync_never_overwrites_newer_in_memory_incident(env, tmp_path, capsys):
     server.incidents[iid].updated_at = "2999-01-01T00:00:00Z"
     server.sync_from_disk(min_interval_s=0)
     assert server.incidents[iid].title == "edited in memory while running"
+
+
+def test_no_provider_requires_offline_flag(env, tmp_path, capsys):
+    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--yes", "--json"])
+    cap = capsys.readouterr()
+    assert code == cli.EXIT_USAGE and "--offline" in cap.err and cap.out == ""

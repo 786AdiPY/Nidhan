@@ -49,6 +49,13 @@ from backend.orchestrator.tools import ReadOnlyToolkit
 from backend.playbooks.registry import PlaybookRegistry
 
 
+_CRED_RE = re.compile(r"credential|secret|password|authenticat|rotat", re.I)
+
+
+def _is_credential(h: Any) -> bool:
+    return bool(h is not None and h.requires_verification and _CRED_RE.search(f"{h.title} {h.description}"))
+
+
 class AgentOrchestrator:
     """
     Framework-driven 8-Agent Orchestrator:
@@ -858,8 +865,17 @@ class AgentOrchestrator:
                                 contradicting_evidence_ids=con_ids,
                                 challenger_notes=[str(n) for n in (hraw.get("challenger_notes") or [])][:4],
                                 created_at_loop=incident.current_loop,
+                                observed_facts=[str(f) for f in (hraw.get("observed_facts") or [])][:6],
+                                unverified_assumptions=[str(a) for a in (hraw.get("unverified_assumptions") or [])][:4],
+                                requires_verification=bool(hraw.get("requires_verification")),
                             )
                         )
+                        if parsed_hyps[-1].requires_verification:
+                            parsed_hyps[-1].confidence = min(parsed_hyps[-1].confidence, 0.74)
+                            if parsed_hyps[-1].status == "VERIFIED":
+                                parsed_hyps[-1].status = "SUPPORTED"
+                    # An answer that cites no real evidence at all is not a hypothesis; fall back instead of trusting it.
+                    parsed_hyps = [h for h in parsed_hyps if h.supporting_evidence_ids or h.status == "REFUTED"]
                     if parsed_hyps:
                         incident.hypotheses = parsed_hyps
                         used_llm_hc = True
@@ -1081,7 +1097,11 @@ class AgentOrchestrator:
                     "root_cause_component": rca.root_cause_component,
                     "confidence": rca.confidence,
                     "missing_evidence": rca.missing_evidence,
-                    "hypotheses": [h.model_dump(include={"hypothesis_id", "title", "status", "confidence", "supporting_evidence_ids", "contradicting_evidence_ids"}) for h in incident.hypotheses],
+                    "lead_requires_verification": any(
+                        h.requires_verification and h.status != "VERIFIED"
+                        for h in sorted(incident.hypotheses, key=lambda x: -x.confidence)[:1]
+                    ),
+                    "hypotheses": [h.model_dump(include={"hypothesis_id", "title", "status", "confidence", "supporting_evidence_ids", "contradicting_evidence_ids", "observed_facts", "unverified_assumptions", "requires_verification"}) for h in incident.hypotheses],
                     "dependencies": deps[:12],
                     "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:20] if not e.prompt_injection_detected],
                 },
@@ -1098,6 +1118,9 @@ class AgentOrchestrator:
                     rca.uncertainty_rationale = str(llm_rr["uncertainty_rationale"])
                 if llm_rr.get("root_cause_description") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
                     rca.root_cause_description = str(llm_rr["root_cause_description"])
+                    lead_h = max(incident.hypotheses, key=lambda x: x.confidence, default=None)
+                    if lead_h and lead_h.requires_verification and lead_h.status != "VERIFIED" and "hypothes" not in rca.root_cause_description.lower():
+                        rca.root_cause_description = f"Leading hypothesis (not yet verified): {rca.root_cause_description}"
                 if llm_rr.get("root_cause_component") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
                     rca.root_cause_component = str(llm_rr["root_cause_component"])
                 llm_claims_raw = llm_rr.get("claim_checks")
@@ -1928,7 +1951,7 @@ class AgentOrchestrator:
     ) -> tuple[float, ConfidenceBreakdown, float, int, list[str], bool]:
         """Verifier evaluates evidence coverage, conflicts, applies explicit confidence formula, and decides whether to loop."""
         source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
-        credential_case = bool(hypotheses and hypotheses[0].requires_verification)
+        credential_case = bool(hypotheses and _is_credential(hypotheses[0]))
         # Credential/auth failures are diagnosed from logs + the secret/rotation record; latency metrics and
         # pipeline-run metadata are not evidence they could ever produce, so they are not reported as "missing".
         expected_pillars = {"logs"} if credential_case else {"logs", "metrics", "metadata"}
@@ -2051,7 +2074,11 @@ class AgentOrchestrator:
                 f"Observed: {'; '.join(lead_h.observed_facts[:3])}. "
                 f"Not yet verified: {lead_h.unverified_assumptions[0] if lead_h.unverified_assumptions else 'the causal link'}."
             )
-            summary_one_liner = f"Likely credential mismatch on '{root_comp}' ({confidence:.0%} confidence) — hypothesis, verification pending."
+            summary_one_liner = (
+                f"Likely credential mismatch on '{root_comp}' ({confidence:.0%} confidence) — hypothesis, verification pending."
+                if _is_credential(lead_h)
+                else f"Likely: {lead_h.title} ({confidence:.0%} confidence) — hypothesis, verification pending."
+            )
             uncertainty_rationale = (
                 "The evidence is consistent with the hypothesis but does not prove it: "
                 + "; ".join(lead_h.unverified_assumptions[:2])
@@ -2272,7 +2299,7 @@ class AgentOrchestrator:
             )
 
         lead_hyp = incident.hypotheses[0] if incident.hypotheses else None
-        if lead_hyp is not None and lead_hyp.requires_verification and lead_hyp.status != "VERIFIED":
+        if _is_credential(lead_hyp) and lead_hyp.status != "VERIFIED":
             comp = rca.root_cause_component
             return RemediationRecommendation(
                 fix_type="config_change",
