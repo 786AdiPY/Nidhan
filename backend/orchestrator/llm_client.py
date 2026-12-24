@@ -61,8 +61,8 @@ SUPPORTED_PROVIDERS: dict[str, dict[str, Any]] = {
         "env_var": "GEMINI_API_KEY",
         "alt_env_vars": ["GOOGLE_API_KEY"],
         "engine_mode": "gemini_agentic",
-        "default_model": "gemini-2.5-flash",
-        "models": ["gemini-2.5-flash", "gemini-2.5-pro"],
+        "default_model": "gemini-3.1-flash-lite",
+        "models": ["gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-2.5-flash", "gemini-2.5-pro"],
     },
     "openai": {
         "label": "OpenAI",
@@ -317,6 +317,8 @@ def _mock_agent_response(system_prompt: str, context: dict[str, Any]) -> dict[st
     }
 
 
+# Google retires models for new keys (2.5-flash did); if the configured one is gone, try these before giving up.
+GEMINI_FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-flash-lite-latest"]
 LLM_MODES = {"gemini_agentic", "openai_agentic", "gemini_augmented", "openai_augmented", "live_llm"}
 
 
@@ -373,7 +375,7 @@ def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, 
             elif exc.code in {401, 403}:
                 msg = f"The API key was rejected by the provider (HTTP {exc.code}). {fix}"
             elif exc.code == 404:
-                msg = "The model was not found for this key (HTTP 404). Check the model ID in Configure."
+                msg = "The configured model is not available for this key (HTTP 404, Google may have retired it). Pick another model in Configure, e.g. gemini-3.1-flash-lite."
             else:
                 msg = f"The provider returned an error (HTTP {exc.code}). Try again shortly."
             _LAST_ERROR["message"] = msg
@@ -418,10 +420,6 @@ def call_llm_json_detailed(
         api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
         if not api_key:
             return None, None, None, red_count, "none_deterministic"
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{config.llm_model_id}:generateContent?key={api_key}"
-        )
         body = {
             "systemInstruction": {"parts": [{"text": hardened_system}]},
             "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
@@ -431,14 +429,23 @@ def call_llm_json_detailed(
                 "responseMimeType": "application/json",
             },
         }
+        candidates = [config.llm_model_id, *[m for m in GEMINI_FALLBACK_MODELS if m != config.llm_model_id]]
         try:
-            req = urllib.request.Request(
-                url,
-                data=json.dumps(body).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            raw = _post_json(req)
+            raw = None
+            for mi, model in enumerate(candidates):
+                req = urllib.request.Request(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    raw = _post_json(req, timeout=40)
+                    break
+                except urllib.error.HTTPError as exc:
+                    if exc.code == 404 and mi < len(candidates) - 1:
+                        continue  # model retired/unavailable for this key: try the next one
+                    raise
             text = (
                 raw.get("candidates", [{}])[0]
                 .get("content", {})

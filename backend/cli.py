@@ -687,7 +687,7 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
         "execution_mode": "deterministic",
         "provider": "none",
         "model_version": config.model_name,
-        "optional_external_llm_models": ["gemini-2.5-flash", "openai-gpt-4o (disabled unless user supplies API key)"],
+        "optional_external_llm_models": ["gemini-3.1-flash-lite", "openai-gpt-4o (disabled unless user supplies API key)"],
         "external_services_used_in_default_run": "None (100% local deterministic execution; 0 LLM calls)",
         "budget_caps": {
             "max_wall_clock_seconds": config.max_wall_clock_seconds,
@@ -2194,7 +2194,7 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("--json", action="store_true", help="Print the result as JSON on stdout (progress stays on stderr)")
     inv.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress events")
     inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
-    inv.add_argument("--model", help="Model id for this run (e.g. gemini-2.5-flash, gpt-4o-mini)")
+    inv.add_argument("--model", help="Model id for this run (e.g. gemini-3.1-flash-lite, gpt-4o-mini)")
     inv.add_argument("--fresh", action="store_true", help="Re-run the investigation even if this exact input was already investigated")
     inv.add_argument("--out", help="Directory for report files (default: <data-dir>/reports)")
 

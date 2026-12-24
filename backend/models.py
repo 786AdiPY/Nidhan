@@ -409,7 +409,7 @@ class PlatformConfig(BaseModel):
         "live_llm",
     ] = "gemini_agentic"
     model_name: str = "nirnay-deterministic-fallback-v1"
-    llm_model_id: str = "gemini-2.5-flash"
+    llm_model_id: str = "gemini-3.1-flash-lite"
     seed: int = 2027
     temperature: float = 0.0
     max_wall_clock_seconds: int = 900
