@@ -27,7 +27,7 @@ from backend.models import (
 from backend.orchestrator.engine import AgentOrchestrator
 from backend.orchestrator.llm_client import get_llm_status
 from backend.playbooks.registry import PlaybookRegistry
-from backend.orchestrator.llm_client import LLMUnavailableError, last_llm_error, rule_based_allowed
+from backend.orchestrator.llm_client import LLMUnavailableError, NotAnIncidentError, last_llm_error, rule_based_allowed
 from backend.report_format import build_incident_report, render_text
 from backend.store import PlatformStore, SEED_HISTORICAL_INCIDENTS
 
@@ -1702,6 +1702,10 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
             f"re-run `nirnay investigate` to start over.\nNo production changes were made."
         )
         return EXIT_INTERRUPTED
+    except NotAnIncidentError as exc:
+        _mark_failed(store, incident_id, f"Investigation stopped: {exc}")
+        _err(f"\nNot investigated. {exc}\nNo result was produced and nothing was changed.")
+        return EXIT_USAGE
     except LLMUnavailableError as exc:
         _mark_failed(store, incident_id, f"Investigation stopped: {exc}")
         _err(f"\nInvestigation stopped: {exc}\nNo result was produced and nothing was changed. Fix the issue above and run the command again.")

@@ -191,3 +191,23 @@ def test_unparseable_answer_is_asked_again_once(monkeypatch):
     monkeypatch.setattr(L, "_call_llm_json_once", once)
     out = L.call_llm_json_detailed(PlatformConfig(), "p", {})
     assert out[0] == {"ok": True} and len(calls) == 2
+
+
+def test_irrelevant_input_stops_at_detection(monkeypatch, tmp_path):
+    """When the detection agent says the input is not an incident, nothing downstream runs and nothing is invented."""
+    import pytest
+    from backend.orchestrator import engine as E
+    from backend.orchestrator.llm_client import NotAnIncidentError
+    from backend.models import PlatformConfig
+
+    monkeypatch.setattr(E, "llm_detection_agent", lambda *a, **k: ({"is_incident_input": False, "not_incident_reason": "it is a cake recipe"}, 5, 5, "provider_reported"))
+    called = []
+    monkeypatch.setattr(E, "llm_hypothesis_and_challenge_agent", lambda *a, **k: called.append(1) or (None, None, None, "none"))
+    monkeypatch.setattr(E, "get_llm_status", lambda cfg: {"execution_mode": "live_llm", "key_configured": True, "configured_provider": "gemini"})
+    from backend.store import PlatformStore
+    store = PlatformStore(tmp_path, seed_demo_incidents=False)
+    store.config = PlatformConfig(engine_mode="gemini_agentic")
+    bundle = {"title": "Grandma chocolate cake", "alerts": [{"component": "x", "message": "Mix flour and sugar"}]}
+    with pytest.raises(NotAnIncidentError, match="cake recipe"):
+        store.create_and_run_incident(bundle, run_async=False)
+    assert not called

@@ -326,6 +326,10 @@ class LLMUnavailableError(RuntimeError):
     """NIRNAY investigates with an LLM agent only; without a working provider there is no result."""
 
 
+class NotAnIncidentError(ValueError):
+    """The input does not describe a problem with a software or data system, so there is nothing to investigate."""
+
+
 NO_KEY_MESSAGE = "No API key is configured. Add one in Configure (web app) or run `nirnay` (CLI) to set it up."
 
 
@@ -577,7 +581,13 @@ def llm_detection_agent(
     prompt = (
         "You are DetectionAgent in NIRNAY, an incident intelligence platform.\n"
         "Analyze the alerts, initial telemetry, and available failure-class playbooks.\n"
+        "First decide is_incident_input: false ONLY when the input clearly has nothing to do with a problem in a software, "
+        "data or infrastructure system (e.g. a recipe, a story, a plain list of people or products with no error, alert, "
+        "anomaly or complaint). Any alert, error, failure, metric anomaly, missing/late/wrong data or user complaint about a "
+        "system means true. When unsure, use true.\n"
         "Return JSON with:\n"
+        '  "is_incident_input": boolean,\n'
+        '  "not_incident_reason": short plain-language reason when is_incident_input is false, else "",\n'
         '  "failure_class_id": matching class_id from playbooks or "generic_fallback",\n'
         '  "is_false_alarm": boolean (true ONLY if all alerts recovered/info AND 0 errors),\n'
         '  "severity": one of "SEV1","SEV2","SEV3","SEV4",\n'

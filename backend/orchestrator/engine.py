@@ -42,6 +42,7 @@ from backend.orchestrator.llm_client import (
     LLM_MODES,
     NO_KEY_MESSAGE,
     LLMUnavailableError,
+    NotAnIncidentError,
     last_llm_error,
     rule_based_allowed,
     llm_detection_agent,
@@ -522,6 +523,13 @@ class AgentOrchestrator:
                 if llm_det:
                     llm_calls_made += 1
                     add_llm_usage(pt_det, ct_det, meas_det)
+                    if llm_det.get("is_incident_input") is False:
+                        # irrelevant input: stop before any hypothesis, so nothing is invented about a non-existent failure
+                        reason = str(llm_det.get("not_incident_reason") or "it does not describe a problem with a system").strip().rstrip(".")
+                        raise NotAnIncidentError(
+                            f"This input does not look like an incident: {reason}. Provide alerts, error logs, metrics, "
+                            "changes or a description of what is failing."
+                        )
                     chosen_fc = str(llm_det.get("failure_class_id") or "")
                     if chosen_fc and chosen_fc != playbook.class_id:
                         candidate_pb = self.registry.get(chosen_fc)
