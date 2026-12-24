@@ -71,3 +71,25 @@ def test_memory_repository_creates_its_tables_and_is_healthy(pg_env):
     mem = build_investigation_memory(pg_env)
     assert mem.repo.backend_name == "postgres_supabase"
     assert mem.repo.health_check()["ok"] is True
+
+
+def test_copy_local_runs_into_postgres_is_complete_and_idempotent(monkeypatch, tmp_path_factory):
+    from backend.bundles.samples import SAMPLE_BUNDLES
+    from backend.copy_to_postgres import copy_runs
+
+    local = tmp_path_factory.mktemp("local_sqlite")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    s1 = _store(local)
+    assert not s1.persistence.is_postgres
+    bundle = dict(SAMPLE_BUNDLES[1])
+    bundle["bundle_id"] = f"COPYTEST-{uuid.uuid4().hex[:6]}"
+    inc = s1.create_and_run_incident(bundle, run_async=False)
+
+    monkeypatch.setenv("DATABASE_URL", DSN)
+    first = copy_runs(local, copy_all=True)  # test runs use no live LLM, so copy everything
+    assert first["incidents"] >= 1
+    again = copy_runs(local, copy_all=True)
+    assert again["incidents"] == 0 and again["artifacts"] == 0  # second run adds nothing
+
+    fresh = _store(tmp_path_factory.mktemp("fresh_after_copy"))
+    assert inc.incident_id in fresh.incidents

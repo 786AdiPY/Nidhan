@@ -224,7 +224,7 @@ Interactive docs are served at `/docs`.
 | `NIRNAY_DATA_DIR` | Storage location (default `.platform_data/`) |
 | `NIRNAY_API_KEY`, `NIRNAY_ADMIN_TOKEN` | Require a token for API and admin routes |
 | `NIRNAY_REQUIRE_AUTH` | Refuse requests if no token is configured |
-| `DATABASE_URL`, `SUPABASE_URL` | Use Postgres / Supabase for memory |
+| `DATABASE_URL` | Store incidents, audit log, config and memory in Postgres (Supabase: use the Session pooler string). Unset = local SQLite. To load local runs: `python -m backend.copy_to_postgres --from .platform_data` |
 | `CORS_ORIGINS` | Allowed browser origins |
 | `HOST`, `PORT` | Server bind (default `127.0.0.1:8000`) |
 
