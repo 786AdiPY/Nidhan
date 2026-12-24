@@ -11,6 +11,7 @@ from typing import Any
 
 from backend.bundles.samples import GROUND_TRUTH_CATALOG, SAMPLE_BUNDLES
 from backend.evaluator import evaluate_against_ground_truth
+from backend.cli_ui import LiveStatus, Theme, enable_windows_vt, plain_wordmark, show_banner
 from backend.guardrails import redact_sensitive_text
 from backend.models import (
     AgentEvent,
@@ -754,13 +755,27 @@ STAGE_LABELS = {
     "APPROVAL_GATE": "Approval gate",
 }
 
-LOGO = r"""
- _   _ ___ ____  _   _    _ __   __
-| \ | |_ _|  _ \| \ | |  / \\ \ / /
-|  \| || || |_) |  \| | / _ \\ V /
-| |\  || ||  _ <| |\  |/ ___ \| |
-|_| \_|___|_| \_\_| \_/_/   \_\_|
+LOGO_ASCII = r"""
+ _   _  ___  ____   _   _     _    __   __
+| \ | ||_ _||  _ \ | \ | |   / \   \ \ / /
+|  \| | | | | |_) ||  \| |  / _ \   \ V /
+| |\  | | | |  _ < | |\  | / ___ \   | |
+|_| \_||___||_| \_\|_| \_|/_/   \_\  |_|
 """
+
+
+def _logo() -> str:
+    """Plain (uncoloured) wordmark for --help; ASCII fallback if the terminal can't encode block glyphs."""
+    enc = (getattr(sys.stdout, "encoding", None) or "ascii").lower()
+    try:
+        if os.getenv("NIRNAY_ASCII") == "1":
+            raise UnicodeError
+        "▀▄█".encode(enc)
+        return plain_wordmark()
+    except Exception:
+        return LOGO_ASCII.strip("\n")
+
+
 TAGLINE = "Incident intelligence from evidence."
 
 
@@ -805,6 +820,20 @@ def _err(msg: str = "") -> None:
 
 def _out(msg: str = "") -> None:
     print(msg, file=sys.stdout, flush=True)
+
+
+def _styled(theme: Theme, parts: tuple[Any, ...], redact: bool) -> str:
+    """Join (text | (text, style)) parts; redact each text first so colour codes are never altered."""
+    fix = _safe if redact else str
+    return theme.join(fix(p) if isinstance(p, str) else (fix(p[0]), p[1]) for p in parts)
+
+
+def _errp(*parts: Any) -> None:
+    print(_styled(Theme(sys.stderr), parts, True), file=sys.stderr, flush=True)
+
+
+def _outp(*parts: Any) -> None:
+    print(_styled(Theme(sys.stdout), parts, False), file=sys.stdout, flush=True)
 
 
 def _is_interactive() -> bool:
@@ -1150,26 +1179,38 @@ def _prepare_input(path_arg: str | None, description: str | None) -> dict[str, A
 
 
 def _print_preview(prep: dict[str, Any]) -> None:
-    _err("\nIncident input")
-    _err(f"  Source:          {prep['source']}")
-    _err(f"  Format:          {prep['format']}")
+    def row(label: str, value: Any, style: str = "") -> None:
+        _errp("  ", (f"{label + ':':<17}", "dim"), (str(value), style))
+
+    _errp("")
+    _errp(("Incident input", "accent bold"))
+    row("Source", prep["source"])
+    row("Format", prep["format"])
     if prep["title"]:
-        _err(f"  Title:           {_clip(prep['title'], 90)}")
-    state = "Failed" if prep["errors"] else ("Passed with warnings" if prep["warnings"] else "Passed")
-    _err(f"  Validation:      {state}")
-    _err(f"  Alerts/signals:  {prep['alerts']}")
+        row("Title", _clip(prep["title"], 90))
+    if prep["errors"]:
+        row("Validation", "Failed", "err bold")
+    elif prep["warnings"]:
+        row("Validation", "Passed with warnings", "warn")
+    else:
+        row("Validation", "Passed", "ok")
+    row("Alerts/signals", prep["alerts"])
     breakdown = ", ".join(f"{k} {v}" for k, v in prep["evidence_by_section"].items())
-    _err(f"  Evidence items:  {prep['evidence_total']}{f'  ({breakdown})' if breakdown else ''}")
+    row("Evidence items", f"{prep['evidence_total']}{f'  ({breakdown})' if breakdown else ''}")
     for e in prep["errors"]:
-        _err(_wrap(f"ERROR: {e}", indent="  "))
+        _errp(("  ERROR ", "err bold"), _wrap(e, indent="        ").lstrip())
     for w in prep["warnings"]:
-        _err(_wrap(f"WARNING: {w}", indent="  "))
+        _errp(("  WARNING ", "warn bold"), _wrap(w, indent="          ").lstrip())
 
 
 # ---------------------------------------------------------------- live progress
 
 class ProgressRenderer:
-    """Prints real backend AgentEvents to stderr as they arrive. No simulated progress."""
+    """
+    Prints real backend AgentEvents to stderr as they arrive. No simulated progress.
+    On an interactive colour terminal a pinned status line (spinner + real counters + measured clock) is shown;
+    elsewhere the output is plain lines, identical in content.
+    """
 
     def __init__(self, incident_id: str, enabled: bool = True) -> None:
         self.incident_id = incident_id
@@ -1179,11 +1220,42 @@ class ProgressRenderer:
         self.evidence = 0
         self.stages: dict[str, str] = {}  # label -> started | completed
         self.order: list[str] = []
+        self.current = "Starting"
         self.started = time.perf_counter()
+        self.theme = Theme(sys.stderr)
+        self.live = LiveStatus(self.theme, self._status_parts) if enabled else None
+
+    def _status_parts(self) -> list[Any]:
+        return [
+            (self.current, "soft bold"),
+            ("   ", ""),
+            (f"{self.tool_calls} tool calls", "dim"),
+            ("  ·  ", "dim"),
+            (f"{self.evidence} evidence", "dim"),
+            ("  ·  ", "dim"),
+            (f"{self.elapsed_s():.1f}s", "dim"),
+        ]
+
+    def _emit(self, *parts: Any) -> None:
+        text = _styled(self.theme, parts, True)
+        if self.live and self.live._thread:
+            self.live.line(text)
+        else:
+            print(text, file=sys.stderr, flush=True)
 
     def header(self, status: str = "INVESTIGATING") -> None:
-        if self.enabled:
-            _err(f"\nNIRNAY  /  {self.incident_id}{' ' * max(2, 40 - len(self.incident_id))}{status}\n")
+        if not self.enabled:
+            return
+        pad = " " * max(2, 40 - len(self.incident_id))
+        self._emit("")
+        self._emit(("NIRNAY", "accent bold"), ("  /  ", "dim"), (self.incident_id, "soft"), pad, (status, "accent bold"))
+        self._emit("")
+        if self.live:
+            self.live.start()
+
+    def close(self) -> None:
+        if self.live:
+            self.live.stop()
 
     def __call__(self, ev: AgentEvent) -> None:
         label = STAGE_LABELS.get(ev.phase, ev.phase.replace("_", " ").title())
@@ -1196,6 +1268,8 @@ class ProgressRenderer:
             if label not in self.stages:
                 self.stages[label] = "started"
                 self.order.append(label)
+            if et == "STAGE_STARTED":
+                self.current = label
             if et in {"STAGE_COMPLETED", "PACKAGE_READY", "HYPOTHESIS_UPDATE", "CHALLENGE", "VERIFICATION"}:
                 self.stages[label] = "completed"
         if not self.enabled:
@@ -1204,38 +1278,55 @@ class ProgressRenderer:
         loop = f" (loop {ev.loop_number})" if ev.loop_number and ev.loop_number > 1 else ""
         msg = _clip(ev.message, 110)
         if et == "STAGE_STARTED":
-            _err(f"{g['active']} {label:<14} {msg}{loop}")
+            self._emit((g["active"], "accent"), " ", (f"{label:<14}", "bold"), " ", (msg + loop, "dim"))
         elif et in {"STAGE_COMPLETED", "PACKAGE_READY", "HYPOTHESIS_UPDATE", "CHALLENGE", "VERIFICATION"}:
-            _err(f"{g['done']} {label:<14} {msg}{loop}")
+            self._emit((g["done"], "ok"), " ", (f"{label:<14}", "bold"), " ", msg + loop)
         elif et == "TOOL_CALL":
-            _err(f"    {g['sub']} tool      {msg}")
+            self._emit("    ", (g["sub"] + " tool      ", "dim"), (msg, "dim"))
         elif et == "EVIDENCE_FOUND":
-            _err(f"    {g['sub']} evidence  {msg}")
+            head, sep, rest = msg.partition(": ")
+            if sep and head.startswith("EV-"):
+                self._emit("    ", (g["sub"] + " evidence  ", "dim"), (head, "cyan"), (": " + rest, "dim"))
+            else:
+                self._emit("    ", (g["sub"] + " evidence  ", "dim"), (msg, "dim"))
         elif et == "LOOP_TRIGGERED":
-            _err(f"{g['active']} Loop           {msg}")
+            self._emit((g["active"], "warn"), " ", ("Loop          ", "bold"), " ", msg)
         elif et == "GUARDRAIL_ALERT":
-            _err(f"    ! guardrail {msg}")
+            self._emit("    ", ("! guardrail ", "warn"), (msg, "dim"))
         elif et == "ERROR":
-            _err(f"{g['fail']} {label:<14} {msg}")
+            self._emit((g["fail"], "err"), " ", (f"{label:<14}", "bold"), " ", (msg, "err"))
         elif et == "HUMAN_DECISION":
-            _err(f"{g['done']} Human gate     {msg}")
+            self._emit((g["done"], "ok"), " ", ("Human gate    ", "bold"), " ", msg)
 
     def elapsed_s(self) -> float:
         return time.perf_counter() - self.started
 
     def footer(self, inc: IncidentRecord | None) -> None:
+        self.close()
         if not self.enabled:
             return
         g = self.g
-        _err("")
+        _errp("")
         for label in self.order:
             done = self.stages[label] == "completed"
-            _err(f"  {g['done'] if done else g['fail']} {label:<14} {'completed' if done else 'did not complete'}")
+            _errp(
+                "  ",
+                (g["done"], "ok") if done else (g["fail"], "err"),
+                " ",
+                (f"{label:<14}", "bold"),
+                (" completed", "dim") if done else (" did not complete", "err"),
+            )
         m = inc.metrics if inc else None
         tools = m.tool_calls_count if m else self.tool_calls
         ev_n = len(inc.evidence_ledger) if inc else self.evidence
-        _err(f"\n  Tool calls: {tools}   Evidence retrieved: {ev_n}   Tokens: {_token_text(m)}")
-        _err(f"  Elapsed: {self.elapsed_s():.1f}s\n")
+        _errp("")
+        _errp(
+            "  ", ("Tool calls ", "dim"), str(tools), "   ",
+            ("Evidence retrieved ", "dim"), str(ev_n), "   ",
+            ("Tokens ", "dim"), _token_text(m),
+        )
+        _errp("  ", ("Elapsed ", "dim"), f"{self.elapsed_s():.1f}s")
+        _errp("")
 
 
 def _token_text(m: Any) -> str:
@@ -1384,49 +1475,53 @@ def _build_result(inc: IncidentRecord, llm: dict[str, Any], *, lead_only: bool, 
 
 
 def _print_result(r: dict[str, Any]) -> None:
-    label = {
-        "completed": "COMPLETE",
-        "inconclusive": "INCONCLUSIVE",
-        "false_alarm": "COMPLETE (FALSE ALARM)",
-        "provider_failure": "COMPLETE (PROVIDER FAILURE, DETERMINISTIC FALLBACK)",
-        "failed": "FAILED",
+    label, tone = {
+        "completed": ("COMPLETE", "ok"),
+        "inconclusive": ("INCONCLUSIVE", "warn"),
+        "false_alarm": ("COMPLETE (FALSE ALARM)", "ok"),
+        "provider_failure": ("COMPLETE (PROVIDER FAILURE, DETERMINISTIC FALLBACK)", "warn"),
+        "failed": ("FAILED", "err"),
     }[r["outcome"]]
+    th = Theme(sys.stdout)
+    H = lambda t: th.c(t, "accent bold")  # noqa: E731 - section heading
     rc = r["root_cause"]
-    _out(f"INVESTIGATION {label}  /  {r['incident_id']}")
+    _out(f"{th.c('INVESTIGATION', 'bold')} {th.c(label, tone + ' bold')}  {th.c('/', 'dim')}  {th.c(r['incident_id'], 'soft')}")
     _out("")
-    _out("WHAT HAPPENED")
+    _out(H("WHAT HAPPENED"))
     _out(_wrap(f"{r['what_happened']} (affected: {r['affected_component']}, severity {r['severity']})"))
     _out("")
-    _out("ROOT-CAUSE FINDING")
+    _out(H("ROOT-CAUSE FINDING"))
     _out(_wrap(rc["finding"]))
     if rc["confidence"] is not None:
-        _out(f"Confidence {int(rc['confidence'] * 100)}% ({rc['uncertainty_level']}), evidence coverage {int((rc['evidence_coverage'] or 0) * 100)}%")
+        conf = f"Confidence {int(rc['confidence'] * 100)}% ({rc['uncertainty_level']}), evidence coverage {int((rc['evidence_coverage'] or 0) * 100)}%"
+        _out(th.c(conf, "dim"))
     _out("")
-    _out("WHY")
+    _out(H("WHY"))
     if r["evidence"]:
         for ev in r["evidence"][:6]:
-            _out(_wrap(f"- {ev['evidence_id']} [{ev['source_type']}: {ev['source_ref']}]: {_clip(ev['title'], 120)}"))
+            line = _wrap(f"- {ev['evidence_id']} [{ev['source_type']}: {ev['source_ref']}]: {_clip(ev['title'], 120)}")
+            _out(line.replace(ev["evidence_id"], th.c(ev["evidence_id"], "cyan"), 1))
         if len(r["evidence"]) > 6:
             _out(f"- … {len(r['evidence']) - 6} more cited item(s) in the report")
     else:
         _out("- No evidence citations supported a finding.")
     _out("")
-    _out("UNCERTAINTY")
+    _out(H("UNCERTAINTY"))
     if r["uncertainty"]:
         for u in r["uncertainty"][:6]:
             _out(_wrap(f"- {_clip(u, 260)}"))
     else:
         _out("- None reported by the verifier.")
     _out("")
-    _out("NEXT STEP")
+    _out(H("NEXT STEP"))
     _out(_wrap(_clip(r["next_step"], 500)))
     _out("")
-    _out("No production changes were made.")
+    _out(th.c("No production changes were made.", "ok"))
     if r["reports"].get("report"):
-        _out(f"Report: {r['reports']['report']}")
-        _out(f"Package: {r['reports']['package']}  |  Trace: {r['reports']['trace']}")
+        _out(f"{th.c('Report ', 'dim')}{r['reports']['report']}")
+        _out(f"{th.c('Package ', 'dim')}{r['reports']['package']}  {th.c('|', 'dim')}  {th.c('Trace ', 'dim')}{r['reports']['trace']}")
     if r["outcome"] != "failed":
-        _out(f"Review: nirnay decide {r['incident_id']} approve | reject --reason \"…\" | more --note \"…\"")
+        _out(f"{th.c('Review ', 'dim')}nirnay decide {th.c(r['incident_id'], 'soft')} approve | reject --reason \"…\" | more --note \"…\"")
 
 
 def _write_reports(inc: IncidentRecord, out_dir: Path) -> dict[str, str]:
@@ -1499,14 +1594,17 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
     renderer.header()
     store.config = cfg  # applies to this run only; not persisted
     try:
-        inc = store.create_and_run_incident(
-            prep["bundle"],
-            source_bundle_id=str(prep["bundle"].get("bundle_id") or "") or None,
-            run_async=False,
-            step_delay_s=0.0,
-            on_event=renderer,
-            incident_id=incident_id,
-        )
+        try:
+            inc = store.create_and_run_incident(
+                prep["bundle"],
+                source_bundle_id=str(prep["bundle"].get("bundle_id") or "") or None,
+                run_async=False,
+                step_delay_s=0.0,
+                on_event=renderer,
+                incident_id=incident_id,
+            )
+        finally:
+            renderer.close()
     except KeyboardInterrupt:
         _mark_failed(store, incident_id, "Run interrupted by the user (Ctrl+C); partial results were not verified.")
         _err(
@@ -1618,7 +1716,10 @@ def cmd_decide(args: argparse.Namespace, *, store: PlatformStore | None = None) 
     if action == "more":
         renderer.header("RE-INVESTIGATING")
     try:
-        inc = store.record_human_decision(inc.incident_id, decision, reviewer, note, on_event=renderer)
+        try:
+            inc = store.record_human_decision(inc.incident_id, decision, reviewer, note, on_event=renderer)
+        finally:
+            renderer.close()
     except PermissionError as exc:
         _err(f"Decision blocked by approval-gate policy: {_safe(exc)}")
         return EXIT_DECISION
@@ -1783,17 +1884,37 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 def cmd_guided(args: argparse.Namespace) -> int:
     data_dir = _resolve_data_dir(getattr(args, "data_dir", None))
-    _err(LOGO.rstrip("\n"))
-    _err(f"\n{TAGLINE}\n")
+    from backend import __version__
+
+    theme = Theme(sys.stderr)
+    _err("")
+    enc = (getattr(sys.stderr, "encoding", None) or "ascii").lower()
+    try:
+        if os.getenv("NIRNAY_ASCII") == "1":
+            raise UnicodeError
+        "▀▄█".encode(enc)
+        show_banner(
+            theme,
+            subtitle=[("v" + __version__, "dim"), ("  ·  read-only  ·  human approval gate  ·  no production changes", "dim")],
+            tagline=TAGLINE,
+        )
+    except UnicodeError:
+        _err(LOGO_ASCII.strip("\n"))
+        _err(f"\n{TAGLINE}")
+    g = _glyphs()
     storage = _storage_check(data_dir)
-    _err("Setup check")
+    _errp("")
+    _errp(("Setup check", "accent bold"))
     if not storage["writable"]:
-        _err(f"  Incident storage  SQLite NOT writable at {storage['path']}: {storage['error']}")
+        _errp("  ", (g["fail"], "err"), " ", ("Incident storage  ", "dim"), (f"SQLite NOT writable at {storage['path']}: {storage['error']}", "err"))
         return EXIT_USAGE
     store = _open_store(data_dir)
     _, llm = _resolve_llm(store)
-    _err(f"  LLM provider      {_llm_line(llm) if llm['configured'] else 'Not configured'}")
-    _err(f"  Incident storage  SQLite available ({storage['path']})")
+    if llm["configured"]:
+        _errp("  ", (g["done"], "ok"), " ", ("LLM provider     ", "dim"), _llm_line(llm))
+    else:
+        _errp("  ", (g["pending"], "warn"), " ", ("LLM provider     ", "dim"), ("Not configured", "warn"))
+    _errp("  ", (g["done"], "ok"), " ", ("Incident storage ", "dim"), f"SQLite available ({storage['path']})")
 
     if not llm["configured"]:
         if _confirm("\nConfigure your LLM provider now?", True):
@@ -1900,7 +2021,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     parser = argparse.ArgumentParser(
         prog="nirnay",
-        description="NIRNAY — evidence-grounded incident investigation from your terminal.",
+        description=_logo() + "\n\n" + TAGLINE + "\nEvidence-grounded incident investigation from your terminal.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -2018,6 +2139,7 @@ def _run_legacy(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
 
 def main(argv: list[str] | None = None) -> int:
     _ensure_utf8_stdio()
+    enable_windows_vt()
     parser = build_parser()
     args = parser.parse_args(argv)
 
