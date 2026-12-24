@@ -46,13 +46,13 @@ def render_report_pdf(inc: IncidentRecord) -> bytes:
     story: list = [P("NIRNAY - Incident Report", h1), P(f"{rep['incident_id']}  |  {rep['title']}", small), HRFlowable(width="100%", color=colors.HexColor("#E5E7EB"), spaceBefore=6)]
 
     story.append(P("1. Incident detection", h2))
-    t = Table([["Status", d["status"]], ["Severity", d["severity"]], ["Failure domain", d["failure_domain"]]], colWidths=[34 * mm, 120 * mm])
+    t = Table([["Verdict", d.get("verdict", "")], ["Status", d["status"]], ["Severity", d["severity"]], ["Failure domain", d["failure_domain"]]], colWidths=[34 * mm, 120 * mm])
     t.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 9.5), ("TEXTCOLOR", (0, 0), (0, -1), mute), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("TOPPADDING", (0, 0), (-1, -1), 3)]))
     story.append(t)
 
     story.append(P("2. Root cause", h2))
     if rc["hypothesis_unverified"]:
-        story.append(P("HYPOTHESIS - NOT YET VERIFIED", ParagraphStyle("flag", parent=small, textColor=colors.HexColor("#B45309"), fontName="Helvetica-Bold")))
+        story.append(P(f"PROBABLE ROOT CAUSE - {rc['confidence_pct']}%", ParagraphStyle("flag", parent=small, textColor=colors.HexColor("#B45309"), fontName="Helvetica-Bold")))
     story.append(P(rc["finding"]))
     if rc["causal_chain"]:
         story.append(P("Causal chain", label))
@@ -60,8 +60,8 @@ def render_report_pdf(inc: IncidentRecord) -> bytes:
     story.append(P(f"Confidence: {rc['confidence_pct']}%", small))
     if rc["observed_facts"]:
         story += [P("Observed facts", label), *bullets(rc["observed_facts"])]
-    if rc["unverified_assumptions"]:
-        story += [P("Unverified assumptions", label), *bullets(rc["unverified_assumptions"])]
+    if rc.get("to_confirm_next"):
+        story += [P("To confirm next", label), *bullets(rc["to_confirm_next"])]
 
     story.append(P("3. Investigation evidence", h2))
     story.append(P("Key supporting evidence", label))
@@ -83,6 +83,12 @@ def render_report_pdf(inc: IncidentRecord) -> bytes:
     if iv["missing_evidence"]:
         story += [P("Missing evidence", label), *bullets(iv["missing_evidence"])]
     story.append(Paragraph(f"<b>Next step:</b> {_t(iv['next_step'])}", body))
+    if iv.get("loop_record"):
+        story += [P("Investigation loops", label), *bullets(iv["loop_record"])]
+    if iv.get("rejected_claims"):
+        story += [P("Claims rejected for lacking citations", label), *bullets(iv["rejected_claims"])]
+    if iv.get("llm_timings"):
+        story.append(P("LLM calls: " + "; ".join(iv["llm_timings"]), small))
 
     rem = rep.get("remediation")
     if not rem:

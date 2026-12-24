@@ -349,17 +349,34 @@ def last_llm_error() -> str:
     return _LAST_ERROR["message"]
 
 
+_CALL_LOG: list[dict[str, Any]] = []
+
+
+def pop_llm_call_log() -> list[dict[str, Any]]:
+    """Timing of each provider request since the last pop (seconds, attempts incl. retries, model, outcome)."""
+    out = list(_CALL_LOG)
+    _CALL_LOG.clear()
+    return out
+
+
 def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, Any]:
-    """POST with retries for short rate limits / transient 5xx; records a key-free failure reason."""
+    """POST with retries for short rate limits / transient 5xx; records a key-free failure reason and timing."""
     import time as _time
     import urllib.error as _ue
 
     _LAST_ERROR["message"] = ""
     delays = [] if os.getenv("NIRNAY_LLM_NO_RETRY") else [6.0, 14.0]
+    t0 = _time.perf_counter()
+    m = re.search(r"/models/([^:/?]+)", req.full_url)
+    entry: dict[str, Any] = {"model": m.group(1) if m else "", "attempts": 0, "seconds": 0.0, "outcome": "ok"}
+    _CALL_LOG.append(entry)
     for attempt in range(len(delays) + 1):
+        entry["attempts"] = attempt + 1
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                out = json.loads(resp.read().decode("utf-8"))
+                entry["seconds"] = round(_time.perf_counter() - t0, 2)
+                return out
         except _ue.HTTPError as exc:
             body = ""
             try:
@@ -379,12 +396,16 @@ def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, 
             else:
                 msg = f"The provider returned an error (HTTP {exc.code}). Try again shortly."
             _LAST_ERROR["message"] = msg
+            entry["outcome"] = f"HTTP {exc.code}"
+            entry["seconds"] = round(_time.perf_counter() - t0, 2)
             if exc.code in {429, 500, 502, 503, 504} and not daily and attempt < len(delays):
                 _time.sleep(delays[attempt])
                 continue
             raise
         except Exception as exc:
             _LAST_ERROR["message"] = "Could not reach the provider (network error). Check your internet connection and try again."
+            entry["outcome"] = "network error"
+            entry["seconds"] = round(_time.perf_counter() - t0, 2)
             raise
     raise RuntimeError("unreachable")
 
@@ -558,7 +579,9 @@ def llm_hypothesis_and_challenge_agent(
         "2. Challenge each hypothesis for temporal ordering, contradictions, or downstream-vs-upstream errors.\n"
         "3. Separate what the evidence literally says (observed_facts, each citing its EV-* ID) from what you infer "
         "(unverified_assumptions). Set requires_verification=true whenever no evidence directly shows the mechanism "
-        "unverified_assumptions must be concrete read-only checks that are still open; never list something the observed facts already "
+        "unverified_assumptions must be phrased as concrete read-only checks that start with 'Check whether' and test the ROOT CAUSE "
+        "or the current state of the incident (is the cause still present? is the impact recovering, e.g. is the backlog draining?), "
+        "not side questions about what did not happen (e.g. 'the job failed to fail over'); never list something the observed facts already "
         "establish (e.g. if duplicates exist in the target table, the rows were obviously retained). "
         "(e.g. a credential mismatch is inferred from a rotation, a stale secret and auth failures, but nothing shows what the "
         "service actually presents). Never present such an inference as confirmed; cap its confidence at 0.74.\n"

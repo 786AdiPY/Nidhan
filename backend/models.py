@@ -270,6 +270,7 @@ class RunMetrics(BaseModel):
     budget_max_loops: int = 3
     budget_stop_reason: Optional[str] = None
     evidence_per_loop: list[int] = Field(default_factory=list)  # new evidence items gained in each investigation loop
+    llm_call_timings: list[dict[str, Any]] = Field(default_factory=list)  # per LLM stage: seconds, attempts, model
 
 
 class ApprovalDecisionRecord(BaseModel):
@@ -315,6 +316,7 @@ class AgentEvent(BaseModel):
         "CHALLENGE",
         "VERIFICATION",
         "LOOP_TRIGGERED",
+        "LLM_CALL",
         "GUARDRAIL_ALERT",
         "PACKAGE_READY",
         "HUMAN_DECISION",

@@ -71,6 +71,7 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
 
       <Block n={1} title="Incident detection">
         <dl className="space-y-1.5">
+          {d.verdict && <Row k="Verdict"><span className={d.verdict === "False alarm" ? "text-mute" : "text-ink font-semibold"}>{d.verdict}</span></Row>}
           <Row k="Status"><span className={STATUS_TONE[d.status] ?? ""}>{d.status}</span></Row>
           <Row k="Severity">{d.severity}</Row>
           <Row k="Failure domain">{d.failure_domain}</Row>
@@ -81,7 +82,7 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
         <p className="text-ink">
           {rc.hypothesis_unverified && (
             <span className="mr-2 rounded-md border border-amber-500/40 px-1.5 py-0.5 font-mono text-[11px] text-amber-400">
-              HYPOTHESIS · NOT VERIFIED
+              PROBABLE ROOT CAUSE · {rc.confidence_pct}%
             </span>
           )}
           {rc.finding}
@@ -103,10 +104,10 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
             <ul className="mt-1 list-disc space-y-0.5 pl-5">{rc.observed_facts.map((f) => <li key={f}>{f}</li>)}</ul>
           </div>
         )}
-        {rc.unverified_assumptions.length > 0 && (
+        {(rc.to_confirm_next ?? rc.unverified_assumptions).length > 0 && (
           <div>
-            <p className="font-mono text-[11px] uppercase text-amber-400/90">Unverified assumptions</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5">{rc.unverified_assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
+            <p className="font-mono text-[11px] uppercase text-amber-400/90">To confirm next</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">{(rc.to_confirm_next ?? rc.unverified_assumptions).map((a) => <li key={a}>{a}</li>)}</ul>
           </div>
         )}
       </Block>
@@ -120,6 +121,7 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
             </li>
           ))}
         </ul>
+        {ev.timeline.length > 0 && <p className="font-mono text-[11px] uppercase text-mute-2">Timeline</p>}
         {ev.timeline.length > 0 && (
           <ul className="space-y-0.5 border-l border-line pl-4 font-mono text-xs">
             {ev.timeline.map((t) => (
@@ -153,6 +155,17 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
             </Row>
           )}
           <Row k="Next step">{iv.next_step}</Row>
+          {(iv.loop_record ?? []).length > 0 && (
+            <Row k="Loops">
+              <ul className="list-disc space-y-0.5 pl-4">{iv.loop_record!.map((m) => <li key={m}>{m}</li>)}</ul>
+            </Row>
+          )}
+          {(iv.rejected_claims ?? []).length > 0 && (
+            <Row k="Rejected claims">
+              <ul className="list-disc space-y-0.5 pl-4">{iv.rejected_claims!.map((m) => <li key={m}>{m} <span className="text-mute-2">(no citation)</span></li>)}</ul>
+            </Row>
+          )}
+          {(iv.llm_timings ?? []).length > 0 && <Row k="LLM calls"><span className="font-mono text-xs">{iv.llm_timings!.join(" · ")}</span></Row>}
         </dl>
       </Block>
 

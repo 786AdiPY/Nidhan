@@ -257,6 +257,7 @@ export interface AgentEvent {
     | "CHALLENGE"
     | "VERIFICATION"
     | "LOOP_TRIGGERED"
+    | "LLM_CALL"
     | "GUARDRAIL_ALERT"
     | "PACKAGE_READY"
     | "HUMAN_DECISION"
@@ -478,7 +479,7 @@ export interface SubmissionPayload {
 export interface IncidentReportData {
   incident_id: string;
   title: string;
-  detection: { status: "Confirmed" | "False Alarm" | "Inconclusive"; severity: string; failure_domain: string; failure_class: string };
+  detection: { status: "Confirmed" | "False Alarm" | "Inconclusive"; severity: string; failure_domain: string; failure_class: string; verdict?: string };
   root_cause: {
     finding: string;
     hypothesis_unverified: boolean;
@@ -486,6 +487,7 @@ export interface IncidentReportData {
     confidence_pct: number;
     observed_facts: string[];
     unverified_assumptions: string[];
+    to_confirm_next?: string[];
   };
   evidence: {
     key: { evidence_id: string; source: string; text: string }[];
@@ -497,5 +499,6 @@ export interface IncidentReportData {
     title: string; file: string; system: string; change: string; patch: string[]; data_reload: string[];
     risks: string[]; validation: string[]; rollback: string[]; approval_status: string; applied: false;
   } | null;
-  investigation: { conclusion: "Diagnosed" | "Inconclusive"; missing_evidence: string[]; next_step: string; evidence_per_loop: number[] };
+  investigation: { conclusion: "Diagnosed" | "Inconclusive"; missing_evidence: string[]; next_step: string; evidence_per_loop: number[];
+    loop_record?: string[]; rejected_claims?: string[]; llm_timings?: string[] };
 }

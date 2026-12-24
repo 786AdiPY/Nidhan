@@ -1531,26 +1531,28 @@ def _print_summary(r: dict[str, Any]) -> None:
     rep = r["incident_report"]
     rc, det = rep["root_cause"], rep["detection"]
     finding = rc["finding"] if rc["finding"] else r["root_cause"]["finding"]
-    if rc["hypothesis_unverified"] and "hypothes" not in finding.lower():
-        finding = f"Likely: {finding} (hypothesis, not yet verified)"
+    finding = re.sub(r"^\s*leading hypothesis \(not yet verified\):\s*", "", finding, flags=re.I)
     finding = re.sub(r"\s*\(\d+% confidence\)", "", finding)
     conf = rc["confidence_pct"]
     level = {"HIGH_CONFIDENCE": "high", "MODERATE_CONFIDENCE": "moderate", "LOW_CONFIDENCE_UNCERTAIN": "low"}.get(
         r["root_cause"].get("uncertainty_level") or "", "")
     cites = ", ".join(k["evidence_id"] for k in rep["evidence"]["key"]) or "none"
-    w = max(40, min(96, shutil.get_terminal_size((100, 20)).columns - 16))
+    w = max(40, min(96, shutil.get_terminal_size((100, 20)).columns - 21))
 
     def row(name: str, value: str, style: str = "") -> None:
         lines = textwrap.wrap(value, w) or [""]
-        _out(f"  {th.c(name.ljust(11), 'dim')}{th.c(lines[0], style) if style else lines[0]}")
+        _out(f"  {th.c(name.ljust(16), 'dim')}{th.c(lines[0], style) if style else lines[0]}")
         for extra in lines[1:]:
-            _out(f"  {' ' * 11}{th.c(extra, style) if style else extra}")
+            _out(f"  {' ' * 16}{th.c(extra, style) if style else extra}")
 
     _out("")
     _out(f"  {th.c('INVESTIGATION COMPLETE', 'accent bold')}  {th.c(r['incident_id'], 'dim')}")
     _out("")
-    row("Diagnosis", finding, "bold")
+    row("Verdict", det.get("verdict", ""))
+    row("Probable cause" if rc["hypothesis_unverified"] else "Root cause", finding, "bold")
     row("Confidence", f"{conf}%" + (f" ({level})" if level else ""))
+    for chk in rc.get("to_confirm_next", [])[:2]:
+        row("Confirm", chk)
     row("Status", f"{label}  ·  {det['severity']}  ·  {det['failure_domain']}", tone)
     row("Evidence", cites, "cyan")
     rem = rep.get("remediation")

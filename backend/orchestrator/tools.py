@@ -15,6 +15,24 @@ from backend.guardrails import (
 from backend.models import EvidenceItem, PlatformConfig, ToolCallRecord, utc_now_iso
 
 
+def _num(v: Any) -> str:
+    try:
+        f = float(v)
+        return str(int(f)) if f.is_integer() else f"{f:g}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
+def _metric_title(comp: str, name: str, val: Any, base: Any, unit: str) -> str:
+    """Show the numbers in the ledger title ("dataflow_stream workers 2 vs 20"), not just the metric name."""
+    if val is None:
+        return f"Metric {name} on {comp}"
+    u = f" {unit}" if unit and unit not in {"count", "none"} else ""
+    if base is None or str(base).strip() == "":
+        return f"{comp} {name} {_num(val)}{u}"
+    return f"{comp} {name} {_num(val)} vs {_num(base)}{u} (baseline)"
+
+
 class ReadOnlyToolkit:
     """
     Executes strictly READ-ONLY investigation tools against normalized incident bundles
@@ -372,7 +390,7 @@ class ReadOnlyToolkit:
                         source_type="metrics",
                         source_ref=f"metrics/{comp}/{name}#{idx + 1}",
                         timestamp=str(m.get("timestamp", "")),
-                        title=f"Metric {name} on {comp}",
+                        title=_metric_title(comp, name, val, base, unit),
                         raw_content=detail,
                         component=comp,
                         relevance=0.88 if is_anom else 0.60,

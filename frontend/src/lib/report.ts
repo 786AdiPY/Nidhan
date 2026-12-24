@@ -178,7 +178,10 @@ export function buildMarkdown(inc: IncidentRecord): string {
       L.push("- **Claims not fully grounded:**");
       weak.forEach((c) => L.push(`  - ${oneLine(c.claim, 240)} (${c.verification_status})`));
     }
-    if (rca.rejected_uncited_claims?.length) L.push(`- **Rejected for lacking citations:** ${rca.rejected_uncited_claims.length}`);
+    if (rca.rejected_uncited_claims?.length) {
+      L.push(`- **Rejected for lacking citations (${rca.rejected_uncited_claims.length}):**`);
+      rca.rejected_uncited_claims.forEach((c) => L.push(`  - ${c}`));
+    }
   }
   L.push("");
 

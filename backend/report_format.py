@@ -81,7 +81,7 @@ def _key_evidence(inc: IncidentRecord, limit: int = 3) -> list[dict[str, str]]:
             "evidence_id": e.evidence_id,
             "source": f"{e.source_type}: {e.source_ref}",
             # metrics carry the numbers that prove the symptom; titles alone ("Metric rows_loaded on x") hide them
-            "text": _clip(f"{e.title}: {e.content}" if e.source_type in {"metrics", "metadata"} else e.title, 170),
+            "text": _clip(f"{e.title}: {e.content}" if e.source_type == "metadata" or e.title.startswith("Metric ") else e.title, 170),
         }
         for e in ordered[:limit]
     ]
@@ -90,6 +90,14 @@ def _key_evidence(inc: IncidentRecord, limit: int = 3) -> list[dict[str, str]]:
 def _timeline(inc: IncidentRecord, limit: int = 6) -> list[dict[str, str]]:
     titles = {e.evidence_id: e.title for e in inc.evidence_ledger}
     rows = [t for t in inc.timeline if t.event_type != "SECURITY_FLAG" and t.evidence_id]
+    if not rows:  # reconstruct from timestamped evidence when the engine produced no timeline events
+        from types import SimpleNamespace
+
+        rows = [
+            SimpleNamespace(timestamp=e.timestamp, component=e.component, evidence_id=e.evidence_id, summary=e.title)
+            for e in inc.evidence_ledger
+            if e.timestamp and e.source_type not in {"prior_incident", "lineage"} and not e.prompt_injection_detected
+        ]
     rows.sort(key=lambda t: t.timestamp)
     if len(rows) > limit:  # keep first, last and an even spread so the story still reads start to end
         step = (len(rows) - 1) / (limit - 1)
@@ -122,7 +130,13 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
                 chain.append(b)
             elif chain[0] == b:
                 chain.insert(0, a)
-    affected = list(dict.fromkeys([comp, inc.first_affected_component, *(rca.blast_radius_components if rca else [])]))
+    lead = _lead(inc)
+    ledger = {e.evidence_id: e for e in inc.evidence_ledger}
+    named = [
+        ledger[i].component for i in (lead.supporting_evidence_ids if lead else [])
+        if i in ledger and ledger[i].source_type not in {"prior_incident", "lineage"} and ledger[i].component
+    ]
+    affected = list(dict.fromkeys([comp, *named, inc.first_affected_component, *(rca.blast_radius_components if rca else [])]))
     return chain, [c for c in affected if c and c != "unknown"]
 
 
@@ -148,6 +162,47 @@ def _remediation(inc: IncidentRecord, domain: str) -> dict[str, Any] | None:
         "approval_status": str(gate),
         "applied": False,
     }
+
+
+_CHECK_START = re.compile(r"^(check|confirm|verify|query|compare|inspect|look|measure|is |are |does |do |has |have )", re.I)
+
+
+def _as_check(text: str) -> str:
+    """Turn an assumption into the read-only check that would settle it."""
+    t = " ".join(str(text).split()).rstrip(".")
+    t = re.sub(r"^to verify:\s*", "", t, flags=re.I)
+    if not t:
+        return t
+    if _CHECK_START.match(t):
+        return t[0].upper() + t[1:]
+    return "Check whether " + t[0].lower() + t[1:]
+
+
+def _loop_record(inc: IncidentRecord) -> list[str]:
+    per_loop = list(inc.metrics.evidence_per_loop) if inc.metrics else []
+    reasons = [e for e in inc.events if e.event_type == "LOOP_TRIGGERED"]
+    out: list[str] = []
+    for i, n in enumerate(per_loop or [len(inc.evidence_ledger)], start=1):
+        line = f"Loop {i}: {n} new evidence item(s)"
+        if i - 1 < len(reasons):
+            why = [str(x) for x in (reasons[i - 1].details.get("missing_evidence") or [])][:2]
+            line += "; went back for: " + ("; ".join(why) if why else "stronger evidence")
+        out.append(line)
+    if not reasons:
+        out.append("No extra loop: the first pass gathered enough evidence.")
+    stop = inc.metrics.budget_stop_reason if inc.metrics else None
+    if stop:
+        out.append(f"Stopped: {stop}")
+    return out
+
+
+def _llm_timings(inc: IncidentRecord) -> list[str]:
+    rows = inc.metrics.llm_call_timings if inc.metrics else []
+    out = []
+    for r in rows:
+        retry = f", {int(r.get('attempts', 1)) - 1} retry" if int(r.get("attempts", 1)) > 1 else ""
+        out.append(f"{r.get('stage')}: {float(r.get('seconds', 0)):.1f}s{retry} ({r.get('outcome')})")
+    return out
 
 
 def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
@@ -177,14 +232,14 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
     if rca:
         missing = [m for m in rca.missing_evidence if m]
     if not inconclusive:  # a diagnosed incident only lists checks that would verify the hypothesis, not generic gaps
-        missing = [m for m in missing if m.lower().startswith("to verify")] if unverified else []
+        missing = []  # the checks are listed under "To confirm next"
     if inconclusive and not missing:
         missing = ["Additional logs, metrics or change history for the affected component"]
     if false_alarm:
         next_step = "Approve or reject the false-alarm classification; no remediation needed."
     elif inc.remediation and unverified and lead and lead.unverified_assumptions and not inc.remediation.title.lower().startswith("verify"):
         next_step = (
-            f"Verify first (read-only): {lead.unverified_assumptions[0]}. "
+            f"Confirm first (read-only): {_as_check(lead.unverified_assumptions[0])}. "
             f"If confirmed, then (after human approval): {inc.remediation.title} (proposed, NOT applied)"
         )
     elif inc.remediation:
@@ -203,6 +258,7 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
             "severity": inc.severity.value if hasattr(inc.severity, "value") else str(inc.severity),
             "failure_domain": _domain(inc),
             "failure_class": inc.failure_class_name,
+            "verdict": "False alarm" if false_alarm else "Real incident",
         },
         "root_cause": {
             "finding": _clip(_plain(finding), 320),
@@ -211,6 +267,7 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
             "confidence_pct": int(round((rca.confidence if rca else 0) * 100)),
             "observed_facts": [_clip(f, 200) for f in (lead.observed_facts if lead else [])][:4],
             "unverified_assumptions": [_clip(a, 200) for a in (lead.unverified_assumptions if lead else [])][:3],
+            "to_confirm_next": [_clip(_as_check(a), 200) for a in (lead.unverified_assumptions if lead else [])][:3],
         },
         "evidence": {
             "key": _key_evidence(inc),
@@ -226,6 +283,9 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
             "missing_evidence": [_clip(m, 200) for m in dict.fromkeys(missing)][:4],
             "next_step": _clip(next_step, 300),
             "evidence_per_loop": list(inc.metrics.evidence_per_loop) if inc.metrics else [],
+            "loop_record": _loop_record(inc),
+            "rejected_claims": [_clip(c, 200) for c in (rca.rejected_uncited_claims if rca else [])][:5],
+            "llm_timings": _llm_timings(inc),
         },
     }
 
@@ -239,9 +299,9 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
 
     d, rc, ev, iv = report["detection"], report["root_cause"], report["evidence"], report["investigation"]
     out = [f"NIRNAY — INCIDENT REPORT  ({report['incident_id']})", "", "1. INCIDENT DETECTION"]
-    out += [f"   Status:         {d['status']}", f"   Severity:       {d['severity']}", f"   Failure Domain: {d['failure_domain']}", ""]
+    out += [f"   Verdict:        {d.get('verdict', '')}", f"   Status:         {d['status']}", f"   Severity:       {d['severity']}", f"   Failure Domain: {d['failure_domain']}", ""]
     out.append("2. ROOT CAUSE")
-    label = "Leading hypothesis (not yet verified)" if rc["hypothesis_unverified"] else "Finding"
+    label = f"Probable root cause ({rc['confidence_pct']}%)" if rc["hypothesis_unverified"] else "Root cause"
     out.append(wrap(f"{label}: {rc['finding']}", "   "))
     if rc["causal_chain"]:
         out.append("   Causal chain:")
@@ -250,9 +310,9 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
     if rc["observed_facts"]:
         out.append("   Observed facts:")
         out += [wrap(f"- {f}", "     ") for f in rc["observed_facts"]]
-    if rc["unverified_assumptions"]:
-        out.append("   Unverified assumptions:")
-        out += [wrap(f"- {a}", "     ") for a in rc["unverified_assumptions"]]
+    if rc.get("to_confirm_next"):
+        out.append("   To confirm next:")
+        out += [wrap(f"- {a}", "     ") for a in rc["to_confirm_next"]]
     out += ["", "3. INVESTIGATION EVIDENCE", "   Key supporting evidence:"]
     out += [wrap(f"- {k['evidence_id']} [{k['source']}] {k['text']}", "     ") for k in ev["key"]] or ["     - none cited"]
     if ev["timeline"]:
@@ -268,6 +328,14 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
         out.append("   Missing evidence:")
         out += [wrap(f"- {m}", "     ") for m in iv["missing_evidence"]]
     out.append(wrap(f"Next step: {iv['next_step']}", "   "))
+    if iv.get("loop_record"):
+        out.append("   Investigation loops:")
+        out += [wrap(f"- {x}", "     ") for x in iv["loop_record"]]
+    if iv.get("rejected_claims"):
+        out.append("   Claims rejected for lacking citations:")
+        out += [wrap(f"- {x}", "     ") for x in iv["rejected_claims"]]
+    if iv.get("llm_timings"):
+        out.append("   LLM calls: " + "; ".join(iv["llm_timings"]))
     rem = report.get("remediation")
     out += ["", "5. PROPOSED REMEDIATION (NOT APPLIED)"]
     if not rem:

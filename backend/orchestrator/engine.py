@@ -48,6 +48,7 @@ from backend.orchestrator.llm_client import (
     llm_hypothesis_and_challenge_agent,
     llm_rca_and_remediation_agent,
     optional_llm_synthesize,
+    pop_llm_call_log,
 )
 from backend.orchestrator.planner import InvestigationPlanner
 from backend.orchestrator.tools import ReadOnlyToolkit
@@ -456,6 +457,18 @@ class AgentOrchestrator:
 
         llm_stat = get_llm_status(config)
         llm_calls_made = 0
+        llm_timings: list[dict[str, Any]] = []
+        pop_llm_call_log()  # drop timings left over from a previous run in this process
+
+        def record_llm_timing(stage: str) -> None:
+            for entry in pop_llm_call_log():
+                llm_timings.append({"stage": stage, **entry})
+                retry = f", {entry['attempts'] - 1} retr{'y' if entry['attempts'] == 2 else 'ies'}" if entry["attempts"] > 1 else ""
+                self._emit_event(
+                    incident, agent="Orchestrator", phase=stage.upper(), event_type="LLM_CALL",
+                    message=f"LLM {stage}: {entry['seconds']:.1f}s ({entry['model'] or 'model'}{retry}, {entry['outcome']})",
+                    details={"stage": stage, **entry},
+                )
         llm_planned_tools: list[str] = []
         llm_only = config.engine_mode in LLM_MODES and not rule_based_allowed()
         if llm_only and not llm_stat["key_configured"]:
@@ -484,6 +497,7 @@ class AgentOrchestrator:
                     },
                     playbooks=pb_summaries,
                 )
+                record_llm_timing("detection")
                 if llm_only and not llm_det:
                     raise LLMUnavailableError(last_llm_error() or "The LLM provider returned no usable response. Try again shortly.")
                 if llm_det:
@@ -963,6 +977,7 @@ class AgentOrchestrator:
                         "loop": incident.current_loop,
                     },
                 )
+                record_llm_timing("hypotheses")
                 valid_ev_ids = {e.evidence_id for e in incident.evidence_ledger if not e.prompt_injection_detected}
                 # Recalled past incidents are hints only: they can never count as supporting or contradicting evidence.
                 memory_ids = {e.evidence_id for e in incident.evidence_ledger if e.source_type == "prior_incident"}
@@ -1248,6 +1263,7 @@ class AgentOrchestrator:
                     "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:20] if not e.prompt_injection_detected],
                 },
             )
+            record_llm_timing("rca")
             if llm_only and not isinstance(llm_rr, dict):
                 raise LLMUnavailableError(last_llm_error() or "The LLM provider returned no usable response. Try again shortly.")
             if llm_rr and isinstance(llm_rr, dict):
@@ -1443,6 +1459,7 @@ class AgentOrchestrator:
             budget_max_loops=config.max_investigation_loops,
             budget_stop_reason=budget_stop_reason,
             evidence_per_loop=list(evidence_per_loop),
+            llm_call_timings=list(llm_timings),
         )
         incident.metrics = metrics
 
