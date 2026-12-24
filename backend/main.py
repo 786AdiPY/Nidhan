@@ -372,6 +372,13 @@ def decide_incident(incident_id: str, req: DecisionRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/api/incident-stamps")
+def incident_stamps() -> dict[str, str]:
+    """Tiny change-detector for pollers: incident_id -> 'status|updated_at' (no incident bodies)."""
+    store.sync_from_disk()
+    return {iid: f"{inc.status.value}|{inc.updated_at}" for iid, inc in store.incidents.items()}
+
+
 @app.get("/api/incidents/{incident_id}/report")
 def incident_report(incident_id: str):
     store.sync_from_disk()

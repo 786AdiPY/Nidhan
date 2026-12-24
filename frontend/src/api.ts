@@ -47,6 +47,7 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   getSummary: () => req<DashboardSummary>("/api/dashboard/summary"),
   listIncidents: () => req<IncidentRecord[]>("/api/incidents"),
+  incidentStamps: () => req<Record<string, string>>("/api/incident-stamps"),
   getReport: (id: string) => req<IncidentReportData>(`/api/incidents/${encodeURIComponent(id)}/report`),
   getIncident: (id: string) => req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}`),
   ingestBundle: (bundle: Record<string, unknown>, sourceBundleId?: string, runAsync = true) =>

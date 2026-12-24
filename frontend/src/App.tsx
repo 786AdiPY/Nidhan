@@ -178,18 +178,27 @@ export function App() {
   // Reports page: pick up runs and decisions made outside this tab (e.g. the `nirnay` CLI) without a manual reload.
   useEffect(() => {
     if (opsPage !== "report") return;
-    let last = "";
+    let last: string | null = null;
+    let busy = false;
     const pull = () => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" || busy) return;
+      busy = true;
       api
-        .listIncidents()
-        .then((incs) => {
-          const sig = incs.map((i) => `${i.incident_id}:${i.status}:${i.updated_at}`).join("|");
+        .incidentStamps()
+        .then(async (stamps) => {
+          const sig = Object.entries(stamps).map(([id, v]) => `${id}:${v}`).sort().join("|");
+          if (last === null) {
+            last = sig; // the initial load already fetched the list
+            return;
+          }
           if (sig === last) return;
           last = sig;
-          setIncidents(incs);
+          setIncidents(await api.listIncidents()); // heavy call, only when something actually changed
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          busy = false;
+        });
     };
     pull();
     const id = window.setInterval(pull, 4000);
