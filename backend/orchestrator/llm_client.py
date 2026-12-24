@@ -356,6 +356,7 @@ def call_llm_json_detailed(
             "contents": [{"role": "user", "parts": [{"text": user_payload}]}],
             "generationConfig": {
                 "temperature": config.temperature,
+                "seed": 7,  # fixed seed: same input should give the same answer as far as the provider allows
                 "responseMimeType": "application/json",
             },
         }
@@ -397,6 +398,7 @@ def call_llm_json_detailed(
         body = {
             "model": model_id,
             "temperature": config.temperature,
+            "seed": 7,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": hardened_system},

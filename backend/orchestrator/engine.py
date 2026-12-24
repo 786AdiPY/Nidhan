@@ -374,10 +374,10 @@ class AgentOrchestrator:
                         first_affected = str(llm_det["first_affected_component"])
                         incident.first_affected_component = first_affected
                     llm_sev = str(llm_det.get("severity") or "").upper()
-                    if llm_sev in {"SEV1", "SEV2", "SEV3", "SEV4"}:
-                        severity = Severity(llm_sev)
+                    # Severity stays rule-based so the same incident always gets the same SEV; the LLM only adds context.
                     if llm_det.get("severity_justification"):
-                        sev_reason = str(llm_det["severity_justification"])
+                        note = f" LLM assessment ({llm_sev or 'n/a'}): {llm_det['severity_justification']}"
+                        sev_reason = f"{sev_reason}{note}"
                     if llm_det.get("is_false_alarm") is True and is_false_alarm:
                         incident.is_false_alarm = True
                     for tname in llm_det.get("planned_tools") or []:
