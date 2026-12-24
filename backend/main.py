@@ -373,6 +373,25 @@ def decide_incident(incident_id: str, req: DecisionRequest) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/api/incidents/{incident_id}/report.pdf")
+def incident_report_pdf(incident_id: str):
+    from fastapi.responses import Response
+
+    store.sync_from_disk()
+    inc = store.incidents.get(incident_id)
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    if inc.rca is None:
+        raise HTTPException(status_code=409, detail="The investigation has not produced a report yet")
+    from backend.report_pdf import render_report_pdf
+
+    return Response(
+        render_report_pdf(inc),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{incident_id}-incident-report.pdf"'},
+    )
+
+
 @app.get("/api/incident-stamps")
 def incident_stamps() -> dict[str, str]:
     """Tiny change-detector for pollers: incident_id -> 'status|updated_at' (no incident bodies)."""

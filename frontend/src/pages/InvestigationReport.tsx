@@ -6,6 +6,7 @@ import { EvidencePill, SeverityBadge } from "../components/EvidenceBadge";
 import { IncidentReportCard } from "../components/IncidentReportCard";
 import { LiveExecution } from "../components/LiveExecution";
 import { TimeMachine } from "../components/TimeMachine";
+import { api } from "../api";
 import type { IncidentRecord, SubmissionPayload } from "../types";
 import {
   buildJsonPackage,
@@ -116,6 +117,22 @@ export function InvestigationReport({
       setExportError("Could not generate the Markdown report.");
     }
   };
+  const exportPdf = async () => {
+    try {
+      const blob = await api.downloadReportPdf(incident.incident_id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${incident.incident_id}-incident-report.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportError(null);
+    } catch {
+      setExportError("Could not generate the PDF report.");
+    }
+  };
   const exportJson = async () => {
     try {
       const pkg = await buildJsonPackage(incident, submission);
@@ -145,7 +162,10 @@ export function InvestigationReport({
             <button type="button" onClick={onBack} className="px-3.5 py-2 rounded-lg border border-line-strong text-ink hover:bg-hover text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
               <ArrowLeft className="w-4 h-4" /> All reports
             </button>
-            <button type="button" onClick={exportMd} disabled={!done} className="px-3.5 py-2 rounded-lg bg-ink hover:bg-ink-hover disabled:opacity-40 text-canvas text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
+            <button type="button" onClick={exportPdf} disabled={!done || failed || !incident.rca} className="px-3.5 py-2 rounded-lg bg-ink hover:bg-ink-hover disabled:opacity-40 text-canvas text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
+              <Download className="w-4 h-4" /> PDF
+            </button>
+            <button type="button" onClick={exportMd} disabled={!done} className="px-3.5 py-2 rounded-lg border border-line-strong text-ink hover:bg-hover disabled:opacity-40 text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
               <FileText className="w-4 h-4" /> Markdown
             </button>
             <button type="button" onClick={exportJson} disabled={!done} className="px-3.5 py-2 rounded-lg border border-line-strong text-ink hover:bg-hover disabled:opacity-40 text-[13px] font-semibold flex items-center gap-2 cursor-pointer">

@@ -58,3 +58,16 @@ def test_hypotheses_never_use_memory_and_never_both_support_and_contradict():
                    supporting_evidence_ids=["EV-1", "EV-9", "EV-7"], contradicting_evidence_ids=["EV-7"])
     _sanitize_hypotheses([h], [mem, real])
     assert h.supporting_evidence_ids == ["EV-1"] and h.contradicting_evidence_ids == ["EV-7"]
+
+
+def test_pdf_export_endpoint_and_renderer():
+    from fastapi.testclient import TestClient
+
+    from backend.main import app
+
+    c = TestClient(app)
+    done = [i for i in c.get("/api/incidents").json() if i.get("rca")]
+    assert done, "seeded demo incidents should have an RCA"
+    r = c.get(f"/api/incidents/{done[0]['incident_id']}/report.pdf")
+    assert r.status_code == 200 and r.content.startswith(b"%PDF-") and r.headers["content-type"] == "application/pdf"
+    assert c.get("/api/incidents/INC-NOPE/report.pdf").status_code == 404

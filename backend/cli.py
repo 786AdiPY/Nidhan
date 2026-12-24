@@ -1509,6 +1509,8 @@ def _print_result(r: dict[str, Any]) -> None:
     _out("")
     _out(th.c("No production changes were made.", "ok"))
     if r["reports"].get("report"):
+        if r["reports"].get("pdf"):
+            _out(f"{th.c('PDF    ', 'dim')}{r['reports']['pdf']}")
         _out(f"{th.c('Report ', 'dim')}{r['reports']['report']}")
         _out(f"{th.c('Package ', 'dim')}{r['reports']['package']}  {th.c('|', 'dim')}  {th.c('Trace ', 'dim')}{r['reports']['trace']}")
     if r["outcome"] != "failed":
@@ -1588,7 +1590,16 @@ def _write_reports(inc: IncidentRecord, out_dir: Path) -> dict[str, str]:
     if inc.approval_package is None:
         return {}
     _write_incident_artifacts(inc, out_dir)
+    pdf_path = out_dir / f"{inc.incident_id}_incident_report.pdf"
+    try:
+        from backend.report_pdf import render_report_pdf
+
+        pdf_path.write_bytes(render_report_pdf(inc))
+        pdf = str(pdf_path)
+    except Exception:  # a missing/failed PDF must never break an investigation
+        pdf = ""
     return {
+        **({"pdf": pdf} if pdf else {}),
         "report": str(out_dir / f"{inc.incident_id}_approval_package.md"),
         "package": str(out_dir / f"{inc.incident_id}_approval_package.json"),
         "trace": str(out_dir / f"{inc.incident_id}_reasoning_trace.json"),

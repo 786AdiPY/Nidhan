@@ -48,6 +48,11 @@ export const api = {
   getSummary: () => req<DashboardSummary>("/api/dashboard/summary"),
   listIncidents: () => req<IncidentRecord[]>("/api/incidents"),
   incidentStamps: () => req<Record<string, string>>("/api/incident-stamps"),
+  downloadReportPdf: async (id: string): Promise<Blob> => {
+    const res = await fetch(apiUrl(`/api/incidents/${encodeURIComponent(id)}/report.pdf`));
+    if (!res.ok) throw new Error((await res.text()) || `PDF export failed (${res.status})`);
+    return res.blob();
+  },
   getReport: (id: string) => req<IncidentReportData>(`/api/incidents/${encodeURIComponent(id)}/report`),
   getIncident: (id: string) => req<IncidentRecord>(`/api/incidents/${encodeURIComponent(id)}`),
   ingestBundle: (bundle: Record<string, unknown>, sourceBundleId?: string, runAsync = true) =>
