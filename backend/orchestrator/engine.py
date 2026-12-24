@@ -845,7 +845,15 @@ class AgentOrchestrator:
                         if not isinstance(hraw, dict):
                             continue
                         sup_ids = [str(x) for x in (hraw.get("supporting_evidence_ids") or []) if str(x) in valid_ev_ids]
-                        con_ids = [str(x) for x in (hraw.get("contradicting_evidence_ids") or []) if str(x) in valid_ev_ids]
+                        susp = str(hraw.get("suspected_component") or first_affected).lower()
+                        ev_by_id = {e.evidence_id: e for e in incident.evidence_ledger}
+                        # An unrelated component's INFO line (e.g. a status page saying "operational") cannot refute a
+                        # failure hypothesis; keep only contradictions that could actually exclude it.
+                        con_ids = [
+                            str(x) for x in (hraw.get("contradicting_evidence_ids") or [])
+                            if str(x) in valid_ev_ids
+                            and not (ev_by_id[str(x)].title.upper().startswith("[INFO]") and ev_by_id[str(x)].component.lower() != susp)
+                        ]
                         st_raw = str(hraw.get("status") or "OPEN").upper()
                         st_norm = st_raw if st_raw in {"OPEN", "SUPPORTED", "CHALLENGED", "REFUTED"} else "OPEN"
                         try:

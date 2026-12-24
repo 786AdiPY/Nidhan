@@ -153,6 +153,11 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
         missing = ["Additional logs, metrics or change history for the affected component"]
     if false_alarm:
         next_step = "Approve or reject the false-alarm classification; no remediation needed."
+    elif inc.remediation and unverified and lead and lead.unverified_assumptions and not inc.remediation.title.lower().startswith("verify"):
+        next_step = (
+            f"Verify first (read-only): {lead.unverified_assumptions[0]}. "
+            f"If confirmed, then (after human approval): {inc.remediation.title} (proposed, NOT applied)"
+        )
     elif inc.remediation:
         next_step = f"{inc.remediation.title}. {inc.remediation.minimal_change_description} (proposed, NOT applied)"
     elif inconclusive:
