@@ -151,9 +151,24 @@ def translate_sql(sql: str) -> str:
     return sql.replace("?", "%s")
 
 
+_DSN = re.compile(r"^(?P<scheme>postgres(?:ql)?://)(?P<user>[^:@/]+):(?P<pw>.*)@(?P<rest>[^@/?]+(?:[/?].*)?)$", re.DOTALL)
+_ALREADY_ENCODED = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})*")
+
+
+def normalize_dsn(dsn: str) -> str:
+    """Percent-encode a raw password (one containing ? # / % + @ ...) so the URL parses. Already-valid strings pass through."""
+    dsn = dsn.strip()
+    m = _DSN.match(dsn)
+    if not m or _ALREADY_ENCODED.fullmatch(m.group("pw")):
+        return dsn
+    from urllib.parse import quote
+
+    return f"{m.group('scheme')}{m.group('user')}:{quote(m.group('pw'), safe='')}@{m.group('rest')}"
+
+
 def redacted_label(dsn: str) -> str:
     """host/database of a connection string, with no user or password, for logs and status screens."""
-    p = urlsplit(dsn)
+    p = urlsplit(normalize_dsn(dsn))
     return f"postgres://{p.hostname or 'unknown'}{p.path or ''}"
 
 
@@ -204,7 +219,11 @@ class PgConnection:
             ) from exc
         # autocommit: every statement is durable at once and no idle transaction is held open on the pooler.
         # prepare_threshold=None: Supabase's transaction pooler does not support server-side prepared statements.
-        self._conn = psycopg.connect(self.dsn, autocommit=True, row_factory=dict_row, prepare_threshold=None, connect_timeout=15)
+        try:
+            self._conn = psycopg.connect(normalize_dsn(self.dsn), autocommit=True, row_factory=dict_row, prepare_threshold=None, connect_timeout=15)
+        except psycopg.ProgrammingError:
+            # psycopg quotes the offending part of the string, which can be the password. Say nothing about it.
+            raise RuntimeError("DATABASE_URL could not be parsed. Expected postgresql://USER:PASSWORD@HOST:PORT/DATABASE.") from None
 
     def cursor(self) -> _Cursor:
         return _Cursor(self)

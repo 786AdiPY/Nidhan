@@ -7,7 +7,7 @@ import uuid
 import pytest
 
 DSN = os.getenv("NIRNAY_TEST_DATABASE_URL", "").strip()
-pytestmark = pytest.mark.skipif(not DSN, reason="set NIRNAY_TEST_DATABASE_URL to run the Postgres persistence tests")
+requires_pg = pytest.mark.skipif(not DSN, reason="set NIRNAY_TEST_DATABASE_URL to run the Postgres persistence tests")
 
 
 @pytest.fixture()
@@ -25,6 +25,16 @@ def _store(data_dir):
     return PlatformStore(data_dir, seed_demo_incidents=False)
 
 
+def test_normalize_dsn_encodes_raw_passwords_and_keeps_valid_ones():
+    from backend.pg_compat import normalize_dsn, redacted_label
+
+    raw = "postgresql://postgres.abc:p?w+d%x*y@aws-0-eu.pooler.supabase.com:5432/postgres"
+    assert normalize_dsn(raw) == "postgresql://postgres.abc:p%3Fw%2Bd%25x%2Ay@aws-0-eu.pooler.supabase.com:5432/postgres"
+    ok = "postgresql://u:already%40encoded@h:5432/db"
+    assert normalize_dsn(ok) == ok
+    assert redacted_label(raw) == "postgres://aws-0-eu.pooler.supabase.com/postgres"
+
+
 def test_translate_sql_handles_placeholders_and_upserts():
     from backend.pg_compat import translate_sql
 
@@ -34,6 +44,7 @@ def test_translate_sql_handles_placeholders_and_upserts():
                   "ON CONFLICT (key) DO UPDATE SET value_json = EXCLUDED.value_json, updated_at = EXCLUDED.updated_at")
 
 
+@requires_pg
 def test_incident_survives_a_new_process_and_a_new_data_dir(pg_env, tmp_path_factory):
     from backend.bundles.samples import SAMPLE_BUNDLES
 
@@ -54,6 +65,7 @@ def test_incident_survives_a_new_process_and_a_new_data_dir(pg_env, tmp_path_fac
     assert len(s2.audit_log) >= 1
 
 
+@requires_pg
 def test_config_connectors_and_kv_round_trip(pg_env, tmp_path_factory):
     from backend.models import PlatformConfig
 
@@ -65,6 +77,7 @@ def test_config_connectors_and_kv_round_trip(pg_env, tmp_path_factory):
     assert s2.persistence.load_config().llm_model_id == "gemini-3.1-flash-lite"
 
 
+@requires_pg
 def test_memory_repository_creates_its_tables_and_is_healthy(pg_env):
     from backend.repositories.memory_service import build_investigation_memory
 
@@ -73,6 +86,7 @@ def test_memory_repository_creates_its_tables_and_is_healthy(pg_env):
     assert mem.repo.health_check()["ok"] is True
 
 
+@requires_pg
 def test_copy_local_runs_into_postgres_is_complete_and_idempotent(monkeypatch, tmp_path_factory):
     from backend.bundles.samples import SAMPLE_BUNDLES
     from backend.copy_to_postgres import copy_runs

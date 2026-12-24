@@ -90,7 +90,9 @@ class PostgresSupabaseRepository:
             # autocommit: a failed statement can never leave the shared connection in an aborted transaction,
             # and no idle transaction is held open on the pooler. prepare_threshold=None: the Supabase
             # transaction pooler does not support server-side prepared statements.
-            return psycopg.connect(dsn, autocommit=True, prepare_threshold=None, connect_timeout=15)
+            from backend.pg_compat import normalize_dsn
+
+            return psycopg.connect(normalize_dsn(dsn), autocommit=True, prepare_threshold=None, connect_timeout=15)
         except ImportError:
             pass
         try:
