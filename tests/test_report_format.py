@@ -175,3 +175,19 @@ def test_timeout_is_reported_as_slow_provider_not_network(monkeypatch):
         pass
     assert "took too long" in L.last_llm_error()
     assert L.pop_llm_call_log()[-1]["outcome"] == "timeout"
+
+
+def test_unparseable_answer_is_asked_again_once(monkeypatch):
+    from backend.models import PlatformConfig
+    from backend.orchestrator import llm_client as L
+
+    calls = []
+
+    def once(config, prompt, ctx):
+        calls.append(1)
+        L._LAST_ERROR["message"] = ""
+        return (None, 10, 10, 0, "provider_reported") if len(calls) == 1 else ({"ok": True}, 10, 10, 0, "provider_reported")
+
+    monkeypatch.setattr(L, "_call_llm_json_once", once)
+    out = L.call_llm_json_detailed(PlatformConfig(), "p", {})
+    assert out[0] == {"ok": True} and len(calls) == 2

@@ -423,6 +423,23 @@ def call_llm_json_detailed(
     system_prompt: str,
     context: dict[str, Any],
 ) -> tuple[Optional[dict[str, Any]], Optional[int], Optional[int], int, str]:
+    """Like _call_llm_json_once, but asks again once when the model answered with something that is not valid JSON
+    (cut off or malformed); a provider error (quota, key, timeout) is not retried here."""
+    out = _call_llm_json_once(config, system_prompt, context)
+    if out[0] is None and out[4] in {"provider_reported", "unavailable"} and not _LAST_ERROR.get("message"):
+        retry = _call_llm_json_once(config, system_prompt, context)
+        if retry[0] is not None:
+            return retry
+        _LAST_ERROR["message"] = "The model's answer was cut off or was not valid JSON twice in a row. Try again, or pick another model in Configure."
+        return retry
+    return out
+
+
+def _call_llm_json_once(
+    config: PlatformConfig,
+    system_prompt: str,
+    context: dict[str, Any],
+) -> tuple[Optional[dict[str, Any]], Optional[int], Optional[int], int, str]:
     """
     Invoke the configured LLM (Gemini, OpenAI, or controlled Mock) using direct REST HTTPS
     with strict pre-transmission secret/PII redaction and JSON parsing.
