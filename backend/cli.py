@@ -1624,23 +1624,27 @@ def _mark_failed(store: PlatformStore, incident_id: str, message: str) -> None:
         pass
 
 
-def _bundle_fingerprint(bundle: dict[str, Any]) -> str:
+def _input_fingerprint(path: str | None, description: str | None) -> str:
+    """Hash of the raw input (file bytes / folder contents / description), so identical input is recognised."""
     import hashlib
 
-    def strip(o: Any) -> Any:
-        if isinstance(o, dict):
-            return {k: strip(v) for k, v in o.items() if k != "ingested_at"}
-        if isinstance(o, list):
-            return [strip(v) for v in o]
-        return o
+    h = hashlib.sha256()
+    if path:
+        root = Path(path).expanduser()
+        files = sorted(f for f in root.rglob("*") if f.is_file()) if root.is_dir() else [root]
+        for f in files:
+            h.update(f.name.encode("utf-8") if root.is_file() else str(f.relative_to(root)).replace("\\", "/").encode("utf-8"))
+            try:
+                h.update(f.read_bytes())
+            except OSError:
+                h.update(b"?")
+    h.update((description or "").encode("utf-8"))
+    return h.hexdigest()
 
-    return hashlib.sha256(json.dumps(strip(bundle), sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
-
-def _find_previous(store: PlatformStore, bundle: dict[str, Any], offline: bool) -> IncidentRecord | None:
+def _find_previous(store: PlatformStore, fp: str, offline: bool) -> IncidentRecord | None:
     """Most recent finished run on identical input with the same engine kind (LLM vs offline)."""
     want = "deterministic" if offline else "live_llm"
-    fp = _bundle_fingerprint(bundle)
     best: IncidentRecord | None = None
     for iid, b in store.bundles_by_incident.items():
         inc = store.incidents.get(iid)
@@ -1648,7 +1652,7 @@ def _find_previous(store: PlatformStore, bundle: dict[str, Any], offline: bool) 
             continue
         if inc.metrics and inc.metrics.execution_mode != want:
             continue
-        if _bundle_fingerprint(b) == fp and (best is None or (inc.updated_at or "") > (best.updated_at or "")):
+        if b.get("input_fingerprint") == fp and (best is None or (inc.updated_at or "") > (best.updated_at or "")):
             best = inc
     return best
 
@@ -1708,7 +1712,9 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
             return EXIT_OK
 
     out_dir = Path(args.out).expanduser().resolve() if args.out else (data_dir / "reports")
-    prev = None if getattr(args, "fresh", False) else _find_previous(store, prep["bundle"], offline)
+    fp = _input_fingerprint(args.path, args.description)
+    prep["bundle"]["input_fingerprint"] = fp
+    prev = None if getattr(args, "fresh", False) else _find_previous(store, fp, offline)
     if prev is not None:
         _err(f"\n  Saved result  This input was already investigated ({prev.incident_id}, {(prev.updated_at or '')[:16].replace('T', ' ')}). "
              "Showing it without re-running.\n                Use --fresh to investigate again.")
