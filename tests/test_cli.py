@@ -62,11 +62,10 @@ def test_evidence_references_resolve_to_retrieved_records(env, tmp_path, capsys)
     assert {e["evidence_id"] for e in data["evidence"]} <= ledger_ids
 
 
-def test_requires_confirmation_when_not_interactive(env, tmp_path, capsys):
-    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--offline"])
-    assert code == cli.EXIT_USAGE
-    assert "--yes" in capsys.readouterr().err
-    assert not (env / "reports").exists()
+def test_explicit_command_runs_without_confirmation(env, tmp_path, capsys):
+    code = cli.main(["investigate", str(_bundle_file(tmp_path)), "--offline", "--json", "-q"])
+    assert code in (cli.EXIT_OK, cli.EXIT_INCONCLUSIVE)
+    assert json.loads(capsys.readouterr().out)["incident_id"]
 
 
 @pytest.mark.parametrize(

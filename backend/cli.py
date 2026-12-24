@@ -1654,10 +1654,7 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
         _err("                   OFFLINE: rule-based fallback only (no LLM calls); conclusions are weaker.")
     _err(f"  Storage:         SQLite {store.persistence.db_path}")
 
-    if not args.yes:
-        if not _is_interactive():
-            _err("\nRefusing to start without confirmation in a non-interactive session. Re-run with --yes.")
-            return EXIT_USAGE
+    if getattr(args, "confirm", False) and not args.yes:  # only the guided flow asks; an explicit command is the intent
         if not _confirm("\nStart investigation?", True):
             _err("Cancelled. Nothing was investigated.")
             return EXIT_OK
@@ -2013,7 +2010,7 @@ def cmd_guided(args: argparse.Namespace) -> int:
             return EXIT_USAGE
     inv_args = argparse.Namespace(
         path=path or None, description=description, yes=False, json=False, quiet=False,
-        provider=None, model=None, out=None, data_dir=getattr(args, "data_dir", None),
+        provider=None, model=None, out=None, confirm=True, data_dir=getattr(args, "data_dir", None),
     )
     code = cmd_investigate(inv_args, store=store)
     inc_id = getattr(inv_args, "_last_incident_id", None)
@@ -2111,7 +2108,7 @@ def build_parser() -> argparse.ArgumentParser:
                          description="Preview and validate the input, confirm, run the existing agent engine, and print an evidence-backed summary.")
     inv.add_argument("path", nargs="?", help="Incident input: .json bundle, directory, .zip, or a supported single file")
     inv.add_argument("-d", "--description", help="Free-text incident description (treated as an initial lead, not evidence)")
-    inv.add_argument("-y", "--yes", action="store_true", help="Skip the confirmation prompt (scripts, CI, demos)")
+    inv.add_argument("-y", "--yes", action="store_true", help="Accepted for compatibility; investigate no longer asks for confirmation")
     inv.add_argument("--json", action="store_true", help="Print the result as JSON on stdout (progress stays on stderr)")
     inv.add_argument("-q", "--quiet", action="store_true", help="Do not print live progress events")
     inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
