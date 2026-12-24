@@ -7,3 +7,5 @@ frontend/dist/
 *.tsbuildinfo
 .env
 *.egg-info/
+
+.venv-verify/
