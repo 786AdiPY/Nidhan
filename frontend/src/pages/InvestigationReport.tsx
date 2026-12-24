@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, ArrowRight, Download, FileJson, FileText, HelpCircle, Plus, ShieldAlert, Terminal } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Download, FileJson, FileText, HelpCircle, Plus, ShieldAlert, Terminal } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import { CausalGraphSvg } from "../components/CausalGraphSvg";
 import { EvidencePill, SeverityBadge } from "../components/EvidenceBadge";
@@ -61,13 +61,13 @@ export function InvestigationReport({
   submission,
   onNew,
   onWatchLive,
-  onOpenHistory,
+  onBack,
 }: {
   incident: IncidentRecord | null;
   submission: SubmissionPayload | null;
   onNew: () => void;
   onWatchLive: (id: string) => void;
-  onOpenHistory: () => void;
+  onBack: () => void;
 }) {
   const [showTrace, setShowTrace] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -87,13 +87,13 @@ export function InvestigationReport({
       <div className="space-y-6">
         <PageHeader page="report" section="Investigate" title="Investigation Report" />
         <div className="p-10 text-center rounded-xl panel-surface space-y-4">
-          <p className="text-sm text-mute-2">No investigation selected. Start a new one or open a previous report from History.</p>
+          <p className="text-sm text-mute-2">No investigation selected. Start a new one or open a previous report.</p>
           <div className="flex justify-center gap-3">
             <button type="button" onClick={onNew} className="px-4 py-2 rounded-xl bg-ink hover:bg-ink-hover text-canvas text-[13px] font-semibold cursor-pointer">
               New investigation
             </button>
-            <button type="button" onClick={onOpenHistory} className="px-4 py-2 rounded-xl border border-line-strong text-ink text-[13px] font-semibold cursor-pointer hover:bg-hover">
-              Open history
+            <button type="button" onClick={onBack} className="px-4 py-2 rounded-xl border border-line-strong text-ink text-[13px] font-semibold cursor-pointer hover:bg-hover">
+              All reports
             </button>
           </div>
         </div>
@@ -141,6 +141,9 @@ export function InvestigationReport({
         description={`${incident.incident_id} · ${incident.title}`}
         actions={
           <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onBack} className="px-3.5 py-2 rounded-lg border border-line-strong text-ink hover:bg-hover text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
+              <ArrowLeft className="w-4 h-4" /> All reports
+            </button>
             <button type="button" onClick={exportMd} disabled={!done} className="px-3.5 py-2 rounded-lg bg-ink hover:bg-ink-hover disabled:opacity-40 text-canvas text-[13px] font-semibold flex items-center gap-2 cursor-pointer">
               <FileText className="w-4 h-4" /> Markdown
             </button>

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
-  Archive,
   ArrowRight,
   CheckSquare,
   FlaskConical,
@@ -99,6 +98,17 @@ export function CommandPalette({
         },
       },
       {
+        id: "ops-overview",
+        group: "Operations",
+        label: "Overview",
+        sublabel: "KPIs, severity distribution, recent investigations",
+        icon: <LayoutDashboard className="w-4 h-4 text-accent-soft" />,
+        action: () => {
+          onNavigate("agent_ops", "overview");
+          onClose();
+        },
+      },
+      {
         id: "ops-inv",
         group: "Investigate",
         label: "New Investigation",
@@ -112,8 +122,8 @@ export function CommandPalette({
       {
         id: "ops-report",
         group: "Investigate",
-        label: "Investigation Report",
-        sublabel: "Diagnosis, causal chain, evidence ledger, exports",
+        label: "Investigation Reports",
+        sublabel: "All investigations; open one for diagnosis, evidence and exports",
         icon: <FlaskConical className="w-4 h-4 text-accent" />,
         action: () => {
           onNavigate("agent_ops", "report");
@@ -121,13 +131,12 @@ export function CommandPalette({
         },
       },
       {
-        id: "ops-hist",
-        group: "Investigate",
-        label: "Investigation History",
-        sublabel: "Previously submitted incidents and their reports",
-        icon: <Archive className="w-4 h-4 text-mute" />,
+        id: "ops-conn",
+        group: "System",
+        label: "Connectors",
+        icon: <Plug className="w-4 h-4 text-mute" />,
         action: () => {
-          onNavigate("agent_ops", "history");
+          onNavigate("agent_ops", "connectors");
           onClose();
         },
       },

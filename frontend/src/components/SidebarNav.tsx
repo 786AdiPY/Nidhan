@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import {
   Activity,
-  Archive,
   Command,
   FileText,
+  LayoutDashboard,
+  Plug,
   Lock,
   Menu,
   Moon,
@@ -11,7 +12,6 @@ import {
   PanelLeftOpen,
   ScrollText,
   Settings,
-  ShieldCheck,
   Sun,
   X,
 } from "lucide-react";
@@ -39,16 +39,20 @@ const NAV_GROUPS: Array<{
   items: Array<{ id: OpsPageId; label: string; icon: React.ReactNode; badgeKey?: string }>;
 }> = [
   {
+    label: "Operations",
+    items: [{ id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4 h-4" /> }],
+  },
+  {
     label: "Investigate",
     items: [
       { id: "investigation", label: "New Investigation", icon: <Activity className="w-4 h-4" /> },
-      { id: "report", label: "Report", icon: <FileText className="w-4 h-4" /> },
-      { id: "history", label: "History", icon: <Archive className="w-4 h-4" />, badgeKey: "inbox" },
+      { id: "report", label: "Reports", icon: <FileText className="w-4 h-4" />, badgeKey: "inbox" },
     ],
   },
   {
     label: "System",
     items: [
+      { id: "connectors", label: "Connectors", icon: <Plug className="w-4 h-4" /> },
       { id: "audit", label: "Audit Log", icon: <ScrollText className="w-4 h-4" /> },
       { id: "configure", label: "Configure", icon: <Settings className="w-4 h-4" /> },
     ],
@@ -253,31 +257,6 @@ export function SidebarNav({
           </div>
         ))}
 
-        {onSwitchMode && (
-          <div>
-            {!isCollapsed && (
-              <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-mute-3">
-                Explore
-              </div>
-            )}
-            <div className="space-y-1">
-              <button
-                type="button"
-                title={isCollapsed ? "Product Overview" : undefined}
-                onClick={() => {
-                  onSwitchMode("product_overview");
-                  onCloseMobile();
-                }}
-                className={`w-full flex items-center ${
-                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
-                } py-2.5 rounded-xl text-[13px] font-medium text-mute hover:text-ink hover:bg-canvas transition-all cursor-pointer`}
-              >
-                <ShieldCheck className="w-4 h-4 text-mute-3" />
-                {!isCollapsed && <span>Product Overview</span>}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
       {!isCollapsed ? (

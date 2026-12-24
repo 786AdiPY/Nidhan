@@ -13,7 +13,7 @@ import type {
 } from "./types";
 import { SidebarNav, TopHeader, type ExperienceMode, type OpsPageId } from "./components/SidebarNav";
 import { CommandPalette } from "./components/CommandPalette";
-import { PageSkeleton, TopProgress } from "./components/Skeleton";
+import { OpsOverviewSkeleton, PageSkeleton, TopProgress } from "./components/Skeleton";
 import { buildPayload } from "./lib/bundle";
 import { isTerminal } from "./lib/report";
 import { ProductOverview } from "./pages/ProductOverview";
@@ -21,6 +21,8 @@ import { ProductOverview } from "./pages/ProductOverview";
 // The landing page stays in the main bundle (critical path). Everything else is
 // split out and warmed up in the background once the first data has rendered.
 const pageLoaders = {
+  overview: () => import("./pages/OpsOverview").then((m) => ({ default: m.OpsOverview })),
+  connectors: () => import("./pages/Connectors").then((m) => ({ default: m.Connectors })),
   investigation: () => import("./pages/NewInvestigation").then((m) => ({ default: m.NewInvestigation })),
   report: () => import("./pages/InvestigationReport").then((m) => ({ default: m.InvestigationReport })),
   history: () => import("./pages/IncidentHistory").then((m) => ({ default: m.IncidentHistory })),
@@ -28,6 +30,8 @@ const pageLoaders = {
   configure: () => import("./pages/Configure").then((m) => ({ default: m.Configure })),
 };
 
+const OpsOverview = lazy(pageLoaders.overview);
+const Connectors = lazy(pageLoaders.connectors);
 const NewInvestigation = lazy(pageLoaders.investigation);
 const InvestigationReport = lazy(pageLoaders.report);
 const IncidentHistory = lazy(pageLoaders.history);
@@ -36,16 +40,42 @@ const Configure = lazy(pageLoaders.configure);
 
 /** Level 01 ships three investigation pages. Links to retired console pages land on the nearest equivalent. */
 const PAGE_REDIRECT: Partial<Record<OpsPageId, OpsPageId>> = {
-  overview: "investigation",
-  inbox: "history",
+  inbox: "report",
+  history: "report",
   remediation: "report",
   approval: "report",
-  connectors: "configure",
 };
 
 function resolvePage(p: OpsPageId): OpsPageId {
   return PAGE_REDIRECT[p] ?? p;
 }
+
+const APP_PAGES: OpsPageId[] = ["overview", "investigation", "report", "connectors", "audit", "configure"];
+
+interface Route {
+  mode: ExperienceMode;
+  page: OpsPageId;
+  reportId: string;
+}
+
+/** URL → app state. "/" is the landing page; "/app/<page>[/<incident>]" is the console. */
+function parseRoute(pathname: string): Route {
+  const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] !== "app") return { mode: "product_overview", page: "overview", reportId: "" };
+  const page = resolvePage((parts[1] as OpsPageId) ?? "overview");
+  return {
+    mode: "agent_ops",
+    page: APP_PAGES.includes(page) ? page : "overview",
+    reportId: page === "report" ? parts[2] ?? "" : "",
+  };
+}
+
+function buildPath(mode: ExperienceMode, page: OpsPageId, reportId: string): string {
+  if (mode === "product_overview") return "/";
+  return `/app/${page}${page === "report" && reportId ? `/${encodeURIComponent(reportId)}` : ""}`;
+}
+
+const INITIAL_ROUTE = parseRoute(typeof window === "undefined" ? "/" : window.location.pathname);
 
 function preloadPages(): void {
   Object.values(pageLoaders).forEach((load) => void load().catch(() => undefined));
@@ -57,11 +87,13 @@ function errorMessage(reason: unknown): string {
 }
 
 export function App() {
-  const [mode, setMode] = useState<ExperienceMode>("product_overview");
-  const [opsPage, setOpsPage] = useState<OpsPageId>("investigation");
+  const [mode, setMode] = useState<ExperienceMode>(INITIAL_ROUTE.mode);
+  const [opsPage, setOpsPage] = useState<OpsPageId>(INITIAL_ROUTE.page);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
   const [activeIncidentId, setActiveIncidentId] = useState<string>("");
+  // Reports page is master-detail: empty = list of all investigations, set = that investigation's report.
+  const [reportId, setReportId] = useState<string>(INITIAL_ROUTE.reportId);
   const [connectors, setConnectors] = useState<ConnectorConfig[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [config, setConfig] = useState<PlatformConfig | null>(null);
@@ -80,18 +112,28 @@ export function App() {
   const [submissions, setSubmissions] = useState<Record<string, SubmissionPayload>>({});
 
   const sseRef = useRef<EventSource | null>(null);
-  const opsPageRef = useRef<OpsPageId>("investigation");
+  const opsPageRef = useRef<OpsPageId>(INITIAL_ROUTE.page);
   const runIdRef = useRef("");
   const mainRef = useRef<HTMLElement | null>(null);
 
   // Navigation runs as a transition so the current screen stays put (no flash)
   // while a lazy page chunk is fetched.
   const goMode = useCallback((m: ExperienceMode) => startNav(() => setMode(m)), []);
-  const goPage = useCallback((p: OpsPageId) => startNav(() => setOpsPage(resolvePage(p))), []);
+  const goPage = useCallback((p: OpsPageId) => {
+    startNav(() => {
+      const next = resolvePage(p);
+      if (next === "report") setReportId("");
+      setOpsPage(next);
+    });
+  }, []);
   const goTo = useCallback((m: ExperienceMode, page?: OpsPageId) => {
     startNav(() => {
       setMode(m);
-      if (page) setOpsPage(resolvePage(page));
+      if (page) {
+        const next = resolvePage(page);
+        if (next === "report") setReportId("");
+        setOpsPage(next);
+      }
     });
   }, []);
 
@@ -142,6 +184,25 @@ export function App() {
     const id = window.setTimeout(preloadPages, 400);
     return () => window.clearTimeout(id);
   }, [booting]);
+
+  // Keep the address bar in step with the app so refresh and back/forward land where the user was.
+  useEffect(() => {
+    const path = buildPath(mode, opsPage, reportId);
+    if (window.location.pathname !== path) window.history.pushState(null, "", path);
+  }, [mode, opsPage, reportId]);
+
+  useEffect(() => {
+    const onPop = () => {
+      const r = parseRoute(window.location.pathname);
+      startNav(() => {
+        setMode(r.mode);
+        setOpsPage(r.page);
+        setReportId(r.reportId);
+      });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     opsPageRef.current = opsPage;
@@ -214,7 +275,10 @@ export function App() {
         // Open the report once the run this page is showing has finished.
         if (opsPageRef.current === "investigation" && runIdRef.current === incidentId) {
           setActiveIncidentId(incidentId);
-          startNav(() => setOpsPage("report"));
+          startNav(() => {
+            setReportId(incidentId);
+            setOpsPage("report");
+          });
         }
       });
 
@@ -272,7 +336,16 @@ export function App() {
 
   const openReport = (id: string) => {
     setActiveIncidentId(id);
-    goTo("agent_ops", "report");
+    startNav(() => {
+      setReportId(id);
+      setMode("agent_ops");
+      setOpsPage("report");
+    });
+  };
+
+  const handleTestConnector = async (id: string, op = "commit_patch") => {
+    await api.testConnector(id, op);
+    await refreshAll();
   };
 
   const handleSaveConfig = async (cfg: PlatformConfig) => {
@@ -292,7 +365,7 @@ export function App() {
 
   const selectIncidentAndGo = (id: string, _page: OpsPageId) => openReport(id);
 
-  const activeIncident = incidents.find((i) => i.incident_id === activeIncidentId) ?? incidents[0] ?? null;
+  const reportIncident = incidents.find((i) => i.incident_id === reportId) ?? null;
   const runIncident = incidents.find((i) => i.incident_id === runId) ?? null;
 
 
@@ -357,9 +430,20 @@ export function App() {
               <div key={`${opsPage}:${booting ? "boot" : "ready"}`} className="page-enter">
                 <Suspense fallback={<PageSkeleton />}>
                   {booting ? (
-                    <PageSkeleton />
+                    opsPage === "overview" ? <OpsOverviewSkeleton /> : <PageSkeleton />
                   ) : (
                     <>
+                      {opsPage === "overview" && (
+                        <OpsOverview
+                          summary={summary}
+                          incidents={incidents}
+                          onSelectIncident={selectIncidentAndGo}
+                          onOpenIngest={startNew}
+                        />
+                      )}
+                      {opsPage === "connectors" && (
+                        <Connectors connectors={connectors} onTestConnector={handleTestConnector} />
+                      )}
                       {opsPage === "investigation" && (
                         <NewInvestigation
                           run={runIncident}
@@ -371,18 +455,18 @@ export function App() {
                           onOpenReport={openReport}
                         />
                       )}
-                      {opsPage === "report" && (
-                        <InvestigationReport
-                          incident={activeIncident}
-                          submission={activeIncident ? submissions[activeIncident.incident_id] ?? null : null}
-                          onNew={startNew}
-                          onWatchLive={handleWatchLive}
-                          onOpenHistory={() => goPage("history")}
-                        />
-                      )}
-                      {opsPage === "history" && (
-                        <IncidentHistory incidents={incidents} onOpenReport={openReport} onNew={startNew} />
-                      )}
+                      {opsPage === "report" &&
+                        (reportIncident ? (
+                          <InvestigationReport
+                            incident={reportIncident}
+                            submission={submissions[reportIncident.incident_id] ?? null}
+                            onNew={startNew}
+                            onWatchLive={handleWatchLive}
+                            onBack={() => setReportId("")}
+                          />
+                        ) : (
+                          <IncidentHistory incidents={incidents} onOpenReport={openReport} onNew={startNew} />
+                        ))}
                       {opsPage === "audit" && <AuditLog audit={audit} />}
                       {opsPage === "configure" && (
                         <Configure

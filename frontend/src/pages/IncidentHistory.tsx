@@ -34,11 +34,11 @@ export function IncidentHistory({
   return (
     <div className="space-y-6">
       <PageHeader
-        page="history"
+        page="report"
         section="Investigate"
-        title="Investigation History"
+        title="Investigation Reports"
         icon={<Archive className="size-6 text-mute-2" />}
-        description="Every investigation you have submitted, with its diagnosis and full report."
+        description="Every investigation you have submitted. Open one to see its full report."
         actions={
           <button type="button" onClick={onNew} className="px-3.5 py-2 rounded-lg bg-ink hover:bg-ink-hover text-canvas text-[13px] font-semibold cursor-pointer">
             New investigation
