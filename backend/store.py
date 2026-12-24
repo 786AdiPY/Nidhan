@@ -339,17 +339,19 @@ class PlatformStore:
                 from backend.models import AgentEvent
 
                 inc.status = IncidentStatus.FAILED
-                inc.events.append(
-                    AgentEvent(
-                        event_id=f"EVT-{uuid.uuid4().hex[:8]}",
-                        timestamp=utc_now_iso(),
-                        incident_id=inc.incident_id,
-                        agent="Orchestrator",
-                        phase=inc.events[-1].phase if inc.events else "DETECTION",
-                        event_type="ERROR",
-                        message=f"Investigation stopped: {exc}" if exc.__class__.__name__ == "LLMUnavailableError" else f"Investigation failed: {type(exc).__name__}",
+                msg = f"Investigation stopped: {exc}" if exc.__class__.__name__ == "LLMUnavailableError" else f"Investigation failed: {type(exc).__name__}"
+                if not any(e.event_type == "ERROR" and e.message == msg for e in inc.events[-3:]):
+                    inc.events.append(
+                        AgentEvent(
+                            event_id=f"EVT-{uuid.uuid4().hex[:8]}",
+                            timestamp=utc_now_iso(),
+                            incident_id=inc.incident_id,
+                            agent="Orchestrator",
+                            phase=inc.events[-1].phase if inc.events else "DETECTION",
+                            event_type="ERROR",
+                            message=msg,
+                        )
                     )
-                )
                 inc.updated_at = utc_now_iso()
                 self.persistence.save_incident_state(inc, bundle)
                 if not run_async:

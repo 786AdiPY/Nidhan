@@ -376,6 +376,7 @@ def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, 
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 out = json.loads(resp.read().decode("utf-8"))
                 entry["seconds"] = round(_time.perf_counter() - t0, 2)
+                entry["outcome"] = "ok"
                 return out
         except _ue.HTTPError as exc:
             body = ""
@@ -455,6 +456,8 @@ def call_llm_json_detailed(
                 "temperature": config.temperature,
                 "seed": 7,  # fixed seed: same input should give the same answer as far as the provider allows
                 "responseMimeType": "application/json",
+                # cap the answer: without it the model occasionally runs on until the request times out
+                "maxOutputTokens": 4096,
             },
         }
         candidates = [config.llm_model_id, *[m for m in GEMINI_FALLBACK_MODELS if m != config.llm_model_id]]
@@ -468,7 +471,7 @@ def call_llm_json_detailed(
                     method="POST",
                 )
                 try:
-                    raw = _post_json(req, timeout=40)
+                    raw = _post_json(req, timeout=35)
                     break
                 except urllib.error.HTTPError as exc:
                     if exc.code == 404 and mi < len(candidates) - 1:

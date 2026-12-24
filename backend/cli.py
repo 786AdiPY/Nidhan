@@ -1623,6 +1623,9 @@ def _mark_failed(store: PlatformStore, incident_id: str, message: str) -> None:
     if inc is None:
         return
     inc.status = IncidentStatus.FAILED
+    if any(e.event_type == "ERROR" and e.message == message for e in inc.events[-3:]):
+        inc.updated_at = utc_now_iso()
+        return
     inc.events.append(
         AgentEvent(
             event_id=f"EVT-{uuid.uuid4().hex[:8]}",
