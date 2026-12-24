@@ -326,7 +326,7 @@ class FlexibleIngestor:
                         "component": r.component,
                         "severity": r.metadata.get("severity") or severity,
                         "message": r.content,
-                        "sla_breach": bool(r.metadata.get("sla_breach", True)),
+                        "sla_breach": r.metadata.get("sla_breach"),  # None = not stated
                     }
                 )
             elif r.source_type == "logs":
@@ -408,7 +408,7 @@ class FlexibleIngestor:
                     "component": comp_guess,
                     "severity": severity,
                     "message": title or primary.content.splitlines()[0][:240],
-                    "sla_breach": severity in {"CRITICAL", "HIGH", "SEV1", "SEV2"},
+                    "sla_breach": None,  # not stated in the input, so unknown (never inferred from severity)
                     "derived_from": primary.evidence_id or primary.source_locator,
                 }
             )

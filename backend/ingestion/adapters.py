@@ -313,8 +313,8 @@ class JsonBundleAdapter:
                     if not isinstance(ch, dict):
                         continue
                     comp = str(ch.get("component") or ch.get("service") or ch.get("repo") or source.default_component)
-                    commit_id = str(ch.get("commit_id") or ch.get("sha") or f"commit-{idx + 1}")
-                    body = f"Commit {commit_id} by {ch.get('author', 'unknown')} on {ch.get('repo', 'repo')}/{ch.get('file', 'file')}: {ch.get('summary', '')}\n{ch.get('diff', '')}".strip()
+                    commit_id = str(ch.get("commit_id") or ch.get("sha") or "")  # never invent an id
+                    body = f"Commit {commit_id or '(id not provided)'} by {ch.get('author', 'unknown')} on {ch.get('repo', 'repo')}/{ch.get('file', 'file')}: {ch.get('summary', '')}\n{ch.get('diff', '')}".strip()
                     records.append(
                         _make_record(
                             seq=next_seq(),
@@ -581,7 +581,7 @@ class YamlConfigAdapter:
                     "severity": sev,
                     "message": str(doc["message"]),
                     "title": str(doc.get("title") or ""),
-                    "sla_breach": bool(doc.get("sla_breach", sev in {"CRITICAL", "HIGH", "SEV1", "SEV2"})),
+                    "sla_breach": bool(doc["sla_breach"]) if "sla_breach" in doc else None,  # unknown unless stated
                 }
                 records.append(
                     _make_record(

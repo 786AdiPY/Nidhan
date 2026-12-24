@@ -82,6 +82,14 @@ def _corroborating_ids(h: Hypothesis, ledger: list[EvidenceItem], limit: int = 3
     return [eid for _, eid in scored[:limit]]
 
 
+def _sanitize_hypotheses(hyps: list[Hypothesis], ledger: list[EvidenceItem]) -> None:
+    """Whatever produced the hypotheses: memory recalls are hints only, and one item cannot both support and contradict."""
+    memory = {e.evidence_id for e in ledger if e.source_type == "prior_incident"}
+    for h in hyps:
+        h.contradicting_evidence_ids = [x for x in dict.fromkeys(h.contradicting_evidence_ids) if x not in memory]
+        h.supporting_evidence_ids = [x for x in dict.fromkeys(h.supporting_evidence_ids) if x not in memory and x not in h.contradicting_evidence_ids]
+
+
 class AgentOrchestrator:
     """
     Framework-driven 8-Agent Orchestrator:
@@ -882,6 +890,7 @@ class AgentOrchestrator:
                             if str(x) in valid_ev_ids and str(x) not in memory_ids
                             and not (ev_by_id[str(x)].title.upper().startswith("[INFO]") and ev_by_id[str(x)].component.lower() != susp)
                         ]
+                        sup_ids = [x for x in sup_ids if x not in con_ids]  # an item cannot both support and contradict
                         st_raw = str(hraw.get("status") or "OPEN").upper()
                         st_norm = st_raw if st_raw in {"OPEN", "SUPPORTED", "CHALLENGED", "REFUTED"} else "OPEN"
                         try:
@@ -927,6 +936,7 @@ class AgentOrchestrator:
                     upstream_rank=upstream_rank,
                     loop_num=incident.current_loop,
                 )
+            _sanitize_hypotheses(incident.hypotheses, incident.evidence_ledger)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
@@ -2164,6 +2174,7 @@ class AgentOrchestrator:
             evidence=graph_ev,
             alerts=alerts,
             is_uncertain=is_uncertain,
+            lead_sup=lead_sup,
         )
 
         # Grounding verification across material RCA claims (actively rejects uncited claims)
@@ -2239,6 +2250,7 @@ class AgentOrchestrator:
         evidence: list[EvidenceItem],
         alerts: list[dict[str, Any]],
         is_uncertain: bool,
+        lead_sup: set[str] | None = None,
     ) -> tuple[list[CausalNode], list[CausalEdge], list[str]]:
         ev_by_comp: dict[str, list[EvidenceItem]] = {}
         for e in evidence:
@@ -2257,6 +2269,21 @@ class AgentOrchestrator:
         alerted_comps = {str(a.get("component", "")) for a in alerts}
         nodes: list[CausalNode] = []
         blast_radius: list[str] = []
+        lead_sup = lead_sup or set()
+
+        # Only what sits DOWNSTREAM of the root cause can be affected; upstream nodes are context, never "failing".
+        children: dict[str, set[str]] = {}
+        for d in deps:
+            u, v = str(d.get("upstream", "")).strip(), str(d.get("downstream", "")).strip()
+            if u and v:
+                children.setdefault(u, set()).add(v)
+        downstream_of_root: set[str] = set()
+        frontier = [root_comp]
+        while frontier:
+            for nxt in children.get(frontier.pop(), ()):
+                if nxt not in downstream_of_root and nxt != root_comp:
+                    downstream_of_root.add(nxt)
+                    frontier.append(nxt)
 
         for name in node_names:
             comp_evs = ev_by_comp.get(name, [])
@@ -2269,6 +2296,9 @@ class AgentOrchestrator:
                 role = "SYMPTOM"
                 status = "alerting"
                 blast_radius.append(name)
+            elif name not in downstream_of_root:
+                role = "UPSTREAM_CONTEXT"
+                status = "no_failure_evidence"
             elif name in alerted_comps or comp_evs:
                 role = "INTERMEDIATE"
                 status = "degraded"
@@ -2277,6 +2307,9 @@ class AgentOrchestrator:
                 role = "AFFECTED_DOWNSTREAM"
                 status = "impacted"
                 blast_radius.append(name)
+            if name == root_comp:  # the root-cause node must cite the evidence behind the hypothesis, including the diff
+                cited = [e.evidence_id for e in evidence if e.evidence_id in lead_sup and (e.component == name or e.source_type in {"git_diff", "config"})]
+                ev_ids = list(dict.fromkeys([*cited, *ev_ids]))[:6]
 
             nodes.append(
                 CausalNode(

@@ -46,3 +46,15 @@ def test_report_has_four_sections_and_unverified_credential_hypothesis(tmp_path:
     assert "unknown log event" not in text.lower()
     assert "Winter2025" not in text and "DROP TABLE" not in text
     assert inc.remediation is None or inc.remediation.applied is False
+
+
+def test_hypotheses_never_use_memory_and_never_both_support_and_contradict():
+    from backend.models import EvidenceItem, Hypothesis
+    from backend.orchestrator.engine import _sanitize_hypotheses
+
+    mem = EvidenceItem.model_construct(evidence_id="EV-9", source_type="prior_incident")
+    real = EvidenceItem.model_construct(evidence_id="EV-1", source_type="logs")
+    h = Hypothesis(hypothesis_id="H-1", title="t", description="d", suspected_component="c", failure_class_id="x",
+                   supporting_evidence_ids=["EV-1", "EV-9", "EV-7"], contradicting_evidence_ids=["EV-7"])
+    _sanitize_hypotheses([h], [mem, real])
+    assert h.supporting_evidence_ids == ["EV-1"] and h.contradicting_evidence_ids == ["EV-7"]

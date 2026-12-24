@@ -376,16 +376,16 @@ class ReadOnlyToolkit:
                 repo = str(ch.get("repo") or "repo")
                 file_path = str(ch.get("file") or "unknown_file")
                 comp = str(ch.get("component") or file_path.split("/")[0] or repo)
-                commit_id = str(ch.get("commit_id") or f"commit-{idx + 1}")
+                commit_id = str(ch.get("commit_id") or "")
                 summary = str(ch.get("summary") or "")
                 diff = str(ch.get("diff") or "")
-                body = f"Commit {commit_id} by {ch.get('author', 'unknown')} on {repo}/{file_path}: {summary}\n{diff}".strip()
+                body = f"Commit {commit_id or '(id not provided)'} by {ch.get('author', 'unknown')} on {repo}/{file_path}: {summary}\n{diff}".strip()
                 items.append(
                     self._sanitize_and_wrap(
                         source_type="git_diff",
-                        source_ref=f"git/{repo}/{file_path}@{commit_id[:8]}",
+                        source_ref=f"git/{repo}/{file_path}" + (f"@{commit_id[:8]}" if commit_id else ""),
                         timestamp=str(ch.get("timestamp", "")),
-                        title=f"Git change {commit_id[:8]} in {file_path}" + (f": {summary[:80]}" if summary else ""),
+                        title=(f"Git change {commit_id[:8]} in {file_path}" if commit_id else f"Change in {file_path}") + (f": {summary[:80]}" if summary else ""),
                         raw_content=body,
                         component=comp,
                         relevance=0.91,

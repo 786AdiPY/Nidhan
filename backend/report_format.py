@@ -13,7 +13,7 @@ from backend.models import IncidentRecord, IncidentStatus
 _DOMAINS: list[tuple[str, str]] = [
     (r"auth|credential|permission|access|secret|password|iam", "Security / Access (authentication)"),
     (r"network|dns|connect|timeout|latency", "Network"),
-    (r"schema|data|quality|duplicate|lineage|pipeline|etl|freshness", "Data pipeline"),
+    (r"schema|data|quality|duplicate|lineage|pipeline|etl|freshness|transform", "Data pipeline"),
     (r"database|warehouse|sql|query|snowflake|postgres", "Database"),
     (r"deploy|config|infra|resource|memory|cpu|disk|capacity|kubernetes|k8s", "Infrastructure"),
     (r"code|regression|dependency|release|application|service", "Application"),
@@ -122,7 +122,7 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
                 chain.append(b)
             elif chain[0] == b:
                 chain.insert(0, a)
-    affected = list(dict.fromkeys([comp, *chain, *(rca.blast_radius_components if rca else [])]))
+    affected = list(dict.fromkeys([comp, *(rca.blast_radius_components if rca else [])]))  # root + what is downstream of it
     return chain, [c for c in affected if c and c != "unknown"]
 
 

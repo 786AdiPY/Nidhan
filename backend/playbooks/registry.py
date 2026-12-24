@@ -14,7 +14,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Data Pipeline Failures",
         description="Stalled DAGs, executor OOMs, partition skew, task retries exhausted, or ingestion worker crashes.",
         version="1.1.0",
-        signal_keywords=["oom", "out of memory", "executor", "airflow", "spark", "dag", "stalled", "skew", "shuffle", "batch", "worker", "task failed", "backfill", "pipeline"],
+        signal_keywords=["oom", "out of memory", "executor", "airflow", "spark", "dag", "stalled", "skew", "shuffle", "batch", "worker", "task failed", "backfill", "pipeline", "execution_timeout", "retries", "retry", "merge", "insert", "load_", "killed", "timeout"],
         preferred_tools=["query_logs", "fetch_metrics", "inspect_pipeline_metadata", "fetch_config_history", "trace_lineage", "read_git_diff"],
         diagnostic_checks=[
             "Verify pipeline execution failure or memory/latency anomaly",
