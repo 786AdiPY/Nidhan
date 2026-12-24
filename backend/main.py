@@ -202,12 +202,18 @@ async def ingest_incident(request: Request, req: IngestRequest) -> dict[str, Any
     _require_llm_ready()
     raw = await request.body()
     enforce_payload_size(raw)
-    inc = store.create_and_run_incident(
-        bundle=req.bundle,
-        source_bundle_id=req.source_bundle_id,
-        run_async=req.run_async,
-        step_delay_s=0.18 if req.run_async else 0.0,
-    )
+    try:
+        inc = store.create_and_run_incident(
+            bundle=req.bundle,
+            source_bundle_id=req.source_bundle_id,
+            run_async=req.run_async,
+            step_delay_s=0.18 if req.run_async else 0.0,
+        )
+    except Exception as exc:
+        from backend.errors import explain_failure
+
+        status = 422 if type(exc).__name__ == "NotAnIncidentError" else 502 if type(exc).__name__ == "LLMUnavailableError" else 500
+        raise HTTPException(status_code=status, detail=f"Investigation stopped: {explain_failure(exc)}") from exc
     return inc.model_dump()
 
 
@@ -252,8 +258,10 @@ async def preview_flexible_ingest(request: Request, req: FlexibleIngestRequest) 
             severity=req.severity,
             enable_redaction=store.config.enable_secret_redaction,
         )
-    except (TypeError, ValueError, FileNotFoundError) as exc:
-        raise HTTPException(status_code=422, detail=f"Could not read bundle: {str(exc)[:200]}") from exc
+    except Exception as exc:
+        from backend.errors import explain_failure
+
+        raise HTTPException(status_code=422, detail=f"Could not read the input: {explain_failure(exc)}") from exc
     return _ingestion_summary(res)
 
 
@@ -273,18 +281,27 @@ async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest)
     _require_llm_ready()
     raw = await request.body()
     enforce_payload_size(raw)
-    ing_res = FlexibleIngestor().ingest(
-        req.payload,
-        title=req.title,
-        component=req.component,
-        severity=req.severity,
-        enable_redaction=store.config.enable_secret_redaction,
-    )
-    inc = store.create_and_run_incident(
-        bundle=ing_res.bundle,
-        run_async=req.run_async,
-        step_delay_s=0.18 if req.run_async else 0.0,
-    )
+    from backend.errors import explain_failure
+
+    try:
+        ing_res = FlexibleIngestor().ingest(
+            req.payload,
+            title=req.title,
+            component=req.component,
+            severity=req.severity,
+            enable_redaction=store.config.enable_secret_redaction,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Could not read the input: {explain_failure(exc)}") from exc
+    try:
+        inc = store.create_and_run_incident(
+            bundle=ing_res.bundle,
+            run_async=req.run_async,
+            step_delay_s=0.18 if req.run_async else 0.0,
+        )
+    except Exception as exc:  # synchronous runs: say why it stopped instead of a bare 500
+        status = 422 if type(exc).__name__ == "NotAnIncidentError" else 502 if type(exc).__name__ == "LLMUnavailableError" else 500
+        raise HTTPException(status_code=status, detail=f"Investigation stopped: {explain_failure(exc)}") from exc
     return {
         "incident": inc.model_dump(),
         "ingestion_summary": _ingestion_summary(ing_res),

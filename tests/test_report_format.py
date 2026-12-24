@@ -211,3 +211,34 @@ def test_irrelevant_input_stops_at_detection(monkeypatch, tmp_path):
     with pytest.raises(NotAnIncidentError, match="cake recipe"):
         store.create_and_run_incident(bundle, run_async=False)
     assert not called
+
+
+def test_failures_are_explained_in_plain_language():
+    import json
+    from backend.errors import explain_failure
+
+    bad = None
+    try:
+        json.loads("{oops")
+    except json.JSONDecodeError as e:
+        bad = e
+    assert "not valid JSON" in explain_failure(bad) and "line 1" in explain_failure(bad)
+    assert "not a text file" in explain_failure(UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"))
+    msg = explain_failure(KeyError("alerts"))
+    assert "KeyError" in msg and "alerts" in msg and "bug" in msg
+    assert "sk-proj-abcdef1234567890abcdef" not in explain_failure(RuntimeError("token sk-proj-abcdef1234567890abcdef leaked"))
+
+
+def test_upload_parse_error_returns_reason_not_bare_500(monkeypatch):
+    from fastapi.testclient import TestClient
+    import backend.main as M
+    from backend import ingestion
+
+    monkeypatch.setattr(M, "_require_llm_ready", lambda: None)
+
+    def boom(*a, **k):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")
+
+    monkeypatch.setattr(ingestion.FlexibleIngestor, "ingest", boom)
+    r = TestClient(M.app).post("/api/incidents/ingest-flexible", json={"payload": {"x": 1}})
+    assert r.status_code == 422 and "not a text file" in r.json()["detail"]

@@ -1712,8 +1712,11 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
         _err(f"Incident {incident_id} saved with status FAILED. No production changes were made.")
         return EXIT_FAILURE
     except Exception as exc:
-        _mark_failed(store, incident_id, f"Run failed: {type(exc).__name__}")
-        _err(f"\nInvestigation failed: {type(exc).__name__}: {_safe(exc)}")
+        from backend.errors import explain_failure
+
+        reason = _safe(explain_failure(exc))
+        _mark_failed(store, incident_id, f"Investigation stopped: {reason}")
+        _err(f"\nInvestigation stopped: {reason}")
         _err(f"Incident {incident_id} saved with status FAILED. No production changes were made.")
         return EXIT_FAILURE
 

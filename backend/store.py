@@ -339,7 +339,9 @@ class PlatformStore:
                 from backend.models import AgentEvent
 
                 inc.status = IncidentStatus.FAILED
-                msg = f"Investigation stopped: {exc}" if exc.__class__.__name__ in {"LLMUnavailableError", "NotAnIncidentError"} else f"Investigation failed: {type(exc).__name__}"
+                from backend.errors import explain_failure
+
+                msg = f"Investigation stopped: {explain_failure(exc)}"
                 if not any(e.event_type == "ERROR" and e.message == msg for e in inc.events[-3:]):
                     inc.events.append(
                         AgentEvent(

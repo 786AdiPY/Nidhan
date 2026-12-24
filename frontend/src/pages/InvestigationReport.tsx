@@ -196,7 +196,7 @@ export function InvestigationReport({
         <div role="alert" className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-sm text-rose-300">
           {failureReason ? (
             <>
-              <span className="font-semibold">Investigation stopped.</span> {failureReason.replace(/^Investigation stopped: /, "")}
+              <span className="font-semibold">Investigation stopped.</span> {failureReason.replace(/^(Investigation stopped|Investigation failed|Run failed): /, "")}
             </>
           ) : (
             "The run failed before producing a complete diagnosis. Evidence and events gathered so far are shown below and in the execution trace."
