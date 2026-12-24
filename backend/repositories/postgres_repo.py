@@ -59,24 +59,46 @@ class PostgresSupabaseRepository:
 
         if self._sb is None and self.database_url:
             self._pg_conn = self._connect_pg(self.database_url)
+            self._apply_migrations()
 
         if self._sb is None and self._pg_conn is None:
             raise PersistenceConnectionError(
                 "Supabase/PostgreSQL credentials missing (set SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY or DATABASE_URL)."
             )
 
+    def _apply_migrations(self) -> None:
+        """Create the memory tables on first connect. The migration is idempotent (IF NOT EXISTS throughout)."""
+        from pathlib import Path
+
+        sql_path = Path(__file__).resolve().parent.parent / "migrations" / "001_nirnay_postgres.sql"
+        try:
+            with self._pg_conn.cursor() as cur:
+                cur.execute(sql_path.read_text(encoding="utf-8"))
+            self._pg_conn.commit()
+        except Exception as exc:
+            try:
+                self._pg_conn.rollback()
+            except Exception:
+                pass
+            raise PersistenceConnectionError(f"Could not apply the Postgres migration {sql_path.name}: {exc}") from exc
+
     @staticmethod
     def _connect_pg(dsn: str) -> Any:
         try:
             import psycopg  # type: ignore
 
-            return psycopg.connect(dsn)
+            # autocommit: a failed statement can never leave the shared connection in an aborted transaction,
+            # and no idle transaction is held open on the pooler. prepare_threshold=None: the Supabase
+            # transaction pooler does not support server-side prepared statements.
+            return psycopg.connect(dsn, autocommit=True, prepare_threshold=None, connect_timeout=15)
         except ImportError:
             pass
         try:
             import psycopg2  # type: ignore
 
-            return psycopg2.connect(dsn)
+            conn = psycopg2.connect(dsn)
+            conn.autocommit = True
+            return conn
         except ImportError as exc:
             raise PersistenceConnectionError(
                 "DATABASE_URL set but neither psycopg nor psycopg2 is installed; use SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY or install psycopg."

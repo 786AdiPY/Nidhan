@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import uuid
@@ -24,6 +25,11 @@ from backend.models import (
     utc_now_iso,
 )
 
+def _postgres_dsn() -> str:
+    """Connection string of the shared Postgres (Supabase) database, or '' to use the local SQLite file."""
+    return (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
+
+
 _MAX_SYNOPSIS_CHARS = 160
 _MAX_INDEX_LINES = 180
 
@@ -45,11 +51,25 @@ class ArtifactPersistence:
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "nirnay.db"
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        dsn = _postgres_dsn()
+        self.is_postgres = bool(dsn)
+        if dsn:
+            from backend.pg_compat import PgConnection, redacted_label
+
+            self._conn = PgConnection(dsn)
+            self.db_path = redacted_label(dsn)  # type: ignore[assignment]  # shown in status text only
+        else:
+            self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def _init_schema(self) -> None:
+        if self.is_postgres:
+            from backend.pg_compat import POSTGRES_SCHEMA
+
+            with self._lock:
+                self._conn.executescript(POSTGRES_SCHEMA)
+            return
         with self._lock:
             cur = self._conn.cursor()
             cur.execute("PRAGMA journal_mode=WAL;")
