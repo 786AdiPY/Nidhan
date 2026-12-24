@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, Download, FileJson, FileText, Hel
 import { PageHeader } from "../components/PageHeader";
 import { CausalGraphSvg } from "../components/CausalGraphSvg";
 import { EvidencePill, SeverityBadge } from "../components/EvidenceBadge";
+import { IncidentReportCard } from "../components/IncidentReportCard";
 import { LiveExecution } from "../components/LiveExecution";
 import { TimeMachine } from "../components/TimeMachine";
 import type { IncidentRecord, SubmissionPayload } from "../types";
@@ -180,6 +181,8 @@ export function InvestigationReport({
           <span className="font-semibold">Assessed as a false alarm.</span> The agents did not find evidence of a real failure.
         </div>
       )}
+
+      {done && !failed && <IncidentReportCard incidentId={incident.incident_id} version={incident.updated_at} />}
 
       {/* 1 */}
       <Section n={1} title="Incident summary">

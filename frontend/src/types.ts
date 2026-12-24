@@ -473,3 +473,25 @@ export interface SubmissionPayload {
   description?: string;
   files: Record<string, string>;
 }
+
+
+export interface IncidentReportData {
+  incident_id: string;
+  title: string;
+  detection: { status: "Confirmed" | "False Alarm" | "Inconclusive"; severity: string; failure_domain: string; failure_class: string };
+  root_cause: {
+    finding: string;
+    hypothesis_unverified: boolean;
+    causal_chain: { step: string; detail: string }[];
+    confidence_pct: number;
+    observed_facts: string[];
+    unverified_assumptions: string[];
+  };
+  evidence: {
+    key: { evidence_id: string; source: string; text: string }[];
+    timeline: { timestamp: string; component: string; event: string; evidence_id: string }[];
+    dependency_chain: string[];
+    affected_components: string[];
+  };
+  investigation: { conclusion: "Diagnosed" | "Inconclusive"; missing_evidence: string[]; next_step: string; evidence_per_loop: number[] };
+}
