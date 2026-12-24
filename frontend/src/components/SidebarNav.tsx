@@ -16,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import { PixelText } from "./PixelText";
-import { PAGE_INDEX } from "./PageHeader";
 import { toggleTheme, useTheme } from "../hooks/theme";
 import nirnayLogo from "../assets/nirnay-logo.png";
 
@@ -208,12 +207,6 @@ export function SidebarNav({
             <div className="space-y-1">
               {group.items.map((item) => {
                 const active = activePage === item.id;
-                const badge =
-                  item.badgeKey === "pending"
-                    ? pendingApprovals
-                    : item.badgeKey === "inbox"
-                    ? totalIncidents
-                    : 0;
                 return (
                   <button
                     key={item.id}
@@ -236,20 +229,6 @@ export function SidebarNav({
                       <span className={active ? "text-accent-soft" : "text-mute-3"}>{item.icon}</span>
                       {!isCollapsed && <span>{item.label}</span>}
                     </span>
-                    {!isCollapsed && badge === 0 && (
-                      <span className="font-mono text-[10px] tracking-wider text-faint">{PAGE_INDEX[item.id]}</span>
-                    )}
-                    {!isCollapsed && badge > 0 && (
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold ${
-                          item.badgeKey === "pending"
-                            ? "bg-inset text-mute"
-                            : "bg-surface text-accent-soft border border-line"
-                        }`}
-                      >
-                        {badge}
-                      </span>
-                    )}
                   </button>
                 );
               })}
