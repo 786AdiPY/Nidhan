@@ -35,7 +35,7 @@ _GENERIC = re.compile(r"Generic Fallback Investigation Strategy", re.I)
 
 def _plain(text: str) -> str:
     out = _GENERIC.sub("the observed failure", text)
-    return out[:1].upper() + out[1:]
+    return out[:1].upper() + out[1:] if out != text else out
 
 
 def _clip(text: str, n: int) -> str:
@@ -147,6 +147,8 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
     missing: list[str] = []
     if rca:
         missing = [m for m in rca.missing_evidence if m]
+    if not inconclusive:  # a diagnosed incident only lists checks that would verify the hypothesis, not generic gaps
+        missing = [m for m in missing if m.lower().startswith("to verify")] if unverified else []
     if inconclusive and not missing:
         missing = ["Additional logs, metrics or change history for the affected component"]
     if false_alarm:
