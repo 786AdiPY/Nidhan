@@ -485,7 +485,7 @@ export function ProductOverview({
                 <Magnetic>
                   <button
                     type="button"
-                    onClick={() => onNavigate("testing")}
+                    onClick={() => onNavigate("agent_ops", "investigation")}
                     className="inline-flex h-12 items-center gap-2 rounded-full border border-line-strong bg-transparent px-5 text-sm font-medium text-strong transition-colors hover:border-accent hover:text-accent-soft cursor-pointer"
                   >
                     <FlaskConical className="size-4 text-accent" />
@@ -638,7 +638,7 @@ export function ProductOverview({
               llmStatus={llmStatus}
               connectors={connectors}
               onOpenOps={() => onNavigate("agent_ops", "investigation")}
-              onOpenTesting={() => onNavigate("testing")}
+              onOpenTesting={() => onNavigate("agent_ops", "investigation")}
             />
           </div>
         </div>
@@ -821,7 +821,7 @@ export function ProductOverview({
             <Magnetic>
               <button
                 type="button"
-                onClick={() => onNavigate("testing")}
+                onClick={() => onNavigate("agent_ops", "investigation")}
                 className="inline-flex h-12 items-center rounded-full border border-line-strong px-6 text-sm font-medium text-strong transition-colors hover:border-accent hover:text-accent-soft cursor-pointer"
               >
                 Test &amp; Eval
@@ -838,7 +838,7 @@ export function ProductOverview({
             <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-7 gap-y-3">
               <span>© 2027 NIRNAY</span>
               <button type="button" onClick={() => onNavigate("agent_ops", "overview")} className="transition-colors hover:text-strong cursor-pointer">Console</button>
-              <button type="button" onClick={() => onNavigate("testing")} className="transition-colors hover:text-strong cursor-pointer">Test &amp; Eval</button>
+              <button type="button" onClick={() => onNavigate("agent_ops", "investigation")} className="transition-colors hover:text-strong cursor-pointer">Test &amp; Eval</button>
               <button type="button" onClick={onOpenIngest} className="transition-colors hover:text-strong cursor-pointer">Submit Signal</button>
             </nav>
             <div className="flex flex-wrap items-center gap-3">

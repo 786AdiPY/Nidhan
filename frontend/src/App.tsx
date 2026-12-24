@@ -1,12 +1,11 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Activity, CheckSquare, Wrench } from "lucide-react";
-import { api } from "./api";
+import { api, apiUrl } from "./api";
 import type {
   ApprovalDecisionType,
   AuditEntry,
   ConnectorConfig,
   DashboardSummary,
-  EvaluationResult,
   HistoricalIncident,
   IncidentRecord,
   LlmStatus,
@@ -34,7 +33,6 @@ const pageLoaders = {
   connectors: () => import("./pages/Connectors").then((m) => ({ default: m.Connectors })),
   audit: () => import("./pages/AuditLog").then((m) => ({ default: m.AuditLog })),
   configure: () => import("./pages/Configure").then((m) => ({ default: m.Configure })),
-  testing: () => import("./pages/TestingEval").then((m) => ({ default: m.TestingEval })),
 };
 
 const OpsOverview = lazy(pageLoaders.overview);
@@ -46,7 +44,6 @@ const IncidentHistory = lazy(pageLoaders.history);
 const Connectors = lazy(pageLoaders.connectors);
 const AuditLog = lazy(pageLoaders.audit);
 const Configure = lazy(pageLoaders.configure);
-const TestingEval = lazy(pageLoaders.testing);
 
 function preloadPages(): void {
   Object.values(pageLoaders).forEach((load) => void load().catch(() => undefined));
@@ -78,7 +75,6 @@ export function App() {
   const [llmStatus, setLlmStatus] = useState<LlmStatus | null>(null);
   const [playbooks, setPlaybooks] = useState<PlaybookDefinition[]>([]);
   const [sampleBundles, setSampleBundles] = useState<SampleBundleItem[]>([]);
-  const [evaluations, setEvaluations] = useState<EvaluationResult[]>([]);
   const [ingestOpen, setIngestOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -123,7 +119,6 @@ export function App() {
         api.getLlmStatus().then(setLlmStatus),
         api.listPlaybooks().then(setPlaybooks),
         api.listSampleBundles().then(setSampleBundles),
-        api.listEvaluations().then(setEvaluations),
       ];
       void Promise.allSettled([summaryTask, incidentsTask]).then(() => setBooting(false));
       const results = await Promise.allSettled([summaryTask, incidentsTask, ...rest]);
@@ -175,7 +170,7 @@ export function App() {
         sseRef.current = null;
       }
       setIsStreaming(true);
-      const es = new EventSource(`/api/incidents/${encodeURIComponent(incidentId)}/stream`);
+      const es = new EventSource(apiUrl(`/api/incidents/${encodeURIComponent(incidentId)}/stream`));
       sseRef.current = es;
 
       es.onmessage = async () => {
@@ -245,16 +240,6 @@ export function App() {
   const handleAddPlaybook = async (pb: PlaybookDefinition) => {
     await api.upsertPlaybook(pb);
     await refreshAll();
-  };
-
-  const handleRunEval = async (payload: {
-    bundle_id?: string;
-    custom_bundle?: Record<string, unknown>;
-    ground_truth?: Record<string, unknown>;
-  }) => {
-    const res = await api.runEvaluation(payload);
-    await refreshAll();
-    return res;
   };
 
   const selectIncidentAndGo = (id: string, page: OpsPageId) => {
@@ -404,7 +389,12 @@ export function App() {
                       />
                     )}
                     {opsPage === "investigation" && (
-                      <Investigation incident={activeIncident} onReplay={handleReplay} isStreaming={isStreaming} />
+                      <Investigation
+                        incident={activeIncident}
+                        onReplay={handleReplay}
+                        isStreaming={isStreaming}
+                        onOpenIngest={() => setIngestOpen(true)}
+                      />
                     )}
                     {opsPage === "remediation" && <Remediation incident={activeIncident} />}
                     {opsPage === "approval" && (
@@ -432,26 +422,6 @@ export function App() {
             </div>
           </main>
         </div>
-      )}
-
-      {mode === "testing" && (
-        <main className="page-enter flex-1">
-          <Suspense
-            fallback={
-              <div className="mx-auto max-w-7xl p-5 sm:p-7 lg:p-9">
-                <PageSkeleton />
-              </div>
-            }
-          >
-            <TestingEval
-              sampleBundles={sampleBundles}
-              evaluations={evaluations}
-              onRunEval={handleRunEval}
-              onOpenIncident={selectIncidentAndGo}
-              onNavigateMode={goMode}
-            />
-          </Suspense>
-        </main>
       )}
 
       <CommandPalette

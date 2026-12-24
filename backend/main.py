@@ -753,18 +753,21 @@ def list_hook_executions(incident_id: str | None = None, limit: int = 200) -> li
 
 # Serve built frontend SPA when available
 if FRONTEND_DIST.exists():
-    assets_dir = FRONTEND_DIST / "assets"
+    _dist_root = FRONTEND_DIST.resolve()
+    assets_dir = _dist_root / "assets"
     if assets_dir.exists():
         app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str):
-        if full_path.startswith("api/"):
+        if full_path == "api" or full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="API endpoint not found")
-        target = FRONTEND_DIST / full_path
-        if full_path and target.exists() and target.is_file():
-            return FileResponse(target)
-        return FileResponse(FRONTEND_DIST / "index.html")
+        if full_path:
+            target = (_dist_root / full_path).resolve()
+            if target.is_relative_to(_dist_root) and target.exists() and target.is_file():
+                headers = {"Cache-Control": "no-cache"} if target.name == "index.html" else None
+                return FileResponse(target, headers=headers)
+        return FileResponse(_dist_root / "index.html", headers={"Cache-Control": "no-cache"})
 else:
     @app.get("/")
     @app.head("/")

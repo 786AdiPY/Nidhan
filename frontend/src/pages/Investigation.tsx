@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Clock,
   FileText,
+  FileUp,
   HelpCircle,
   Lock,
   RefreshCcw,
@@ -27,10 +28,12 @@ export function Investigation({
   incident,
   onReplay,
   isStreaming,
+  onOpenIngest,
 }: {
   incident: IncidentRecord | null;
   onReplay: (id: string) => Promise<void>;
   isStreaming: boolean;
+  onOpenIngest?: () => void;
 }) {
   const [subTab, setSubTab] = useState<"overview" | "causal" | "tools" | "evidence" | "hypotheses" | "timeline">(
     "overview"
@@ -71,8 +74,18 @@ export function Investigation({
 
   if (!incident || !metricsData) {
     return (
-      <div className="p-10 text-center text-sm text-mute-2 rounded-xl panel-surface">
-        Select an incident from the Inbox or ingest a new signal to inspect live agent execution.
+      <div className="p-10 text-center text-sm text-mute-2 rounded-xl panel-surface space-y-4">
+        <p>Select an incident from the Inbox or upload a bundle to inspect live agent execution.</p>
+        {onOpenIngest && (
+          <button
+            type="button"
+            onClick={onOpenIngest}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-strong hover:bg-ink-hover text-canvas text-xs font-semibold cursor-pointer transition-colors"
+          >
+            <FileUp className="w-4 h-4" />
+            Upload Bundle
+          </button>
+        )}
       </div>
     );
   }
@@ -111,14 +124,26 @@ export function Investigation({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onReplay(incident.incident_id)}
-          className="px-4 py-2 rounded-xl bg-surface hover:bg-inset border border-line-strong hover:border-accent text-accent-soft text-[13px] font-semibold flex items-center gap-2 cursor-pointer shrink-0 transition-colors"
-        >
-          <RefreshCcw className="w-4 h-4" />
-          Replay Run
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenIngest && (
+            <button
+              type="button"
+              onClick={onOpenIngest}
+              className="px-4 py-2 rounded-xl bg-strong hover:bg-ink-hover text-canvas text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <FileUp className="w-4 h-4" />
+              Upload Bundle
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onReplay(incident.incident_id)}
+            className="px-4 py-2 rounded-xl bg-surface hover:bg-inset border border-line-strong hover:border-accent text-accent-soft text-[13px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
+          >
+            <RefreshCcw className="w-4 h-4" />
+            Replay Run
+          </button>
+        </div>
       </div>
 
       {/* Interactive 8-Agent Execution Workflow Canvas */}

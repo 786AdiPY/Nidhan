@@ -4,7 +4,6 @@ import {
   Archive,
   CheckSquare,
   Command,
-  FlaskConical,
   Inbox,
   LayoutDashboard,
   Lock,
@@ -23,8 +22,9 @@ import {
 import { PixelText } from "./PixelText";
 import { PAGE_INDEX } from "./PageHeader";
 import { toggleTheme, useTheme } from "../hooks/theme";
+import nirnayLogo from "../assets/nirnay-logo.png";
 
-export type ExperienceMode = "product_overview" | "agent_ops" | "testing";
+export type ExperienceMode = "product_overview" | "agent_ops";
 
 export type OpsPageId =
   | "overview"
@@ -100,9 +100,10 @@ export function TopHeader({
         <button
           type="button"
           onClick={() => setMode("product_overview")}
-          className="group flex items-center gap-3.5 text-left cursor-pointer"
+          className="group flex items-center gap-2.5 text-left cursor-pointer"
           title="Back to Product Overview"
         >
+          <img src={nirnayLogo} alt="" className="h-7 w-7 object-contain shrink-0" />
           <PixelText text="NIRNAY" className="h-[18px] w-auto text-strong transition-colors group-hover:text-accent-soft" />
         </button>
       </div>
@@ -268,24 +269,10 @@ export function SidebarNav({
           <div>
             {!isCollapsed && (
               <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-mute-3">
-                Validation
+                Explore
               </div>
             )}
             <div className="space-y-1">
-              <button
-                type="button"
-                title={isCollapsed ? "Test & Eval" : undefined}
-                onClick={() => {
-                  onSwitchMode("testing");
-                  onCloseMobile();
-                }}
-                className={`w-full flex items-center ${
-                  isCollapsed ? "justify-center px-2" : "gap-3 px-3"
-                } py-2.5 rounded-xl text-[13px] font-medium text-mute hover:text-ink hover:bg-canvas transition-all cursor-pointer`}
-              >
-                <FlaskConical className="w-4 h-4 text-accent" />
-                {!isCollapsed && <span>Test &amp; Eval</span>}
-              </button>
               <button
                 type="button"
                 title={isCollapsed ? "Product Overview" : undefined}

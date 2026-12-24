@@ -1020,3 +1020,63 @@ def test_vercel_cors_preflight_and_health_headers() -> None:
     assert res.headers.get("access-control-allow-origin") == origin
     assert res.json()["status"] == "ok"
 
+
+def test_cli_inputs_samples_and_agent_execution(tmp_path) -> None:
+    import json
+    from backend.cli import build_input_bundle, main as cli_main, parse_raw_input
+
+    # 1. List samples & status
+    assert cli_main(["samples"]) == 0
+    assert cli_main(["status"]) == 0
+
+    # 2. Parse raw log lines & run agents via CLI with artifact export + decision
+    log_file = tmp_path / "checkout.log"
+    log_file.write_text(
+        "2026-12-23T10:00:00Z ERROR container OOMKilled exit_code=137 memory_limit=256Mi\n"
+        "2026-12-23T10:00:05Z CRITICAL 502 Bad Gateway on checkout-svc\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "cli_out"
+    rc = cli_main([
+        "run",
+        "--signal", "Checkout OOMKilled 502",
+        "--component", "checkout-svc",
+        "--severity", "CRITICAL",
+        "--log-file", str(log_file),
+        "--decide", "APPROVE",
+        "--reviewer", "cli-test@nirnay.ops",
+        "--notes", "Verified in CLI test",
+        "--out", str(out_dir),
+        "--json",
+    ])
+    assert rc == 0
+    assert any(p.name.endswith("_approval_package.json") for p in out_dir.iterdir())
+    assert any(p.name.endswith("_reasoning_trace.json") for p in out_dir.iterdir())
+
+    # 3. Sample bundle run + generic webhook JSON adaptation
+    sample_dir = tmp_path / "sample_out"
+    assert cli_main(["run", "--sample", "BUNDLE-001", "--out", str(sample_dir), "--quiet"]) == 0
+    pkg_json = json.loads((sample_dir / "BUNDLE-001_approval_package.json").read_text(encoding="utf-8"))
+    assert pkg_json["remediation"]["applied"] is False
+
+    wrapped = parse_raw_input('{"service": "billing-api", "message": "HTTP 429 rate limit exceeded"}', severity="HIGH")
+    assert wrapped["alerts"][0]["component"] == "billing-api"
+    bundle_from_fn, src_id = build_input_bundle(sample_id="BUNDLE-004")
+    assert src_id == "BUNDLE-004" and len(bundle_from_fn["alerts"]) >= 1
+
+
+def test_spa_deep_link_refresh_and_api_404() -> None:
+    from pathlib import Path
+    dist_index = Path("frontend/dist/index.html")
+    if not dist_index.exists():
+        return
+    for route in ["/ops/overview", "/ops/inbox", "/ops/investigation/INC-2027-001", "/ops/history"]:
+        res = client.get(route)
+        assert res.status_code == 200
+        assert res.headers.get("cache-control") == "no-cache"
+        assert '<div id="root"></div>' in res.text
+    assert client.get("/api/nonexistent").status_code == 404
+    assert client.get("/api").status_code == 404
+
+
+

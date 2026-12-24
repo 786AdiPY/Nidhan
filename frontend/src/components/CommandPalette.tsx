@@ -101,11 +101,11 @@ export function CommandPalette({
       {
         id: "mode-testing",
         group: "Experiences",
-        label: "Testing & Evaluation Workspace",
-        sublabel: "Run curated bundles, upload JSON, compare ground truth",
+        label: "Test & Eval (Investigation)",
+        sublabel: "Open Investigation page to upload JSON or run sample bundles",
         icon: <FlaskConical className="w-4 h-4 text-accent" />,
         action: () => {
-          onNavigate("testing");
+          onNavigate("agent_ops", "investigation");
           onClose();
         },
       },
