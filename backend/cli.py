@@ -1478,7 +1478,8 @@ def _build_result(inc: IncidentRecord, llm: dict[str, Any], *, lead_only: bool, 
             "engine_wall_clock_ms": m.wall_clock_ms if m else None,
             "cli_elapsed_s": round(elapsed_s, 2),
         },
-        "incident_report": build_incident_report(inc),
+        "incident_report": (rep_full := build_incident_report(inc)),
+        "remediation": rep_full.get("remediation"),
         "decisions": [d.model_dump() for d in inc.decisions],
         "reports": reports,
     }
@@ -1497,7 +1498,7 @@ def _print_result(r: dict[str, Any]) -> None:
     _out(f"{th.c('INVESTIGATION', 'bold')} {th.c(label, tone + ' bold')}  {th.c('/', 'dim')}  {th.c(r['incident_id'], 'soft')}")
     _out("")
     for line in render_text(rep, width=min(100, shutil.get_terminal_size((100, 20)).columns - 2)).split("\n")[2:]:
-        if line[:2] in {"1.", "2.", "3.", "4."}:
+        if line[:2] in {"1.", "2.", "3.", "4.", "5."}:
             _out(th.c(line, "accent bold"))
         else:
             _out(re.sub(r"\bEV-\d+\b", lambda m: th.c(m.group(0), "cyan"), line))
@@ -1552,6 +1553,9 @@ def _print_summary(r: dict[str, Any]) -> None:
     row("Confidence", f"{conf}%" + (f" ({level})" if level else ""))
     row("Status", f"{label}  ·  {det['severity']}  ·  {det['failure_domain']}", tone)
     row("Evidence", cites, "cyan")
+    rem = rep.get("remediation")
+    if rem:
+        row("Fix", _clip(f"{rem['title']} ({rem['file']}) - proposed, not applied", 160))
     nxt = re.split(r"(?<=[.)])\s+(?=[A-Z])", rep["investigation"]["next_step"].strip(), maxsplit=1)[0]
     row("Next step", _clip(nxt, 150))
     _out("")

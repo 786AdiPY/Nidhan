@@ -159,6 +159,7 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
       {rep.remediation && (
         <Block n={5} title="Proposed remediation (not applied)">
           <p className="text-ink">{rep.remediation.title}</p>
+          <p>{rep.remediation.change}</p>
           <p className="font-mono text-xs"><span className="text-mute-2">File </span>{rep.remediation.file}</p>
           {rep.remediation.patch.length > 0 && (
             <pre className="overflow-x-auto rounded-lg panel-inset p-3 font-mono text-xs leading-relaxed">{rep.remediation.patch.join("\n")}</pre>
@@ -168,6 +169,11 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
           <Bullets label="Validation" items={rep.remediation.validation} />
           <Bullets label="Rollback" items={rep.remediation.rollback} />
           <p className="font-mono text-xs"><span className="text-mute-2">Approval status </span>{rep.remediation.approval_status} · a human must approve; nothing is applied automatically</p>
+        </Block>
+      )}
+      {!rep.remediation && (
+        <Block n={5} title="Proposed remediation (not applied)">
+          <p>None proposed: the root cause is not established well enough to suggest a safe change.</p>
         </Block>
       )}
     </article>

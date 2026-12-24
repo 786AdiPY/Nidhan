@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import time
 from typing import Any, Callable
 
@@ -65,6 +67,36 @@ class ReadOnlyToolkit:
         self.total_redactions = 0
         self.redacted_types: list[str] = []
         self.injection_details: list[dict[str, Any]] = []
+
+    def _bundle_components(self) -> set[str]:
+        b = self.bundle
+        names: set[str] = set()
+        for a in b.get("alerts") or []:
+            names.add(str(a.get("component", "")))
+        for d in [*((b.get("metadata") or {}).get("dependencies") or []), *(b.get("dependencies") or [])]:
+            if isinstance(d, dict):
+                names.update({str(d.get("upstream", "")), str(d.get("downstream", ""))})
+        for src in ("logs", "metrics"):
+            for r in b.get(src) or []:
+                if isinstance(r, dict):
+                    names.add(str(r.get("component", "")))
+        for r in b.get("execution_history") or []:
+            if isinstance(r, dict):
+                names.update({str(r.get(k, "")) for k in ("job", "job_name", "component", "dag_id", "task", "pipeline")})
+        return {n.strip().lower() for n in names if n and len(n.strip()) > 2 and n.strip().lower() not in {"unknown", "none"}}
+
+    def _memory_relevant(self, prior_title: str, prior_text: str) -> bool:
+        """Memory is only a hint, and only when it is about the same system: it must name one of this incident's
+        components. Earlier runs of this same incident (same or near-identical title) are never recalled."""
+        this = str(self.bundle.get("title", "")).strip().lower()
+        other = str(prior_title or "").strip().lower()
+        if other == this:
+            return False
+        a, b = set(re.findall(r"[a-z0-9_]{3,}", this)), set(re.findall(r"[a-z0-9_]{3,}", other))
+        if a and b and len(a & b) / len(a | b) >= 0.7:
+            return False
+        hay = f"{prior_title} {prior_text}".lower()
+        return any(re.search(rf"(?<![a-z0-9_]){re.escape(c)}(?![a-z0-9_])", hay) for c in self._bundle_components())
 
     def _next_ev_id(self) -> str:
         self._ev_counter += 1
@@ -525,8 +557,8 @@ class ReadOnlyToolkit:
             for prior in self.prior_incidents:
                 if prior.get("incident_id") == self.bundle.get("incident_id"):
                     continue
-                if str(prior.get("title", "")).strip().lower() == str(self.bundle.get("title", "")).strip().lower():
-                    continue  # an earlier run of this very incident is not independent evidence
+                if not self._memory_relevant(str(prior.get("title", "")), f"{prior.get('root_cause_summary', '')} {prior.get('first_affected_component', '')}"):
+                    continue  # unrelated system, or an earlier run of this very incident
                 haystack = f"{prior.get('title', '')} {prior.get('failure_class_name', '')} {prior.get('root_cause_summary', '')} {prior.get('first_affected_component', '')}".lower()
                 overlap = sum(1 for term in query_terms if len(term) > 3 and term in haystack)
                 if overlap > 0:
@@ -716,8 +748,11 @@ class ReadOnlyToolkit:
             items = []
             this_title = str(self.bundle.get("title", "")).strip().lower()
             for rec in results:
-                if str(rec.get("title", "")).strip().lower() == this_title:
-                    continue  # earlier run of this very incident
+                if not self._memory_relevant(
+                    str(rec.get("title", "")),
+                    f"{rec.get('root_cause_component', '')} {rec.get('first_affected_component', '')} {rec.get('root_cause_summary', '')}",
+                ):
+                    continue  # unrelated system, or an earlier run of this very incident
                 items.append(
                     _make_extra_ev(
                         source_type="prior_incident",

@@ -85,8 +85,10 @@ def render_report_pdf(inc: IncidentRecord) -> bytes:
     story.append(Paragraph(f"<b>Next step:</b> {_t(iv['next_step'])}", body))
 
     rem = rep.get("remediation")
+    if not rem:
+        story += [P("5. Proposed remediation (NOT applied)", h2), P("None proposed: the root cause is not established well enough to suggest a safe change.")]
     if rem:
-        block: list = [P("Proposed remediation (NOT applied)", h2), P(rem["title"]), P(f"File / resource: {rem['file']}", small)]
+        block: list = [P("5. Proposed remediation (NOT applied)", h2), P(rem["title"]), P(_t(rem["change"])), P(f"File / resource: {rem['file']}", small)]
         if rem["patch"]:
             block += [P("Proposed patch", label), Preformatted("\n".join(_t(x) for x in rem["patch"]).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">"), mono)]
         for lab, key in (("Data reload", "data_reload"), ("Risk", "risks"), ("Validation", "validation"), ("Rollback", "rollback")):

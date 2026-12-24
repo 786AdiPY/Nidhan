@@ -117,3 +117,44 @@ def test_quota_and_bad_key_messages_are_plain_language(monkeypatch):
         monkeypatch.setattr("urllib.request.urlopen", boom(code, body))
         L.call_llm_json_detailed(PlatformConfig(engine_mode="gemini_agentic"), "x", {})
         assert needle in L.last_llm_error() and "FAKE-KEY" not in L.last_llm_error()
+
+
+def test_code_errors_do_not_demand_metrics():
+    from types import SimpleNamespace
+    from backend.orchestrator.engine import _evidence_profile, _PROFILE_PILLARS
+
+    lead = SimpleNamespace(title="stg_billing fails with TypeError", description="amount arrives as a string", requires_verification=False)
+    prof = _evidence_profile(SimpleNamespace(class_id="generic_fallback"), lead)
+    assert prof == "code"
+    asks = " ".join(ask for _, ask in _PROFILE_PILLARS[prof]).lower()
+    assert "latency" not in asks and "metric" not in asks
+
+
+def test_memory_recall_needs_a_shared_component_and_skips_self():
+    from backend.models import PlatformConfig
+    from backend.orchestrator.tools import ReadOnlyToolkit
+
+    bundle = {"title": "billing_daily build failed", "alerts": [{"component": "billing_daily"}],
+              "metadata": {"dependencies": [{"upstream": "stg_billing", "downstream": "billing_daily"}]}}
+    tk = ReadOnlyToolkit(bundle, [], PlatformConfig())
+    assert not tk._memory_relevant("mart_marketing partition missing", "ingest_ads late")
+    assert not tk._memory_relevant("billing_daily build failed", "stg_billing")
+    assert tk._memory_relevant("Old stg_billing cast error", "stg_billing type change")
+
+
+def test_one_blast_radius_everywhere():
+    from backend.models import RootCauseAnalysis, DependencyTrace
+    from backend.orchestrator.engine import AgentOrchestrator
+    from types import SimpleNamespace
+
+    deps = [{"upstream": "a", "downstream": "b"}, {"upstream": "b", "downstream": "c"}]
+    rca = RootCauseAnalysis(summary_one_liner="", symptom_description="", root_cause_description="", symptom_vs_cause_separation="",
+                            first_affected_component="b", root_cause_component="a", failure_class_id="x", failure_class_name="x",
+                            confidence=0.7, uncertainty_level="MODERATE_CONFIDENCE", evidence_coverage=0.6, blast_radius_components=["z"],
+                            dependency_trace=DependencyTrace(upstream_components=[], downstream_components=[], causal_paths=[], blast_radius_count=9))
+    inc = SimpleNamespace(first_affected_component="b", severity_factors={"downstream_spread_count": 5},
+                          severity_justification="SLA breach: 0; Downstream spread: 5 component(s).")
+    AgentOrchestrator._finalize_blast_radius(inc, rca, deps)
+    assert rca.blast_radius_components == ["b", "c"]
+    assert rca.dependency_trace.blast_radius_count == 2 and inc.severity_factors["downstream_spread_count"] == 2
+    assert "Downstream spread: 2" in inc.severity_justification

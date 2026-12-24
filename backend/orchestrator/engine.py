@@ -61,6 +61,42 @@ def _is_credential(h: Any) -> bool:
     return bool(h is not None and h.requires_verification and _CRED_RE.search(f"{h.title} {h.description}"))
 
 
+_CODE_ERR_RE = re.compile(
+    r"type ?error|typeerror|exception|traceback|cannot cast|could not convert|invalid literal|syntax|keyerror|"
+    r"attributeerror|null ?pointer|division by zero|zero_divide|schema|column|data ?type|parse error|parsing|"
+    r"not a number|cast|string amount|unexpected type",
+    re.I,
+)
+_DATA_RE = re.compile(r"row count|rows_loaded|missing rows|dropped|duplicate|stale|freshness|below|above|mismatch|silent|ledger|timezone", re.I)
+
+
+def _evidence_profile(playbook: Any, lead: Any) -> str:
+    """Which kinds of evidence this failure could actually produce, so the verifier never demands the impossible
+    (e.g. latency metrics for a type error)."""
+    if lead is not None and _is_credential(lead):
+        return "credential"
+    text = f"{getattr(lead, 'title', '')} {getattr(lead, 'description', '')}" if lead is not None else ""
+    cid = getattr(playbook, "class_id", "")
+    if cid in {"schema_contract_changes", "sql_transformation_errors", "framework_application_defects"} or _CODE_ERR_RE.search(text):
+        return "code"
+    if cid == "data_quality_source_conditions" or _DATA_RE.search(text):
+        return "data"
+    return "runtime"
+
+
+# profile -> evidence pillars it needs (each pillar is satisfied by any one of its source types) + what to ask for
+_PROFILE_PILLARS: dict[str, list[tuple[set[str], str]]] = {  # empty ask = optional
+    "credential": [({"logs"}, "Authentication/error logs from the failing component around the failure window")],
+    "code": [({"logs"}, "The error log or stack trace from the failing step")],
+    "data": [({"metrics", "metadata", "source_data"}, "Row counts or data-quality metrics for the affected table vs its baseline")],
+    "runtime": [
+        ({"logs"}, "Error/execution logs from the failing component around the failure window"),
+        ({"metrics"}, "Resource or latency metrics for the failing component vs baseline"),
+        ({"metadata"}, ""),  # counts toward coverage, but its absence is not reported as a gap
+    ],
+}
+
+
 def _pb_label(playbook: Any) -> str:
     """Never leak the generic fallback template name into user-facing text."""
     return "an unclassified failure" if getattr(playbook, "is_fallback", False) else playbook.name
@@ -672,6 +708,7 @@ class AgentOrchestrator:
                 rejected_uncited_claims_count=len(rejected_claims),
                 human_gate_enforced=True,
             )
+            self._finalize_blast_radius(incident, rca, deps)
             incident.rca = rca
             incident.remediation = remediation
             incident.metrics = metrics
@@ -1254,6 +1291,7 @@ class AgentOrchestrator:
                 if isinstance(llm_rr.get("remediation"), dict):
                     llm_rem_patch = llm_rr["remediation"]
 
+        self._finalize_blast_radius(incident, rca, deps)
         incident.rca = rca
         live_h = [h for h in incident.hypotheses if h.status != "REFUTED"]
         if live_h:  # the headline hypothesis and the RCA must quote the same confidence
@@ -1307,6 +1345,7 @@ class AgentOrchestrator:
             remediation.status = "PROPOSED_NOT_APPLIED"
             remediation.applied = False
         incident.remediation = remediation
+        playbook = self._reclassify_from_diagnosis(incident, rca, remediation, playbook, llm_diagnosis=used_llm_rca)
         self._emit_audit(
             incident.incident_id,
             actor="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
@@ -1604,6 +1643,59 @@ class AgentOrchestrator:
         if not has_sla and not sev_high and not err_logs and not failed_runs and all("resolved" in str(a.get("message", "")).lower() or "transient" in str(a.get("message", "")).lower() for a in alerts):
             return True
         return False
+
+    @staticmethod
+    def _finalize_blast_radius(incident: IncidentRecord, rca: RootCauseAnalysis, deps: list[dict[str, Any]]) -> None:
+        """One blast-radius number everywhere: everything downstream of the root cause (plus where it surfaced).
+        Header (severity), RCA, dependency trace and report all read this same list."""
+        root = rca.root_cause_component
+        sym0 = rca.first_affected_component or incident.first_affected_component
+        blast = [c for c in (_downstream_of(deps, root) or _downstream_of(deps, sym0)) if c and c != root]
+        sym = rca.first_affected_component or incident.first_affected_component
+        if sym and sym != root and sym != "unknown" and sym not in blast:
+            blast.insert(0, sym)
+        rca.blast_radius_components = blast
+        if rca.dependency_trace is not None:
+            rca.dependency_trace.blast_radius_count = len(blast)
+            rca.dependency_trace.downstream_components = list(blast)
+        incident.severity_factors = {**incident.severity_factors, "downstream_spread_count": len(blast)}
+        incident.severity_justification = re.sub(
+            r"Downstream spread: \d+", f"Downstream spread: {len(blast)}", incident.severity_justification
+        )
+
+    def _reclassify_from_diagnosis(self, incident: IncidentRecord, rca: RootCauseAnalysis, remediation: Any, playbook: Any, *, llm_diagnosis: bool = False) -> Any:
+        """The failure class describes the ROOT CAUSE, not the alert. Detection only saw the symptom, so once the
+        diagnosis exists, re-score the classes against it and keep whichever describes the cause best."""
+        live = [h for h in incident.hypotheses if h.status != "REFUTED"]
+        lead = max(live or incident.hypotheses, key=lambda h: h.confidence, default=None)
+        corpus = " ".join(
+            [
+                rca.root_cause_description,
+                rca.summary_one_liner,
+                lead.title if lead else "",
+                lead.description if lead else "",
+                getattr(remediation, "title", "") or "",
+                getattr(remediation, "minimal_change_description", "") or "",
+            ]
+        )
+        if rca.uncertainty_level == "LOW_CONFIDENCE_UNCERTAIN" or not rca.is_real_incident:
+            return playbook  # no established cause to classify; "unclassified" is the honest answer
+        _, _, scores = self.registry.classify_text(corpus)
+        if not scores:
+            return playbook
+        best_id = max(scores, key=lambda k: scores[k])
+        current = scores.get(playbook.class_id, 0)
+        # switch when the current class is the generic fallback, or when another class clearly fits the cause better
+        from_generic = getattr(playbook, "is_fallback", False) and scores[best_id] >= 2
+        # replacing one specific class with another only on a model-written diagnosis that clearly fits better
+        better_fit = llm_diagnosis and scores[best_id] >= current + 2
+        if from_generic or better_fit:
+            new_pb = self.registry.get(best_id)
+            if new_pb.class_id == best_id and new_pb.class_id != playbook.class_id:
+                playbook = new_pb
+        incident.failure_class_id = rca.failure_class_id = playbook.class_id
+        incident.failure_class_name = rca.failure_class_name = playbook.name
+        return playbook
 
     @staticmethod
     def _assess_severity(
@@ -2066,27 +2158,25 @@ class AgentOrchestrator:
     ) -> tuple[float, ConfidenceBreakdown, float, int, list[str], bool]:
         """Verifier evaluates evidence coverage, conflicts, applies explicit confidence formula, and decides whether to loop."""
         source_types_present = {e.source_type for e in evidence if not e.prompt_injection_detected}
-        credential_case = bool(hypotheses and _is_credential(hypotheses[0]))
-        # Credential/auth failures are diagnosed from logs + the secret/rotation record; latency metrics and
-        # pipeline-run metadata are not evidence they could ever produce, so they are not reported as "missing".
-        expected_pillars = {"logs"} if credential_case else {"logs", "metrics", "metadata"}
+        profile = _evidence_profile(playbook, hypotheses[0] if hypotheses else None)
+        pillars = _PROFILE_PILLARS[profile]
         causal_pillars = {"git_diff", "config", "cloud_status", "source_data"}
 
-        pillar_hits = len(expected_pillars & source_types_present)
+        pillar_hits = sum(1 for types, _ in pillars if types & source_types_present)
         has_causal_pillar = bool(causal_pillars & source_types_present)
         has_lineage = "lineage" in source_types_present
 
-        total_expected = 3.0 if credential_case else 5.0  # logs[, metrics, metadata], causal_change/source, lineage
+        total_expected = float(len(pillars) + 2)  # profile pillars + causal change/source + lineage
         achieved = pillar_hits + (1.0 if has_causal_pillar else 0.0) + (1.0 if has_lineage else 0.0)
         coverage = round(min(1.0, achieved / total_expected), 2)
 
-        missing: list[str] = []
-        if "logs" not in source_types_present:
-            missing.append("Missing component error/execution logs around failure window")
-        if "metrics" not in source_types_present and not credential_case:
-            missing.append("Missing resource or latency metric series vs baseline")
+        missing: list[str] = [f"Missing: {ask}" for types, ask in pillars if ask and not types & source_types_present]
         if not has_causal_pillar:
-            missing.append("Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger")
+            missing.append(
+                "Missing: the code/config change or source-data sample behind the failing step"
+                if profile in {"code", "data"}
+                else "Missing recent Git diff, configuration history, cloud/IAM events, or source data samples to explain trigger"
+            )
         if not has_lineage:
             missing.append("Missing upstream/downstream dependency lineage metadata")
 

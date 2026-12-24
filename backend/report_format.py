@@ -269,8 +269,11 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
         out += [wrap(f"- {m}", "     ") for m in iv["missing_evidence"]]
     out.append(wrap(f"Next step: {iv['next_step']}", "   "))
     rem = report.get("remediation")
+    out += ["", "5. PROPOSED REMEDIATION (NOT APPLIED)"]
+    if not rem:
+        out.append("   None proposed: the root cause is not established well enough to suggest a safe change.")
     if rem:
-        out += ["", "PROPOSED REMEDIATION (NOT APPLIED)", wrap(f"{rem['title']}", "   "), f"   File/resource: {rem['file']}"]
+        out += [wrap(f"Fix: {rem['title']}", "   "), wrap(f"Change: {rem['change']}", "   "), f"   File/resource: {rem['file']}"]
         if rem["patch"]:
             out.append("   Proposed patch:")
             out += [f"     {ln}" for ln in rem["patch"]]

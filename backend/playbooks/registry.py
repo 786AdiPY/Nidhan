@@ -41,7 +41,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Schema or Data-Contract Changes",
         description="Column drops/renames, incompatible type changes, breaking Protobuf/Avro/JSON contract migrations.",
         version="1.1.0",
-        signal_keywords=["schema", "column", "contract", "type mismatch", "missing field", "unknown field", "cannot cast", "dbt", "migration", "alter table", "breaking change", "avro", "parquet"],
+        signal_keywords=["schema", "column", "contract", "type mismatch", "missing field", "unknown field", "cannot cast", "dbt", "migration", "alter table", "breaking change", "avro", "parquet", "type error", "data type", "dtype", "format change", "changed format", "new format", "string amount"],
         preferred_tools=["query_logs", "read_git_diff", "inspect_pipeline_metadata", "trace_lineage", "inspect_source_data", "fetch_metrics"],
         diagnostic_checks=[
             "Identify schema mismatch or missing column in consumer logs",
@@ -68,7 +68,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="SQL or Transformation Errors",
         description="Division by zero, null propagation, faulty join cardinality, window function bugs, or duplicate primary keys.",
         version="1.1.0",
-        signal_keywords=["sql", "division by zero", "null", "duplicate key", "unique constraint", "join", "syntax", "aggregation", "transform", "dbt", "merge", "cardinality", "zero_divide"],
+        signal_keywords=["sql", "division by zero", "null", "duplicate key", "unique constraint", "join", "syntax", "aggregation", "transform", "dbt", "merge", "cardinality", "zero_divide", "fan-out", "fanout", "join expansion", "join explosion", "many-to-many", "idempotent"],
         preferred_tools=["query_logs", "read_git_diff", "inspect_pipeline_metadata", "inspect_source_data", "trace_lineage"],
         diagnostic_checks=[
             "Locate failing SQL/transformation statement and error trace",
@@ -203,7 +203,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Data-Quality or Unexpected Source-Data Conditions",
         description="Null spikes, anomalous row counts, late-arriving partitions, duplicate events, encoding issues, or freshness SLA misses.",
         version="1.1.0",
-        signal_keywords=["freshness", "stale", "row count", "null rate", "anomalous", "duplicate", "corrupt", "encoding", "utf-8", "empty partition", "data quality", "completeness", "sla", "below", "baseline", "rows_loaded", "missing rows", "dropped rows", "timezone", "serialize", "silent"],
+        signal_keywords=["freshness", "stale", "row count", "null rate", "anomalous", "duplicate", "corrupt", "encoding", "utf-8", "empty partition", "data quality", "completeness", "sla", "below", "baseline", "rows_loaded", "missing rows", "dropped rows", "timezone", "serialize", "silent", "partition missing", "missing partition", "late data"],
         preferred_tools=["inspect_source_data", "fetch_metrics", "inspect_pipeline_metadata", "query_logs", "trace_lineage"],
         diagnostic_checks=[
             "Compare source row counts, null ratios, and partition timestamps against baseline",
