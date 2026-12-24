@@ -403,9 +403,16 @@ def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, 
                 continue
             raise
         except Exception as exc:
+            entry["seconds"] = round(_time.perf_counter() - t0, 2)
+            reason = getattr(exc, "reason", exc)
+            if isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError) or "timed out" in str(exc).lower():
+                _LAST_ERROR["message"] = "The provider took too long to answer (timed out). It is probably busy; try again in a minute."
+                entry["outcome"] = "timeout"
+                if attempt == 0 and not os.getenv("NIRNAY_LLM_NO_RETRY"):
+                    continue  # slow responses are usually transient: retry once straight away
+                raise
             _LAST_ERROR["message"] = "Could not reach the provider (network error). Check your internet connection and try again."
             entry["outcome"] = "network error"
-            entry["seconds"] = round(_time.perf_counter() - t0, 2)
             raise
     raise RuntimeError("unreachable")
 

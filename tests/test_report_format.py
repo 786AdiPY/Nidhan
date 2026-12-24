@@ -158,3 +158,20 @@ def test_one_blast_radius_everywhere():
     assert rca.blast_radius_components == ["b", "c"]
     assert rca.dependency_trace.blast_radius_count == 2 and inc.severity_factors["downstream_spread_count"] == 2
     assert "Downstream spread: 2" in inc.severity_justification
+
+
+def test_timeout_is_reported_as_slow_provider_not_network(monkeypatch):
+    import urllib.request
+    from backend.orchestrator import llm_client as L
+
+    def slow(*a, **k):
+        raise TimeoutError("The read operation timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", slow)
+    req = urllib.request.Request("https://example.invalid/v1beta/models/m:generateContent", data=b"{}")
+    try:
+        L._post_json(req, timeout=0.1)
+    except Exception:
+        pass
+    assert "took too long" in L.last_llm_error()
+    assert L.pop_llm_call_log()[-1]["outcome"] == "timeout"
