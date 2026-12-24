@@ -1,0 +1,721 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "INC-20261224-5CBD75",
+  "generated_at": "2026-12-24T09:13:31.450697Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "INC-20261224-5CBD75",
+    "title": "Duplicate orders in fct_orders",
+    "severity": "SEV1",
+    "failure_class": "SQL or Transformation Errors",
+    "what_broke": "[fct_orders] uniqueness test failed: 41200 duplicate order_id",
+    "first_affected_component": "load_orders",
+    "why_it_broke": "Likely hypothesis, not yet verified: Plain INSERT retry duplication caused duplicate rows when try=1 committed 41200 rows at 03:09:58Z (EV-002) before timing out and triggering try=2, which inserted the same 41200 rows due to switching from MERGE to plain INSERT in load_orders.py (EV-006).",
+    "what_to_change": "Revert the plain INSERT statement back to MERGE to ensure idempotency on retries.",
+    "change_applied": false,
+    "confidence": 0.69,
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "missing_evidence": [
+      "To verify: Rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward."
+    ],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 0
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 1,
+    "is_real_incident": true,
+    "severity": "SEV1",
+    "severity_justification": "Business impact: Localized (internal pipeline/serving); SLA breach: 1 breached; Downstream spread: 3 dependent component(s). LLM assessment (SEV2): Duplicate primary keys detected in fct_orders affecting down-stream revenue dashboards with an active SLA breach.",
+    "failure_class_id": "sql_transformation_errors",
+    "failure_class_name": "SQL or Transformation Errors",
+    "classification_confidence": 0.85,
+    "first_affected_component": "load_orders"
+  },
+  "rca": {
+    "summary_one_liner": "Duplicate orders created in fct_orders due to plain INSERT retry duplication after a timeout in load_orders.",
+    "is_real_incident": true,
+    "symptom_description": "[fct_orders] uniqueness test failed: 41200 duplicate order_id",
+    "root_cause_description": "Likely hypothesis, not yet verified: Plain INSERT retry duplication caused duplicate rows when try=1 committed 41200 rows at 03:09:58Z (EV-002) before timing out and triggering try=2, which inserted the same 41200 rows due to switching from MERGE to plain INSERT in load_orders.py (EV-006).",
+    "symptom_vs_cause_separation": "SYMPTOM (fct_orders): [fct_orders] uniqueness test failed: 41200 duplicate order_id | ROOT CAUSE (load_orders): Leading hypothesis (not yet verified): Plain INSERT Retry Duplication. Observed: Git diff in load_orders.py switched MERGE to plain INSERT and added retries=2 (EV-006); load_orders try=1 committed 41200 rows at 03:09:58Z (EV-002); load_orders try=1 was killed due to execution_timeout 600s exceeded (EV-003). Not yet verified: Rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward..",
+    "first_affected_component": "load_orders",
+    "root_cause_component": "load_orders",
+    "failure_class_id": "sql_transformation_errors",
+    "failure_class_name": "SQL or Transformation Errors",
+    "confidence": 0.69,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.333,
+      "evidence_coverage_term": 0.36,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.0,
+      "cap_applied": null,
+      "final_confidence": 0.69
+    },
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "evidence_coverage": 0.8,
+    "conflicting_evidence_count": 0,
+    "missing_evidence": [
+      "To verify: Rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward."
+    ],
+    "uncertainty_rationale": "To verify: Confirm whether rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward, and check the exact row counts before and after the retry.",
+    "escalation_recommended": false,
+    "blast_radius_components": [
+      "stg_orders",
+      "fct_orders",
+      "revenue_dashboard"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "load_orders",
+        "stg_orders"
+      ],
+      "downstream_components": [
+        "fct_orders",
+        "revenue_dashboard"
+      ],
+      "causal_paths": [
+        [
+          "load_orders",
+          "fct_orders",
+          "revenue_dashboard"
+        ]
+      ],
+      "blast_radius_count": 2
+    },
+    "claim_checks": [
+      {
+        "claim": "Git diff in load_orders.py switched MERGE to plain INSERT and added retries=2",
+        "cited_evidence_ids": [
+          "EV-006"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 7/9 supporting token matches."
+      },
+      {
+        "claim": "load_orders try=1 committed 41200 rows at 03:09:58Z",
+        "cited_evidence_ids": [
+          "EV-002"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 5/6 supporting token matches."
+      },
+      {
+        "claim": "load_orders try=1 was killed due to execution_timeout 600s exceeded",
+        "cited_evidence_ids": [
+          "EV-003"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 6/8 supporting token matches."
+      },
+      {
+        "claim": "load_orders try=2 inserted batch and succeeded with 41200 rows",
+        "cited_evidence_ids": [
+          "EV-005"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 4/7 supporting token matches."
+      },
+      {
+        "claim": "fct_orders recorded 41200 duplicate keys",
+        "cited_evidence_ids": [
+          "EV-010"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 4/5 supporting token matches."
+      }
+    ],
+    "rejected_uncited_claims": [],
+    "causal_nodes": [
+      {
+        "node_id": "stg_orders",
+        "label": "stg_orders",
+        "component_type": "pipeline",
+        "role": "INTERMEDIATE",
+        "status": "degraded",
+        "timestamp": "2026-12-24T09:13:18.999314Z",
+        "evidence_ids": [
+          "EV-007"
+        ],
+        "details": "Data platform dependency lineage (3 edges)"
+      },
+      {
+        "node_id": "load_orders",
+        "label": "load_orders",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "root_fault",
+        "timestamp": "2026-12-21T03:00:05Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-002",
+          "EV-003",
+          "EV-004"
+        ],
+        "details": "[INFO] load_orders: try=1 inserting batch 2026-12-20"
+      },
+      {
+        "node_id": "fct_orders",
+        "label": "fct_orders",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": "2026-12-21T04:10:00Z",
+        "evidence_ids": [
+          "EV-010"
+        ],
+        "details": "Metric duplicate_keys on fct_orders"
+      },
+      {
+        "node_id": "revenue_dashboard",
+        "label": "revenue_dashboard",
+        "component_type": "pipeline",
+        "role": "AFFECTED_DOWNSTREAM",
+        "status": "impacted",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Downstream dependency in lineage graph"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "stg_orders",
+        "target": "load_orders",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-007"
+        ]
+      },
+      {
+        "source": "load_orders",
+        "target": "fct_orders",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-001",
+          "EV-007"
+        ]
+      },
+      {
+        "source": "fct_orders",
+        "target": "revenue_dashboard",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-010",
+          "EV-007"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'load_orders' had not occurred before 2026-12-21T04:10:00Z?",
+      "simulated_outcome": "Analytical simulation indicates downstream cascade across 3 component(s) (stg_orders, fct_orders, revenue_dashboard) would likely not have breached SLAs, assuming normal baseline traffic and no concurrent faults.",
+      "prevented_components": [
+        "stg_orders",
+        "fct_orders",
+        "revenue_dashboard"
+      ],
+      "remaining_risks": [
+        "Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."
+      ],
+      "confidence_note": "Simulated at confidence=0.69; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "code_change",
+    "title": "Revert plain INSERT to MERGE and clean up duplicate orders",
+    "target_repository_or_system": "repo",
+    "target_file_or_resource": "dags/load_orders.py",
+    "minimal_change_description": "Revert the plain INSERT statement back to MERGE to ensure idempotency on retries.",
+    "proposed_diff": "- INSERT INTO fct_orders SELECT * FROM stg_orders\n+ MERGE INTO fct_orders USING stg_orders ON order_id",
+    "impacted_components": [
+      "stg_orders",
+      "fct_orders",
+      "revenue_dashboard"
+    ],
+    "risks": [
+      "Potential performance impact of MERGE vs INSERT if not indexed properly",
+      "Duplicate records currently in fct_orders need to be manually or programmatically purged"
+    ],
+    "validation_steps": [
+      "Run dbt test or uniqueness uniqueness tests on fct_orders",
+      "Verify row count matches expected staging count without duplicates"
+    ],
+    "rollback_considerations": [
+      "Keep a backup or staging table snapshot before deleting duplicate rows in fct_orders"
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-005"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/load_orders#1",
+      "source_locator": {
+        "file": "logs/scheduler.log",
+        "line_start": 1,
+        "line_end": 1
+      },
+      "timestamp": "2026-12-21T03:00:05Z",
+      "title": "[INFO] load_orders: try=1 inserting batch 2026-12-20",
+      "content": "try=1 inserting batch 2026-12-20",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.55,
+      "sha256_prefix": "85e08a7f02fa",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "logs",
+      "source_ref": "logs/load_orders#2",
+      "source_locator": {
+        "file": "logs/scheduler.log",
+        "line_start": 2,
+        "line_end": 2
+      },
+      "timestamp": "2026-12-21T03:09:58Z",
+      "title": "[INFO] load_orders: try=1 committed 41200 rows",
+      "content": "try=1 committed 41200 rows",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.55,
+      "sha256_prefix": "d6e045396fce",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "logs",
+      "source_ref": "logs/load_orders#3",
+      "source_locator": {
+        "file": "logs/scheduler.log",
+        "line_start": 3,
+        "line_end": 3
+      },
+      "timestamp": "2026-12-21T03:10:00Z",
+      "title": "[ERROR] load_orders: try=1 killed: execution_timeout 600s exceeded",
+      "content": "try=1 killed: execution_timeout 600s exceeded",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.92,
+      "sha256_prefix": "2be43a897421",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "logs",
+      "source_ref": "logs/load_orders#4",
+      "source_locator": {
+        "file": "logs/scheduler.log",
+        "line_start": 4,
+        "line_end": 4
+      },
+      "timestamp": "2026-12-21T03:15:00Z",
+      "title": "[INFO] load_orders: try=2 inserting batch 2026-12-20",
+      "content": "try=2 inserting batch 2026-12-20",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.55,
+      "sha256_prefix": "a556ce04ceda",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "logs",
+      "source_ref": "logs/load_orders#5",
+      "source_locator": {
+        "file": "logs/scheduler.log",
+        "line_start": 5,
+        "line_end": 5
+      },
+      "timestamp": "2026-12-21T03:21:10Z",
+      "title": "[INFO] load_orders: try=2 success 41200 rows",
+      "content": "try=2 success 41200 rows",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.55,
+      "sha256_prefix": "dfddcebcdbe1",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "git_diff",
+      "source_ref": "git/repo/dags/load_orders.py@commit-1",
+      "source_locator": {
+        "source_ref": "git/repo/dags/load_orders.py@commit-1"
+      },
+      "timestamp": "2026-12-20T14:00:00Z",
+      "title": "Git change commit-1 in dags/load_orders.py: switch MERGE to plain INSERT, add retries",
+      "content": "Commit commit-1 by unknown on repo/dags/load_orders.py: switch MERGE to plain INSERT, add retries\n- MERGE INTO fct_orders USING stg_orders ON order_id\n+ INSERT INTO fct_orders SELECT * FROM stg_orders\n- retries=0\n+ retries=2",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.91,
+      "sha256_prefix": "0b02ce3b2fc2",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-007",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T09:13:18.999314Z",
+      "title": "Data platform dependency lineage (3 edges)",
+      "content": "stg_orders --[feeds]--> load_orders; load_orders --[feeds]--> fct_orders; fct_orders --[feeds]--> revenue_dashboard",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "stg_orders",
+      "relevance_score": 0.85,
+      "sha256_prefix": "2ce0f2d23c22",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-008",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=1)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.63,
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-091",
+      "source_type": "prior_incident",
+      "source_ref": "memory/INC-2027-1023-1D14",
+      "source_locator": {
+        "source_ref": "memory/INC-2027-1023-1D14"
+      },
+      "timestamp": "2026-12-24T09:12:43.324378Z",
+      "title": "Memory Recall INC-2027-1023-1D14: GCP Cloud SQL Connection Pool Saturation & Billing API 429 Cascade",
+      "content": "RootCause=billing_sync_worker: Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)); EV-002 (Metric act | Fix=Restore 'max_worker_concurrency' in infra/terraform/billing_worker.tfvars from '120' back to last known-good value '8' (cited in EV-005). (conf=77%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.74,
+      "sha256_prefix": "462b7da9ba0a",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-092",
+      "source_type": "prior_incident",
+      "source_ref": "memory/INC-2027-1021-D174",
+      "source_locator": {
+        "source_ref": "memory/INC-2027-1021-D174"
+      },
+      "timestamp": "2026-12-24T09:12:42.010929Z",
+      "title": "Memory Recall INC-2027-1021-D174: Executive Revenue Dashboard Stale After Upstream CDC Schema Change",
+      "content": "RootCause=orders_cdc_ingest: Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v2.avsc: Normalize orders_raw schema: rename currency_code to iso_currency); EV-0 | Fix=Open a PR in data-ingestion-cdc targeting schemas/orders_v2.avsc to revert or make backward-compatible commit a94c21f8 identified in EV-003, then re-run failed downstream DAGs. (conf=85%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.74,
+      "sha256_prefix": "2e8406a6b78b",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-093",
+      "source_type": "prior_incident",
+      "source_ref": "memory/INC-2027-1001-36B6",
+      "source_locator": {
+        "source_ref": "memory/INC-2027-1001-36B6"
+      },
+      "timestamp": "2026-12-24T09:02:19.477394Z",
+      "title": "Memory Recall INC-2027-1001-36B6: GCP Cloud SQL Connection Pool Saturation & Billing API 429 Cascade",
+      "content": "RootCause=billing_sync_worker: Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)); EV-002 (Metric act | Fix=Restore 'max_worker_concurrency' in infra/terraform/billing_worker.tfvars from '120' back to last known-good value '8' (cited in EV-005). (conf=77%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "billing_sync_worker",
+      "relevance_score": 0.74,
+      "sha256_prefix": "462b7da9ba0a",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-009",
+      "source_type": "metrics",
+      "source_ref": "metrics/load_orders/duration_s#1",
+      "source_locator": {
+        "source_ref": "metrics/load_orders/duration_s#1"
+      },
+      "timestamp": "2026-12-21T03:10:00Z",
+      "title": "Metric duration_s on load_orders",
+      "content": "duration_s=600 (baseline=380)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "load_orders",
+      "relevance_score": 0.88,
+      "sha256_prefix": "d4c6e1d5f428",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-010",
+      "source_type": "metrics",
+      "source_ref": "metrics/fct_orders/duplicate_keys#2",
+      "source_locator": {
+        "source_ref": "metrics/fct_orders/duplicate_keys#2"
+      },
+      "timestamp": "2026-12-21T04:10:00Z",
+      "title": "Metric duplicate_keys on fct_orders",
+      "content": "duplicate_keys=41200 (baseline=0)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_orders",
+      "relevance_score": 0.6,
+      "sha256_prefix": "f1173157be25",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Plain INSERT Retry Duplication",
+      "description": "Switching the load logic in load_orders from MERGE to a plain INSERT (EV-006) caused duplicate rows when try=1 committed 41200 rows (EV-002) right before timing out at the 600s execution limit (EV-003, EV-009). The retry mechanism then executed try=2 (EV-004) and successfully inserted another 41200 rows (EV-005), resulting in 41200 duplicate keys in fct_orders (EV-010).",
+      "suspected_component": "load_orders",
+      "failure_class_id": "sql_transformation_errors",
+      "status": "SUPPORTED",
+      "confidence": 0.74,
+      "supporting_evidence_ids": [
+        "EV-002",
+        "EV-003",
+        "EV-004",
+        "EV-005",
+        "EV-006",
+        "EV-009",
+        "EV-010"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Temporal ordering is fully consistent: commit-1 introduced plain INSERT and retries on Dec 20 (EV-006), try=1 committed rows and timed out on Dec 21 at 03:10 (EV-002, EV-003), try=2 re-ran and inserted duplicates at 03:21 (EV-004, EV-005), and uniqueness test failed at 04:10 (ALT-alert.yaml, EV-010).",
+        "Assumes that committing 41200 rows before the timeout preserved those rows despite the subsequent timeout error, causing them to double upon retry."
+      ],
+      "verifier_notes": [
+        "Consistent with the retrieved evidence but NOT verified: Rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward."
+      ],
+      "created_at_loop": 2,
+      "observed_facts": [
+        "Git diff in load_orders.py switched MERGE to plain INSERT and added retries=2 (EV-006)",
+        "load_orders try=1 committed 41200 rows at 03:09:58Z (EV-002)",
+        "load_orders try=1 was killed due to execution_timeout 600s exceeded (EV-003)",
+        "load_orders try=2 inserted batch and succeeded with 41200 rows (EV-005)",
+        "fct_orders recorded 41200 duplicate keys (EV-010)"
+      ],
+      "unverified_assumptions": [
+        "Rows committed during try=1 persisted in the database despite the task execution timing out immediately afterward."
+      ],
+      "requires_verification": true,
+      "evidence_kinds_expected": []
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2026-12-20T14:00:00Z",
+      "event_type": "CHANGE",
+      "component": "load_orders",
+      "summary": "Git change commit-1 in dags/load_orders.py: switch MERGE to plain INSERT, add retries: Commit commit-1 by unknown on repo/dags/load_orders.py: switch MERGE to plain INSERT, add retries\n- MERGE INTO fct_orders USING stg_orders O",
+      "source_ref": "git/repo/dags/load_orders.py@commit-1",
+      "evidence_id": "EV-006",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:00:05Z",
+      "event_type": "FAILURE",
+      "component": "load_orders",
+      "summary": "[INFO] load_orders: try=1 inserting batch 2026-12-20: try=1 inserting batch 2026-12-20",
+      "source_ref": "logs/load_orders#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:09:58Z",
+      "event_type": "FAILURE",
+      "component": "load_orders",
+      "summary": "[INFO] load_orders: try=1 committed 41200 rows: try=1 committed 41200 rows",
+      "source_ref": "logs/load_orders#2",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:10:00Z",
+      "event_type": "FAILURE",
+      "component": "load_orders",
+      "summary": "[ERROR] load_orders: try=1 killed: execution_timeout 600s exceeded: try=1 killed: execution_timeout 600s exceeded",
+      "source_ref": "logs/load_orders#3",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:10:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "load_orders",
+      "summary": "Metric duration_s on load_orders: duration_s=600 (baseline=380)",
+      "source_ref": "metrics/load_orders/duration_s#1",
+      "evidence_id": "EV-009",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:15:00Z",
+      "event_type": "FAILURE",
+      "component": "load_orders",
+      "summary": "[INFO] load_orders: try=2 inserting batch 2026-12-20: try=2 inserting batch 2026-12-20",
+      "source_ref": "logs/load_orders#4",
+      "evidence_id": "EV-004",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T03:21:10Z",
+      "event_type": "FAILURE",
+      "component": "load_orders",
+      "summary": "[INFO] load_orders: try=2 success 41200 rows: try=2 success 41200 rows",
+      "source_ref": "logs/load_orders#5",
+      "evidence_id": "EV-005",
+      "severity": null
+    },
+    {
+      "timestamp": "2026-12-21T04:10:00Z",
+      "event_type": "ALERT",
+      "component": "fct_orders",
+      "summary": "uniqueness test failed: 41200 duplicate order_id",
+      "source_ref": "alerts/ALT-alert.yaml",
+      "evidence_id": null,
+      "severity": "HIGH"
+    },
+    {
+      "timestamp": "2026-12-21T04:10:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "fct_orders",
+      "summary": "Metric duplicate_keys on fct_orders: duplicate_keys=41200 (baseline=0)",
+      "source_ref": "metrics/fct_orders/duplicate_keys#2",
+      "evidence_id": "EV-010",
+      "severity": null
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-a9eb37bd",
+    "seed": 2027,
+    "engine_mode": "gemini_agentic",
+    "execution_mode": "live_llm",
+    "provider": "gemini",
+    "model_version": "gemini-2.5-flash",
+    "playbook_id": "sql_transformation_errors",
+    "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
+    "prompt_hash": "c8b8c67f49cecda2",
+    "started_at": "2026-12-24T09:13:16.709950Z",
+    "completed_at": "2026-12-24T09:13:31.450697Z",
+    "wall_clock_ms": 14740.27,
+    "llm_calls": 4,
+    "input_tokens": 13565,
+    "output_tokens": 2259,
+    "total_tokens": 15824,
+    "prompt_tokens": 13565,
+    "completion_tokens": 2259,
+    "token_measurement": "provider_reported",
+    "token_savings_note": "",
+    "tool_calls_count": 13,
+    "investigation_loops": 2,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null,
+    "evidence_per_loop": [
+      11,
+      2
+    ],
+    "llm_call_timings": []
+  },
+  "decision_history": []
+}

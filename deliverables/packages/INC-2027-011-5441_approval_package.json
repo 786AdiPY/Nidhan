@@ -1,0 +1,526 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "INC-2027-011-5441",
+  "generated_at": "2026-12-24T12:37:19.714677Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "INC-2027-011-5441",
+    "title": "billing_daily build failed",
+    "severity": "SEV2",
+    "failure_class": "SQL or Transformation Errors",
+    "what_broke": "The billing_daily pipeline is failing because the stg_billing transformation step encounters a type mismatch error when processing 'amount' values as int64 instead of the new string format.",
+    "first_affected_component": "stg_billing",
+    "why_it_broke": "Inconclusive root cause on 'stg_billing': retrieved evidence is insufficient or conflicting (confidence 52%, coverage 60%, conflicts=1). Missing telemetry: Missing resource or latency metric series vs baseline.",
+    "what_to_change": "Modify the transformation logic to cast the 'amount' field from string to numeric/decimal before processing, or update the schema definition to accept string types.",
+    "change_applied": false,
+    "confidence": 0.52,
+    "uncertainty_level": "LOW_CONFIDENCE_UNCERTAIN",
+    "missing_evidence": [
+      "Missing resource or latency metric series vs baseline",
+      "To verify: The stg_billing transformation logic has not been updated to handle the new string format."
+    ],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 1
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 1,
+    "is_real_incident": true,
+    "severity": "SEV2",
+    "severity_justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 0; Downstream spread: 3 component(s), 0 failed run(s). LLM assessment (SEV2): The billing_daily build failure indicates a critical data pipeline disruption. The log error 'Bad int64 value' suggests a schema mismatch or data quality issue that prevents financial reporting, impacting downstream business operations.",
+    "failure_class_id": "sql_transformation_errors",
+    "failure_class_name": "SQL or Transformation Errors",
+    "classification_confidence": 0.85,
+    "first_affected_component": "stg_billing"
+  },
+  "rca": {
+    "summary_one_liner": "billing_daily build failure caused by schema mismatch between payments_api (string) and stg_billing (int64).",
+    "is_real_incident": true,
+    "symptom_description": "The billing_daily pipeline is failing because the stg_billing transformation step encounters a type mismatch error when processing 'amount' values as int64 instead of the new string format.",
+    "root_cause_description": "Inconclusive root cause on 'stg_billing': retrieved evidence is insufficient or conflicting (confidence 52%, coverage 60%, conflicts=1). Missing telemetry: Missing resource or latency metric series vs baseline.",
+    "symptom_vs_cause_separation": "SYMPTOM (billing_daily): [billing_daily] billing_daily build failed | ROOT CAUSE (stg_billing): Inconclusive root cause on 'stg_billing': retrieved evidence is insufficient or conflicting (confidence 52%, coverage 60%, conflicts=1). Missing telemetry: Missing resource or latency metric series vs baseline.",
+    "first_affected_component": "stg_billing",
+    "root_cause_component": "stg_billing",
+    "failure_class_id": "sql_transformation_errors",
+    "failure_class_name": "SQL or Transformation Errors",
+    "confidence": 0.52,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.333,
+      "evidence_coverage_term": 0.27,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.08,
+      "cap_applied": null,
+      "final_confidence": 0.52
+    },
+    "uncertainty_level": "LOW_CONFIDENCE_UNCERTAIN",
+    "evidence_coverage": 0.6,
+    "conflicting_evidence_count": 1,
+    "missing_evidence": [
+      "Missing resource or latency metric series vs baseline",
+      "To verify: The stg_billing transformation logic has not been updated to handle the new string format."
+    ],
+    "uncertainty_rationale": "While the schema change in EV-003 and the error in EV-001 strongly correlate, we have not verified the specific transformation code in stg_billing to confirm it lacks a cast function. We also have not checked if other downstream consumers of payments_events are similarly affected.",
+    "escalation_recommended": true,
+    "blast_radius_components": [
+      "billing_daily"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "stg_billing",
+        "payments_events",
+        "payments_api"
+      ],
+      "downstream_components": [
+        "billing_daily"
+      ],
+      "causal_paths": [
+        [
+          "stg_billing",
+          "billing_daily"
+        ]
+      ],
+      "blast_radius_count": 1
+    },
+    "claim_checks": [
+      {
+        "claim": "Upstream schema changed from int64 to string for 'amount'.",
+        "cited_evidence_ids": [
+          "EV-003"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 3/5 supporting token matches."
+      },
+      {
+        "claim": "stg_billing fails to process '1299.00' as an int64.",
+        "cited_evidence_ids": [
+          "EV-001"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 2/5 supporting token matches."
+      },
+      {
+        "claim": "payments_api feeds stg_billing via payments_events.",
+        "cited_evidence_ids": [
+          "EV-004"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 3/5 supporting token matches."
+      }
+    ],
+    "rejected_uncited_claims": [
+      "Symptom manifested on billing_daily: [billing_daily] billing_daily build failed"
+    ],
+    "causal_nodes": [
+      {
+        "node_id": "payments_api",
+        "label": "payments_api",
+        "component_type": "service",
+        "role": "UPSTREAM_CONTEXT",
+        "status": "no_failure_evidence",
+        "timestamp": "2027-01-31T22:00:00Z",
+        "evidence_ids": [
+          "EV-003",
+          "EV-004"
+        ],
+        "details": "Git change 9c2e11f0 in events/payment.proto: v4.0.0 amount format"
+      },
+      {
+        "node_id": "payments_events",
+        "label": "payments_events",
+        "component_type": "pipeline",
+        "role": "UPSTREAM_CONTEXT",
+        "status": "no_failure_evidence",
+        "timestamp": "2027-02-01T01:00:00Z",
+        "evidence_ids": [
+          "EV-002"
+        ],
+        "details": "[INFO] payments_events: Published 30211 events using producer v4.0.0"
+      },
+      {
+        "node_id": "stg_billing",
+        "label": "stg_billing",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "uncertain",
+        "timestamp": "2027-02-01T02:00:00Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-003"
+        ],
+        "details": "[ERROR] stg_billing: Bad int64 value: '1299.00' in column amount"
+      },
+      {
+        "node_id": "billing_daily",
+        "label": "billing_daily",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "billing_daily build failed"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "payments_api",
+        "target": "payments_events",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-003",
+          "EV-004"
+        ]
+      },
+      {
+        "source": "payments_events",
+        "target": "stg_billing",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-002",
+          "EV-004"
+        ]
+      },
+      {
+        "source": "stg_billing",
+        "target": "billing_daily",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-001",
+          "EV-004"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'stg_billing' had not occurred before 2027-02-01T09:00:00Z?",
+      "simulated_outcome": "Cannot simulate counterfactual reliably because causal trigger remains uncertain due to missing/conflicting telemetry.",
+      "prevented_components": [],
+      "remaining_risks": [
+        "Primary root cause unverified; counterfactual simulation suspended pending further telemetry."
+      ],
+      "confidence_note": "Simulated at confidence=0.52; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "code_change",
+    "title": "Update stg_billing to handle string amount format",
+    "target_repository_or_system": "stg_billing",
+    "target_file_or_resource": "transformation_logic.sql",
+    "minimal_change_description": "Modify the transformation logic to cast the 'amount' field from string to numeric/decimal before processing, or update the schema definition to accept string types.",
+    "proposed_diff": "CAST(amount AS DECIMAL(10,2)) AS amount",
+    "impacted_components": [
+      "billing_daily"
+    ],
+    "risks": [
+      "Potential precision loss if casting to incorrect decimal scale.",
+      "Downstream dependencies expecting int64 may break if not updated."
+    ],
+    "validation_steps": [
+      "Run unit tests on stg_billing with sample input containing '1299.00'.",
+      "Verify that the output of stg_billing matches the expected schema for billing_daily."
+    ],
+    "rollback_considerations": [
+      "Revert the cast logic if downstream billing_daily reports type mismatch errors."
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-091"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "logs",
+      "source_ref": "logs/stg_billing#1",
+      "source_locator": {
+        "file": "CL-02.json",
+        "section": "logs",
+        "record_index": 0
+      },
+      "timestamp": "2027-02-01T02:00:00Z",
+      "title": "[ERROR] stg_billing: Bad int64 value: '1299.00' in column amount",
+      "content": "Bad int64 value: '1299.00' in column amount",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "stg_billing",
+      "relevance_score": 0.92,
+      "sha256_prefix": "96b4678bb3d3",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "logs",
+      "source_ref": "logs/payments_events#2",
+      "source_locator": {
+        "file": "CL-02.json",
+        "section": "logs",
+        "record_index": 1
+      },
+      "timestamp": "2027-02-01T01:00:00Z",
+      "title": "[INFO] payments_events: Published 30211 events using producer v4.0.0",
+      "content": "Published 30211 events using producer v4.0.0",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "payments_events",
+      "relevance_score": 0.55,
+      "sha256_prefix": "c39adfeda800",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "git_diff",
+      "source_ref": "git/data-platform/events/payment.proto@9c2e11f0",
+      "source_locator": {
+        "source_ref": "git/data-platform/events/payment.proto@9c2e11f0"
+      },
+      "timestamp": "2027-01-31T22:00:00Z",
+      "title": "Git change 9c2e11f0 in events/payment.proto: v4.0.0 amount format",
+      "content": "Commit 9c2e11f0 by unknown on data-platform/events/payment.proto: v4.0.0 amount format\n- int64 amount = 3; // cents\n+ string amount = 3; // decimal",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "payments_api",
+      "relevance_score": 0.91,
+      "sha256_prefix": "5520f8197002",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T12:36:58.921783Z",
+      "title": "Data platform dependency lineage (3 edges)",
+      "content": "payments_api --[feeds]--> payments_events; payments_events --[feeds]--> stg_billing; stg_billing --[feeds]--> billing_daily",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "payments_api",
+      "relevance_score": 0.85,
+      "sha256_prefix": "bff420bcd022",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-091",
+      "source_type": "prior_incident",
+      "source_ref": "memory/INC-2027-010-8311",
+      "source_locator": {
+        "source_ref": "memory/INC-2027-010-8311"
+      },
+      "timestamp": "2026-12-24T12:35:50.471932Z",
+      "title": "Memory Recall INC-2027-010-8311: mart_marketing partition missing",
+      "content": "RootCause=:  | Fix= (conf=0%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "build_mart",
+      "relevance_score": 0.74,
+      "sha256_prefix": "1a2b2a604f95",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-092",
+      "source_type": "prior_incident",
+      "source_ref": "memory/INC-2027-008-0494",
+      "source_locator": {
+        "source_ref": "memory/INC-2027-008-0494"
+      },
+      "timestamp": "2026-12-24T12:02:51.470866Z",
+      "title": "Memory Recall INC-2027-008-0494: mart_marketing partition missing",
+      "content": "RootCause=ingest_ads: Upstream git diff in 'ingest_ads' triggered an unclassified failure. Evidence EV-004 (Git change a1f09c3e in dags/ingest_ads.py: Shift schedule); EV-001 ([ERROR] build_mart: Sensor wait_for_ingest timed out after 7200s w | Fix=Quarantine anomalous input / apply defensive guard on 'ingest_ads' before re-running downstream pipelines. (conf=59%)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "ingest_ads",
+      "relevance_score": 0.74,
+      "sha256_prefix": "89d5eef6752f",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Schema Incompatibility due to Upstream Protocol Change",
+      "description": "The change in payments_api (EV-003) from int64 to string for the 'amount' field caused a type mismatch in the downstream stg_billing pipeline, which expects an integer.",
+      "suspected_component": "stg_billing",
+      "failure_class_id": "sql_transformation_errors",
+      "status": "INCONCLUSIVE",
+      "confidence": 0.52,
+      "supporting_evidence_ids": [
+        "EV-001",
+        "EV-003",
+        "EV-004"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Temporal ordering is consistent: Git change (EV-003) preceded the log error (EV-001).",
+        "The error message in EV-001 explicitly identifies the failure to parse a string as an int64."
+      ],
+      "verifier_notes": [
+        "Marked INCONCLUSIVE (conf=0.52, conflicts=0)."
+      ],
+      "created_at_loop": 2,
+      "observed_facts": [
+        "EV-003 shows a schema change from int64 to string for 'amount'.",
+        "EV-001 shows stg_billing failing to process '1299.00' as an int64.",
+        "EV-004 confirms the dependency chain from payments_api to stg_billing."
+      ],
+      "unverified_assumptions": [
+        "The stg_billing transformation logic has not been updated to handle the new string format."
+      ],
+      "requires_verification": true,
+      "evidence_kinds_expected": []
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Transient Data Corruption in Upstream Producer",
+      "description": "The failure is caused by a transient data quality issue where the producer emitted an unexpected decimal string format despite the schema change, or an unrelated upstream data corruption.",
+      "suspected_component": "payments_events",
+      "failure_class_id": "sql_transformation_errors",
+      "status": "CHALLENGED",
+      "confidence": 0.4,
+      "supporting_evidence_ids": [
+        "EV-002"
+      ],
+      "contradicting_evidence_ids": [
+        "EV-001"
+      ],
+      "challenger_notes": [
+        "This hypothesis is challenged by the fact that the error is a structural type mismatch (int64 vs string) rather than a transient data value error.",
+        "The schema change in EV-003 is a deterministic cause that makes a transient corruption hypothesis less likely."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 2,
+      "observed_facts": [
+        "EV-002 confirms 30211 events were published using producer v4.0.0."
+      ],
+      "unverified_assumptions": [
+        "The producer v4.0.0 is emitting data that violates the new schema or is otherwise malformed."
+      ],
+      "requires_verification": true,
+      "evidence_kinds_expected": []
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2027-01-31T22:00:00Z",
+      "event_type": "CHANGE",
+      "component": "payments_api",
+      "summary": "Git change 9c2e11f0 in events/payment.proto: v4.0.0 amount format: Commit 9c2e11f0 by unknown on data-platform/events/payment.proto: v4.0.0 amount format\n- int64 amount = 3; // cents\n+ string amount = 3; // ",
+      "source_ref": "git/data-platform/events/payment.proto@9c2e11f0",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T01:00:00Z",
+      "event_type": "FAILURE",
+      "component": "payments_events",
+      "summary": "[INFO] payments_events: Published 30211 events using producer v4.0.0: Published 30211 events using producer v4.0.0",
+      "source_ref": "logs/payments_events#2",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T02:00:00Z",
+      "event_type": "FAILURE",
+      "component": "stg_billing",
+      "summary": "[ERROR] stg_billing: Bad int64 value: '1299.00' in column amount: Bad int64 value: '1299.00' in column amount",
+      "source_ref": "logs/stg_billing#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T09:00:00Z",
+      "event_type": "ALERT",
+      "component": "billing_daily",
+      "summary": "billing_daily build failed",
+      "source_ref": "alerts/AL-1",
+      "evidence_id": null,
+      "severity": "HIGH"
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 1,
+    "rejected_uncited_claims_count": 1,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-e2ea4f26",
+    "seed": 2027,
+    "engine_mode": "gemini_agentic",
+    "execution_mode": "live_llm",
+    "provider": "gemini",
+    "model_version": "gemini-2.5-flash",
+    "playbook_id": "sql_transformation_errors",
+    "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
+    "prompt_hash": "c8b8c67f49cecda2",
+    "started_at": "2026-12-24T12:36:51.355979Z",
+    "completed_at": "2026-12-24T12:37:19.714677Z",
+    "wall_clock_ms": 28357.03,
+    "llm_calls": 4,
+    "input_tokens": 8054,
+    "output_tokens": 2332,
+    "total_tokens": 10386,
+    "prompt_tokens": 8054,
+    "completion_tokens": 2332,
+    "token_measurement": "provider_reported",
+    "token_savings_note": "",
+    "tool_calls_count": 13,
+    "investigation_loops": 2,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": "Investigation stalled: loop 2 gained no new evidence (new evidence per loop: [6, 0]); stopped instead of repeating retrievals.",
+    "evidence_per_loop": [
+      6,
+      0
+    ],
+    "llm_call_timings": []
+  },
+  "decision_history": []
+}

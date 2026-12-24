@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -250,11 +251,38 @@ def test_false_alarm_early_exit_wait_remediation_and_deliverables(tmp_path: Path
     assert inc["remediation"]["fix_type"] == "wait"
     assert inc["severity_factors"]["sla_breach_count"] == 0
 
-    decl = export_all_deliverables(tmp_path / "deliverables")
-    assert decl["totals"]["practice_bundles_count"] == 7
-    assert (tmp_path / "deliverables" / "USAGE_DECLARATION.md").exists()
-    assert (tmp_path / "deliverables" / "packages" / "BUNDLE-001_approval_package.json").exists()
-    assert (tmp_path / "deliverables" / "traces" / "BUNDLE-001_reasoning_trace.json").exists()
+
+
+def test_export_deliverables_writes_only_stored_live_llm_runs(tmp_path: Path) -> None:
+    from backend.bundles.samples import SAMPLE_BUNDLES
+    from backend.store import PlatformStore
+
+    store = PlatformStore(data_dir=tmp_path / "data", seed_demo_incidents=False)
+    orch = AgentOrchestrator(registry=PlaybookRegistry())
+    for bundle, live in ((SAMPLE_BUNDLES[0], True), (SAMPLE_BUNDLES[1], False)):
+        bid = str(bundle["bundle_id"])
+        inc = IncidentRecord(incident_id=f"INC-{bid}", title=str(bundle["title"]),
+                             created_at=utc_now_iso(), updated_at=utc_now_iso(), source_bundle_id=bid)
+        orch.run_incident(inc, bundle, [], PlatformConfig(), step_delay_s=0.0)
+        assert inc.metrics is not None and inc.approval_package is not None
+        if live:
+            inc.metrics.execution_mode = "live_llm"
+            inc.metrics.provider = "gemini"
+            inc.metrics.llm_calls = 3
+        store.incidents[inc.incident_id] = inc
+
+    out = tmp_path / "deliverables"
+    summary = export_all_deliverables(out, store=store)
+    live_id = f"INC-{SAMPLE_BUNDLES[0]['bundle_id']}"
+    assert [r["incident_id"] for r in summary["incidents"]] == [live_id]
+    assert summary["skipped_without_llm"] == [f"INC-{SAMPLE_BUNDLES[1]['bundle_id']}"]
+    assert summary["totals"]["llm_calls"] == 3
+    assert (out / "packages" / f"{live_id}_approval_package.json").exists()
+    assert (out / "packages" / f"{live_id}_approval_package.md").exists()
+    trace = json.loads((out / "traces" / f"{live_id}_reasoning_trace.json").read_text(encoding="utf-8"))
+    assert trace["reproducibility"]["execution_mode"] == "live_llm"
+    assert len(list((out / "traces").iterdir())) == 1
+    assert not (out / "USAGE_DECLARATION.md").exists()
 
 
 def test_persistent_artifacts_and_cross_restart_memory(tmp_path: Path) -> None:

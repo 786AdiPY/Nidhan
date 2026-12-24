@@ -12,8 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from backend.bundles.samples import GROUND_TRUTH_CATALOG, SAMPLE_BUNDLES
-from backend.evaluator import evaluate_against_ground_truth
+from backend.bundles.samples import SAMPLE_BUNDLES
 from backend.cli_ui import LiveStatus, Theme, enable_windows_vt, plain_wordmark, show_banner
 from backend.guardrails import redact_sensitive_text
 from backend.models import (
@@ -615,116 +614,57 @@ def _interactive_human_gate(
     return inc
 
 
-def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, Any]:
+def export_all_deliverables(
+    deliverables_dir: Path | None = None,
+    *,
+    store: PlatformStore | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Write the approval package (JSON + Markdown) and reasoning trace of every stored
+    investigation that completed with the live LLM agents.
+
+    Nothing is re-run: the files come from the stored run records, so they match the
+    usage declaration, which counts the same runs. Runs without LLM calls are skipped.
+    """
     target = deliverables_dir or (ROOT_DIR / "deliverables")
     pkg_dir = target / "packages"
     trace_dir = target / "traces"
-    pkg_dir.mkdir(parents=True, exist_ok=True)
-    trace_dir.mkdir(parents=True, exist_ok=True)
+    store = store or _open_store(data_dir or ROOT_DIR / ".platform_data")
+    store.sync_from_disk()
 
-    registry = PlaybookRegistry()
-    config = PlatformConfig()
-    orch = AgentOrchestrator(registry=registry)
-
-    usage_rows: list[dict[str, Any]] = []
-    total_tokens = 0
-    total_tools = 0
-    total_wall_ms = 0.0
-
-    for bundle in SAMPLE_BUNDLES:
-        bid = str(bundle["bundle_id"])
-        inc = IncidentRecord(
-            incident_id=bid,
-            title=str(bundle["title"]),
-            created_at=utc_now_iso(),
-            updated_at=utc_now_iso(),
-            source_bundle_id=bid,
-        )
-        orch.run_incident(inc, bundle, list(SEED_HISTORICAL_INCIDENTS), config, step_delay_s=0.0)
-        assert inc.approval_package is not None
-        _write_incident_artifacts(inc, target, pkg_dir=pkg_dir, trace_dir=trace_dir)
-
-        gt = GROUND_TRUTH_CATALOG.get(bid)
-        eval_res = evaluate_against_ground_truth(inc, bid, inc.title, gt) if gt else None
+    exported: list[dict[str, Any]] = []
+    skipped: list[str] = []
+    for inc in sorted(store.incidents.values(), key=lambda i: i.incident_id):
         m = inc.metrics
-        if m:
-            total_tokens += m.total_tokens
-            total_tools += m.tool_calls_count
-            total_wall_ms += m.wall_clock_ms
+        if inc.approval_package is None or m is None or m.execution_mode != "live_llm" or not m.llm_calls:
+            skipped.append(inc.incident_id)
+            continue
+        _write_incident_artifacts(inc, target, pkg_dir=pkg_dir, trace_dir=trace_dir)
+        exported.append({
+            "incident_id": inc.incident_id,
+            "title": inc.title,
+            "provider": m.provider,
+            "model_version": m.model_version,
+            "llm_calls": m.llm_calls,
+            "input_tokens": m.input_tokens,
+            "output_tokens": m.output_tokens,
+            "total_tokens": m.total_tokens,
+            "tool_calls": len(inc.tool_calls),
+            "investigation_loops": m.investigation_loops,
+            "wall_clock_ms": m.wall_clock_ms,
+        })
 
-        usage_rows.append(
-            {
-                "bundle_id": bid,
-                "failure_class": inc.failure_class_id,
-                "severity": inc.severity.value,
-                "status": inc.status.value,
-                "confidence": inc.rca.confidence if inc.rca else 0.0,
-                "fix_type": inc.remediation.fix_type if inc.remediation else "none",
-                "execution_mode": m.execution_mode if m else "deterministic",
-                "provider": m.provider if m else "none",
-                "engine_mode": m.engine_mode if m else config.engine_mode,
-                "model_version": m.model_version if m else config.model_name,
-                "prompt_version": m.prompt_version if m else "nirnay-prompts-v2.0",
-                "seed": m.seed if m else config.seed,
-                "wall_clock_ms": m.wall_clock_ms if m else 0.0,
-                "llm_calls": m.llm_calls if m else 0,
-                "input_tokens": m.input_tokens if m else None,
-                "output_tokens": m.output_tokens if m else None,
-                "total_tokens": m.total_tokens if m else 0,
-                "token_measurement": m.token_measurement if m else "none_deterministic",
-                "tool_calls_count": m.tool_calls_count if m else 0,
-                "investigation_loops": m.investigation_loops if m else 1,
-                "secrets_redacted": inc.guardrails.secrets_redacted_count,
-                "injections_quarantined": inc.guardrails.prompt_injections_detected,
-                "eval_score": eval_res.overall_score if eval_res else None,
-            }
-        )
-
-    declaration = {
-        "platform": "NIRNAY — Agentic Incident Intelligence",
-        "generated_at": utc_now_iso(),
-        "default_engine_mode": config.engine_mode,
-        "execution_mode": "deterministic",
-        "provider": "none",
-        "model_version": config.model_name,
-        "optional_external_llm_models": ["gemini-3.1-flash-lite", "openai-gpt-4o (disabled unless user supplies API key)"],
-        "external_services_used_in_default_run": "None (100% local deterministic execution; 0 LLM calls)",
-        "budget_caps": {
-            "max_wall_clock_seconds": config.max_wall_clock_seconds,
-            "max_tokens_per_incident": config.max_tokens_per_incident,
-            "max_tool_calls_per_incident": config.max_tool_calls_per_incident,
-            "max_investigation_loops": config.max_investigation_loops,
-        },
+    return {
+        "incidents": exported,
+        "skipped_without_llm": skipped,
         "totals": {
-            "practice_bundles_count": len(usage_rows),
-            "llm_calls": sum(r["llm_calls"] for r in usage_rows),
-            "total_tokens": total_tokens,
-            "token_measurement": "none_deterministic",
-            "total_tool_calls": total_tools,
-            "total_wall_clock_ms": round(total_wall_ms, 2),
+            "investigations": len(exported),
+            "llm_calls": sum(r["llm_calls"] for r in exported),
+            "total_tokens": sum(r["total_tokens"] or 0 for r in exported),
+            "tool_calls": sum(r["tool_calls"] for r in exported),
+            "models": sorted({f"{r['provider']}/{r['model_version']}" for r in exported}),
         },
-        "per_incident_usage": usage_rows,
     }
-    (target / "usage_declaration.json").write_text(json.dumps(declaration, indent=2), encoding="utf-8")
-
-    md_lines = [
-        "# NIRNAY — Usage Declaration",
-        "",
-        f"- **Default Engine Mode:** `{config.engine_mode}` (`execution_mode: deterministic`, `provider: none`)",
-        f"- **Model Version:** `{config.model_name}`",
-        "- **External Services Used (Default Mode):** None (deterministic zero-key execution; 0 LLM calls; 0 measured LLM tokens).",
-        f"- **Hard Budget Caps:** `{config.max_wall_clock_seconds}s` (15 min) wall-clock | `{config.max_tokens_per_incident:,}` tokens | `{config.max_tool_calls_per_incident}` tool calls | `{config.max_investigation_loops}` investigation loops.",
-        f"- **Aggregate Practice Totals ({len(usage_rows)} bundles):** `0` LLM calls | `{total_tokens:,}` measured LLM tokens (`none_deterministic`) | `{total_tools}` read-only tool calls | `{round(total_wall_ms, 2)} ms` total runtime.",
-        "",
-        "| Bundle | Failure Class | Severity | Status | Confidence | Fix Type | Exec Mode | LLM Calls | Measured Tokens | Tool Calls | Loops | Latency (ms) | Eval Score |",
-        "|---|---|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|",
-    ]
-    for r in usage_rows:
-        md_lines.append(
-            f"| {r['bundle_id']} | `{r['failure_class']}` | {r['severity']} | {r['status']} | {int(r['confidence'] * 100)}% | `{r['fix_type']}` | `{r['execution_mode']}` | {r['llm_calls']} | {r['total_tokens']:,} ({r['token_measurement']}) | {r['tool_calls_count']} | {r['investigation_loops']} | {r['wall_clock_ms']} | {r['eval_score']} |"
-        )
-    (target / "USAGE_DECLARATION.md").write_text("\n".join(md_lines), encoding="utf-8")
-    return declaration
 
 
 
@@ -2175,8 +2115,9 @@ def _add_legacy_parsers(sub: Any) -> None:
     int_p.add_argument("--save", action="store_true")
     sub.add_parser("samples")
     sub.add_parser("status")
-    exp_p = sub.add_parser("export-deliverables")
+    exp_p = sub.add_parser("export-deliverables", help="Export approval packages and reasoning traces of stored live-LLM investigations")
     exp_p.add_argument("--dir", type=Path, default=ROOT_DIR / "deliverables")
+    exp_p.add_argument("--data-dir", type=Path, default=ROOT_DIR / ".platform_data")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -2260,7 +2201,7 @@ def _run_legacy(args: argparse.Namespace, parser: argparse.ArgumentParser) -> in
         return 0
 
     if args.command == "export-deliverables":
-        summary = export_all_deliverables(args.dir)
+        summary = export_all_deliverables(args.dir, data_dir=args.data_dir)
         print(json.dumps(summary["totals"], indent=2))
         return 0
 

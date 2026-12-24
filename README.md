@@ -277,7 +277,8 @@ python -m pytest        # 65 tests, no API key needed
 backend/        FastAPI app, CLI, agent engine, tools, guardrails, playbooks
 frontend/       React 19 + Vite console, landing page and /pitch deck
 tests/          pytest suite
-deliverables/   Sample approval packages and reasoning traces
+deliverables/   Design doc, usage declaration, and the approval packages + reasoning
+                traces of the 9 live Gemini runs it declares (nirnay export-deliverables)
 docs/readme/    Images for this page (python docs/readme/generate.py)
 ```
 

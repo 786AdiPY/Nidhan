@@ -1,0 +1,520 @@
+{
+  "package_version": "1.0.0",
+  "incident_id": "INC-2027-012-CA73",
+  "generated_at": "2026-12-24T12:43:11.903866Z",
+  "human_gate_status": "PENDING_APPROVAL",
+  "auto_execution_allowed": false,
+  "one_screen_summary": {
+    "incident_id": "INC-2027-012-CA73",
+    "title": "Revenue 38% above finance ledger",
+    "severity": "SEV2",
+    "failure_class": "Data-Quality or Unexpected Source-Data Conditions",
+    "what_broke": "The revenue_report shows a 38% increase in revenue compared to the finance ledger, corresponding to an increase in fct_revenue row counts from 1M to 1.38M.",
+    "first_affected_component": "fct_revenue",
+    "why_it_broke": "Likely hypothesis, not yet verified: The removal of the 'and c.is_current' filter in the fct_revenue join logic (EV-006) causes the model to join against all historical versions of a customer in dim_customer (SCD Type 2), resulting in row duplication for customers with multiple historical records.",
+    "what_to_change": "Re-introduce the 'and c.is_current' filter to the join condition to ensure only the active customer record is joined, preventing duplication.",
+    "change_applied": false,
+    "confidence": 0.69,
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "missing_evidence": [
+      "To verify: The dim_customer table contains multiple records per customer_id (e.g., SCD Type 2 history).",
+      "To verify: The join expansion is the sole cause of the 38% revenue discrepancy."
+    ],
+    "guardrails_status": {
+      "read_only": true,
+      "secrets_redacted": 0,
+      "prompt_injections_quarantined": 0,
+      "ungrounded_claims": 0
+    }
+  },
+  "detection_summary": {
+    "correlated_alerts_count": 1,
+    "is_real_incident": true,
+    "severity": "SEV2",
+    "severity_justification": "Business impact: High (business-facing reporting/revenue/customer table); SLA breach: 0; Downstream spread: 2 component(s), 0 failed run(s). LLM assessment (SEV2): A 38% discrepancy in revenue reporting indicates a critical data integrity issue affecting financial reporting and business decision-making, requiring immediate investigation to prevent downstream financial misstatements.",
+    "failure_class_id": "data_quality_source_conditions",
+    "failure_class_name": "Data-Quality or Unexpected Source-Data Conditions",
+    "classification_confidence": 0.85,
+    "first_affected_component": "fct_revenue"
+  },
+  "rca": {
+    "summary_one_liner": "Revenue report inflated by 38% due to join duplication in fct_revenue following a code change.",
+    "is_real_incident": true,
+    "symptom_description": "The revenue_report shows a 38% increase in revenue compared to the finance ledger, corresponding to an increase in fct_revenue row counts from 1M to 1.38M.",
+    "root_cause_description": "Likely hypothesis, not yet verified: The removal of the 'and c.is_current' filter in the fct_revenue join logic (EV-006) causes the model to join against all historical versions of a customer in dim_customer (SCD Type 2), resulting in row duplication for customers with multiple historical records.",
+    "symptom_vs_cause_separation": "SYMPTOM (revenue_report): [revenue_report] Revenue 38% above finance ledger | ROOT CAUSE (fct_revenue): Leading hypothesis (not yet verified): Join logic change caused row duplication. Observed: Git commit 41de8b72 removed 'and c.is_current' from the join condition (EV-006).; fct_revenue row count increased from 1M baseline to 1.38M (EV-001, EV-003).; fct_orders row count remained stable at 1M (EV-002).. Not yet verified: The dim_customer table contains multiple records per customer_id (e.g., SCD Type 2 history)..",
+    "first_affected_component": "fct_revenue",
+    "root_cause_component": "fct_revenue",
+    "failure_class_id": "data_quality_source_conditions",
+    "failure_class_name": "Data-Quality or Unexpected Source-Data Conditions",
+    "confidence": 0.69,
+    "confidence_breakdown": {
+      "formula": "clamp(0.45*H_lead + 0.45*C_cov - 0.15*N_conf - 0.08*N_miss, 0.10, 0.95)",
+      "base_hypothesis_score": 0.333,
+      "evidence_coverage_term": 0.36,
+      "conflict_penalty": 0.0,
+      "missing_source_penalty": 0.0,
+      "cap_applied": null,
+      "final_confidence": 0.69
+    },
+    "uncertainty_level": "MODERATE_CONFIDENCE",
+    "evidence_coverage": 0.8,
+    "conflicting_evidence_count": 0,
+    "missing_evidence": [
+      "To verify: The dim_customer table contains multiple records per customer_id (e.g., SCD Type 2 history).",
+      "To verify: The join expansion is the sole cause of the 38% revenue discrepancy."
+    ],
+    "uncertainty_rationale": "The hypothesis assumes dim_customer contains multiple records per customer_id (SCD Type 2). This has not been verified by querying the dim_customer table. Additionally, we have not confirmed that the 38% increase exactly matches the count of non-current records joined to the orders table.",
+    "escalation_recommended": false,
+    "blast_radius_components": [
+      "revenue_report"
+    ],
+    "dependency_trace": {
+      "traced_at_stage": "P0_DEPENDENCY_TRACE",
+      "upstream_components": [
+        "fct_revenue",
+        "fct_orders",
+        "dim_customer"
+      ],
+      "downstream_components": [
+        "revenue_report"
+      ],
+      "causal_paths": [
+        [
+          "fct_revenue",
+          "revenue_report"
+        ]
+      ],
+      "blast_radius_count": 1
+    },
+    "claim_checks": [
+      {
+        "claim": "Git commit 41de8b72 removed 'and c.is_current' from the join condition.",
+        "cited_evidence_ids": [
+          "EV-006"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 5/7 supporting token matches."
+      },
+      {
+        "claim": "fct_revenue row count increased from 1M to 1.38M while fct_orders remained stable.",
+        "cited_evidence_ids": [
+          "EV-001",
+          "EV-002",
+          "EV-003"
+        ],
+        "grounded": true,
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 3/9 supporting token matches."
+      }
+    ],
+    "rejected_uncited_claims": [],
+    "causal_nodes": [
+      {
+        "node_id": "fct_orders",
+        "label": "fct_orders",
+        "component_type": "pipeline",
+        "role": "UPSTREAM_CONTEXT",
+        "status": "no_failure_evidence",
+        "timestamp": "2027-02-01T02:05:00Z",
+        "evidence_ids": [
+          "EV-002",
+          "EV-004"
+        ],
+        "details": "Metric rows on fct_orders"
+      },
+      {
+        "node_id": "fct_revenue",
+        "label": "fct_revenue",
+        "component_type": "pipeline",
+        "role": "ROOT_CAUSE",
+        "status": "root_fault",
+        "timestamp": "2027-02-01T02:05:00Z",
+        "evidence_ids": [
+          "EV-001",
+          "EV-003",
+          "EV-006"
+        ],
+        "details": "Metric rows on fct_revenue"
+      },
+      {
+        "node_id": "dim_customer",
+        "label": "dim_customer",
+        "component_type": "warehouse_table",
+        "role": "UPSTREAM_CONTEXT",
+        "status": "no_failure_evidence",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Downstream dependency in lineage graph"
+      },
+      {
+        "node_id": "revenue_report",
+        "label": "revenue_report",
+        "component_type": "pipeline",
+        "role": "SYMPTOM",
+        "status": "alerting",
+        "timestamp": null,
+        "evidence_ids": [],
+        "details": "Revenue 38% above finance ledger"
+      }
+    ],
+    "causal_edges": [
+      {
+        "source": "fct_orders",
+        "target": "fct_revenue",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-002",
+          "EV-004"
+        ]
+      },
+      {
+        "source": "dim_customer",
+        "target": "fct_revenue",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-004"
+        ]
+      },
+      {
+        "source": "fct_revenue",
+        "target": "revenue_report",
+        "relationship": "feeds",
+        "evidence_ids": [
+          "EV-001",
+          "EV-004"
+        ]
+      }
+    ],
+    "counterfactual": {
+      "is_analytical_simulation": true,
+      "disclaimer": "ANALYTICAL SIMULATION \u2014 NOT PROOF OF CAUSATION. Derived from dependency graph topology and retrieved change timestamps.",
+      "counterfactual_question": "What if the suspected trigger at 'fct_revenue' had not occurred before 2027-02-01T09:00:00Z?",
+      "simulated_outcome": "Analytical simulation indicates downstream cascade across 1 component(s) (revenue_report) would likely not have breached SLAs, assuming normal baseline traffic and no concurrent faults.",
+      "prevented_components": [
+        "revenue_report"
+      ],
+      "remaining_risks": [
+        "Concurrent unmonitored upstream drift or latent edge cases in source data remain possible."
+      ],
+      "confidence_note": "Simulated at confidence=0.69; analytical topology projection only."
+    }
+  },
+  "remediation": {
+    "status": "PROPOSED_NOT_APPLIED",
+    "applied": false,
+    "fix_type": "code_change",
+    "title": "Revert join logic change in fct_revenue",
+    "target_repository_or_system": "data-platform",
+    "target_file_or_resource": "models/fct_revenue.sql",
+    "minimal_change_description": "Re-introduce the 'and c.is_current' filter to the join condition to ensure only the active customer record is joined, preventing duplication.",
+    "proposed_diff": "- join dim_customer c on o.customer_id=c.customer_id\n+ join dim_customer c on o.customer_id=c.customer_id and c.is_current",
+    "impacted_components": [
+      "revenue_report"
+    ],
+    "risks": [
+      "Potential for missing revenue if some orders are associated with non-current customer records due to data latency or late-arriving dimensions."
+    ],
+    "validation_steps": [
+      "Run a count of dim_customer records per customer_id to confirm SCD Type 2 presence.",
+      "Verify row count of fct_revenue returns to 1M baseline after applying the fix.",
+      "Compare revenue totals against the finance ledger post-fix."
+    ],
+    "rollback_considerations": [
+      "If the fix causes data loss, revert to the current state and implement a more granular join filter (e.g., using effective_date ranges) instead of a simple boolean flag."
+    ],
+    "evidence_ids": [
+      "EV-001",
+      "EV-002",
+      "EV-003",
+      "EV-004",
+      "EV-005"
+    ]
+  },
+  "evidence_citations": [
+    {
+      "evidence_id": "EV-001",
+      "source_type": "metrics",
+      "source_ref": "metrics/fct_revenue/rows#1",
+      "source_locator": {
+        "source_ref": "metrics/fct_revenue/rows#1"
+      },
+      "timestamp": "2027-02-01T02:05:00Z",
+      "title": "Metric rows on fct_revenue",
+      "content": "rows=1380000 (baseline=1000000)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_revenue",
+      "relevance_score": 0.88,
+      "sha256_prefix": "009fba24117f",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-002",
+      "source_type": "metrics",
+      "source_ref": "metrics/fct_orders/rows#2",
+      "source_locator": {
+        "source_ref": "metrics/fct_orders/rows#2"
+      },
+      "timestamp": "2027-02-01T02:05:00Z",
+      "title": "Metric rows on fct_orders",
+      "content": "rows=1000000 (baseline=995000)",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_orders",
+      "relevance_score": 0.6,
+      "sha256_prefix": "764ec4758a42",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-003",
+      "source_type": "logs",
+      "source_ref": "logs/fct_revenue#1",
+      "source_locator": {
+        "file": "CL-03.json",
+        "section": "logs",
+        "record_index": 0
+      },
+      "timestamp": "2027-02-01T02:00:00Z",
+      "title": "[INFO] fct_revenue: Model built successfully, 1380000 rows",
+      "content": "Model built successfully, 1380000 rows",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_revenue",
+      "relevance_score": 0.55,
+      "sha256_prefix": "f7195399c66b",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-004",
+      "source_type": "lineage",
+      "source_ref": "lineage/dag_topology",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T12:42:56.592785Z",
+      "title": "Data platform dependency lineage (3 edges)",
+      "content": "fct_orders --[feeds]--> fct_revenue; dim_customer --[feeds]--> fct_revenue; fct_revenue --[feeds]--> revenue_report",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_orders",
+      "relevance_score": 0.85,
+      "sha256_prefix": "dca74362b42b",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-005",
+      "source_type": "prior_incident",
+      "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
+      "timestamp": "2026-12-18T11:20:00Z",
+      "title": "Similar prior incident INC-2026-089 (score=1)",
+      "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "orders_cdc_ingest",
+      "relevance_score": 0.63,
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    },
+    {
+      "evidence_id": "EV-006",
+      "source_type": "git_diff",
+      "source_ref": "git/data-platform/models/fct_revenue.sql@41de8b72",
+      "source_locator": {
+        "source_ref": "git/data-platform/models/fct_revenue.sql@41de8b72"
+      },
+      "timestamp": "2027-01-31T14:00:00Z",
+      "title": "Git change 41de8b72 in models/fct_revenue.sql: Simplify customer join",
+      "content": "Commit 41de8b72 by unknown on data-platform/models/fct_revenue.sql: Simplify customer join\n- join dim_customer c on o.customer_id=c.customer_id and c.is_current\n+ join dim_customer c on o.customer_id=c.customer_id",
+      "redacted_count": 0,
+      "redacted_types": [],
+      "prompt_injection_detected": false,
+      "injection_notes": [],
+      "component": "fct_revenue",
+      "relevance_score": 0.91,
+      "sha256_prefix": "cf1a30a8bac0",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
+    }
+  ],
+  "hypotheses_summary": [
+    {
+      "hypothesis_id": "H-1",
+      "title": "Join logic change caused row duplication",
+      "description": "The removal of the 'c.is_current' filter in the fct_revenue join logic (EV-006) caused the model to join against multiple historical versions of customer records, resulting in a 38% increase in row count (EV-001, EV-003) and inflated revenue reporting.",
+      "suspected_component": "fct_revenue",
+      "failure_class_id": "data_quality_source_conditions",
+      "status": "SUPPORTED",
+      "confidence": 0.69,
+      "supporting_evidence_ids": [
+        "EV-001",
+        "EV-003",
+        "EV-006"
+      ],
+      "contradicting_evidence_ids": [],
+      "challenger_notes": [
+        "Temporal ordering is consistent: the code change (EV-006) occurred on 2027-01-31, followed by the row count spike and alert on 2027-02-01.",
+        "The row count increase (380k) is significant and directly correlates with the removal of a filtering condition that likely handled SCD Type 2 dimensions."
+      ],
+      "verifier_notes": [
+        "Consistent with the retrieved evidence but NOT verified: The dim_customer table contains multiple records per customer_id (e.g., SCD Type 2 history).; The join expansion is the sole cause of the 38% revenue discrepancy."
+      ],
+      "created_at_loop": 2,
+      "observed_facts": [
+        "Git commit 41de8b72 removed 'and c.is_current' from the join condition (EV-006).",
+        "fct_revenue row count increased from 1M baseline to 1.38M (EV-001, EV-003).",
+        "fct_orders row count remained stable at 1M (EV-002)."
+      ],
+      "unverified_assumptions": [
+        "The dim_customer table contains multiple records per customer_id (e.g., SCD Type 2 history).",
+        "The join expansion is the sole cause of the 38% revenue discrepancy."
+      ],
+      "requires_verification": true,
+      "evidence_kinds_expected": []
+    },
+    {
+      "hypothesis_id": "H-2",
+      "title": "Upstream data quality degradation",
+      "description": "The revenue discrepancy is caused by upstream data duplication or schema changes in the source systems feeding fct_orders or dim_customer, independent of the recent code change.",
+      "suspected_component": "fct_orders",
+      "failure_class_id": "data_quality_source_conditions",
+      "status": "REFUTED",
+      "confidence": 0.3,
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+        "EV-002"
+      ],
+      "challenger_notes": [
+        "The row count for fct_orders (EV-002) is 1,000,000, which is very close to the baseline of 995,000, contradicting the theory that the upstream source is the primary driver of a 38% increase in fct_revenue rows."
+      ],
+      "verifier_notes": [],
+      "created_at_loop": 2,
+      "observed_facts": [
+        "fct_orders row count is 1,000,000 (EV-002)."
+      ],
+      "unverified_assumptions": [
+        "Upstream systems are producing duplicate records not reflected in the fct_orders row count."
+      ],
+      "requires_verification": false,
+      "evidence_kinds_expected": []
+    }
+  ],
+  "timeline": [
+    {
+      "timestamp": "2027-01-31T14:00:00Z",
+      "event_type": "CHANGE",
+      "component": "fct_revenue",
+      "summary": "Git change 41de8b72 in models/fct_revenue.sql: Simplify customer join: Commit 41de8b72 by unknown on data-platform/models/fct_revenue.sql: Simplify customer join\n- join dim_customer c on o.customer_id=c.customer",
+      "source_ref": "git/data-platform/models/fct_revenue.sql@41de8b72",
+      "evidence_id": "EV-006",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T02:00:00Z",
+      "event_type": "FAILURE",
+      "component": "fct_revenue",
+      "summary": "[INFO] fct_revenue: Model built successfully, 1380000 rows: Model built successfully, 1380000 rows",
+      "source_ref": "logs/fct_revenue#1",
+      "evidence_id": "EV-003",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T02:05:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "fct_revenue",
+      "summary": "Metric rows on fct_revenue: rows=1380000 (baseline=1000000)",
+      "source_ref": "metrics/fct_revenue/rows#1",
+      "evidence_id": "EV-001",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T02:05:00Z",
+      "event_type": "METRIC_ANOMALY",
+      "component": "fct_orders",
+      "summary": "Metric rows on fct_orders: rows=1000000 (baseline=995000)",
+      "source_ref": "metrics/fct_orders/rows#2",
+      "evidence_id": "EV-002",
+      "severity": null
+    },
+    {
+      "timestamp": "2027-02-01T09:00:00Z",
+      "event_type": "ALERT",
+      "component": "revenue_report",
+      "summary": "Revenue 38% above finance ledger",
+      "source_ref": "alerts/AL-1",
+      "evidence_id": null,
+      "severity": "HIGH"
+    }
+  ],
+  "guardrails": {
+    "read_only_enforced": true,
+    "write_attempts_blocked": 0,
+    "secrets_redacted_count": 0,
+    "secret_types_masked": [],
+    "redacted_before_external_llm": true,
+    "prompt_injections_detected": 0,
+    "prompt_injection_details": [],
+    "ungrounded_claims_count": 0,
+    "rejected_uncited_claims_count": 0,
+    "human_gate_enforced": true
+  },
+  "reproducibility": {
+    "run_id": "RUN-c9acd5c0",
+    "seed": 2027,
+    "engine_mode": "gemini_agentic",
+    "execution_mode": "live_llm",
+    "provider": "gemini",
+    "model_version": "gemini-2.5-flash",
+    "playbook_id": "data_quality_source_conditions",
+    "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
+    "prompt_hash": "8fbc4d0a69d15413",
+    "started_at": "2026-12-24T12:42:46.804127Z",
+    "completed_at": "2026-12-24T12:43:11.903866Z",
+    "wall_clock_ms": 25102.9,
+    "llm_calls": 4,
+    "input_tokens": 7110,
+    "output_tokens": 2530,
+    "total_tokens": 9640,
+    "prompt_tokens": 7110,
+    "completion_tokens": 2530,
+    "token_measurement": "provider_reported",
+    "token_savings_note": "",
+    "tool_calls_count": 13,
+    "investigation_loops": 2,
+    "budget_max_seconds": 900,
+    "budget_max_tokens": 120000,
+    "budget_max_tool_calls": 40,
+    "budget_max_loops": 3,
+    "budget_stop_reason": null,
+    "evidence_per_loop": [
+      5,
+      1
+    ],
+    "llm_call_timings": []
+  },
+  "decision_history": []
+}
