@@ -6,7 +6,7 @@ data directory and a neutral reviewer name. Playback is paced for reading.
 
     pip install pyte && python docs/readme/record.py
 """
-import fcntl, html, json, os, pty, re, select, signal, struct, sys, tempfile, termios, time
+import codecs, fcntl, html, json, os, pty, re, select, signal, struct, sys, tempfile, termios, time
 from pathlib import Path
 
 import pyte
@@ -21,6 +21,8 @@ os.chdir(HERE)
 Path("incident.json").write_text(json.dumps(SAMPLE_BUNDLES[0], indent=1))
 
 def run(args):
+    # Incremental: a multi-byte character can be split across two reads.
+    decode = codecs.getincrementaldecoder("utf-8")("replace").decode
     env={k:v for k,v in os.environ.items() if k not in ("GEMINI_API_KEY","OPENAI_API_KEY","GOOGLE_API_KEY","NO_COLOR","NIRNAY_NO_ANIM","TERM_PROGRAM")}
     env.update(TERM="xterm-256color",COLORTERM="truecolor",NIRNAY_DATA_DIR=".nirnay",NIRNAY_ALLOW_RULE_BASED="1",NIRNAY_REVIEWER="reviewer",COLUMNS="108",LINES="30")
     pid,fd=pty.fork()
@@ -34,17 +36,18 @@ def run(args):
         try: b=os.read(fd,4096)
         except OSError: break
         if not b: break
-        out.append((time.time()-t0,b.decode("utf-8","replace")))
+        out.append((time.time()-t0,decode(b)))
         all_=''.join(x for _,x in out)
         if all_.rstrip().endswith("[y/N]"):
             time.sleep(0.3); os.write(fd,b"y\r"); continue
         n=all_.count("Select an option")
         if n>seen and keys:
             seen=n; time.sleep(0.4); k=keys.pop(0); out.append((time.time()-t0,""));  os.write(fd,(k+"\r").encode())
-    import signal
-    if os.waitpid(pid,os.WNOHANG)[0]==0:
-        print('HUNG', repr(''.join(x for _,x in out)[-300:])); os.kill(pid,signal.SIGKILL); os.waitpid(pid,0)
+    if os.waitpid(pid, os.WNOHANG)[0] == 0:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
     return out
+intro=run([])   # bare `nirnay`: logo and intro animation
 inv=run(["investigate","incident.json"])
 text="".join(x for _,x in inv)
 import re
@@ -59,11 +62,11 @@ def snap():
     for y in range(ROWS):
         segs=[]; cur=None
         for x in range(COLS):
-            c=screen.buffer[y][x]; k=(c.fg,c.bold)
+            c=screen.buffer[y][x]; k=(c.fg,c.bold,c.bg)
             if cur and cur[0]==k: cur[1]+=c.data
             else: cur=[k,c.data]; segs.append(cur)
-        while segs and not segs[-1][1].strip(): segs.pop()
-        if segs: segs[-1][1]=segs[-1][1].rstrip()
+        while segs and not segs[-1][1].strip() and segs[-1][0][2]=='default': segs.pop()
+        if segs and segs[-1][0][2]=='default': segs[-1][1]=segs[-1][1].rstrip()
         rows.append(tuple((a,b) for a,b in segs))
     if not frames or frames[-1][1]!=rows: frames.append((T,rows))
 def clean(t):
@@ -77,6 +80,24 @@ def pause(line):
     if "Select an option" in p or "[y/N]" in p: return 1.6
     if re.match(r"\s*\d\. [A-Z]",p) or "INVESTIGATION" in p: return .7
     return .07
+def prompt(cmd):
+    global T
+    stream.feed("\x1b[38;2;79;148;255m❯\x1b[0m "); snap()
+    for ch in cmd:
+        T+=.09; stream.feed(ch); snap()
+    T+=.5; stream.feed("\r\n"); snap()
+
+prompt("nirnay")
+last=0.0; shown=T; seen=""
+for at,piece in intro:
+    cut="Setup check" in seen+piece
+    if cut: piece=(seen+piece).split("Setup check")[0][len(seen):]
+    seen+=piece; T+=(at-last)*1.6; last=at; stream.feed(piece)
+    if T-shown>=.07: snap(); shown=T
+    if cut: break
+T+=.1; snap(); T+=3.5
+stream.feed("\x1b[0m\x1b[2J\x1b[H"); snap(); T+=.2
+
 for cmd,ev in sess:
     stream.feed("\x1b[38;2;79;148;255m❯\x1b[0m "); snap()
     for ch in cmd:
@@ -91,10 +112,11 @@ for cmd,ev in sess:
 TOTAL=T+4.0
 NAMED=dict(default="#d6d6d6",black="#666666",red="#ff6b6b",green="#3fd07a",yellow="#e5c07b",brown="#e5c07b",blue="#4f94ff",magenta="#c792ea",cyan="#8cd9f2",white="#eeeeee")
 def color(k):
-    fg,bold=k
+    fg,bold=k[0],k[1]
     if re.fullmatch(r"[0-9a-f]{6}",fg): return "#"+fg
     return "#ffffff" if bold and fg=="default" else NAMED.get(fg,"#d6d6d6")
 CW,LH,PAD,TOP=8.4,19,18,44
+BLOCKS={"█":(0,1),"▀":(0,.5),"▄":(.5,.5)}
 W=int(COLS*CW+PAD*2); H=ROWS*LH+TOP+PAD
 spans={}
 for i,(t,rows) in enumerate(frames):
@@ -118,6 +140,15 @@ body=[]
 for (y,row),iv in spans.items():
     x=0; parts=[]
     for k,txt in row:
+        if any(ch in BLOCKS for ch in txt) or k[2]!="default":
+            for n,ch in enumerate(txt):
+                cx,cy=PAD+(x+n)*CW, TOP+y*LH
+                if k[2]!="default":
+                    parts.append(f'<rect x="{cx:.1f}" y="{cy}" width="{CW+.3:.1f}" height="{LH+.3}" fill="{color((k[2],False,k[2]))}"/>')
+                if ch in BLOCKS:
+                    top,h=BLOCKS[ch]
+                    parts.append(f'<rect x="{cx:.1f}" y="{cy+top*LH:g}" width="{CW+.3:.1f}" height="{h*LH+.3:g}" fill="{color(k)}"/>')
+            txt="".join(" " if ch in BLOCKS else ch for ch in txt)
         if txt.strip():
             lead=len(txt)-len(txt.lstrip(" ")); s=txt.strip(" ")
             parts.append(f'<text x="{PAD+(x+lead)*CW:.1f}" y="{TOP+14+y*LH}" textLength="{len(s)*CW:.1f}" lengthAdjust="spacingAndGlyphs" fill="{color(k)}"{" font-weight=\'700\'" if k[1] else ""} xml:space="preserve">{html.escape(s)}</text>')

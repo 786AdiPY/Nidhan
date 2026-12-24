@@ -57,7 +57,7 @@ Root cause, blast radius, proposed fix, risks and rollback. Confirmed incidents 
 <img alt="The same recorded nirnay session in a Windows window frame" src="docs/readme/cli-windows.svg" width="100%">
 </details>
 
-<sub>A recording of the real CLI on the bundled "stale revenue dashboard" incident: investigate, approve, history. Captured on macOS in the offline evaluation mode; paced for reading, with the no-API-key notice and local paths removed.</sub>
+<sub>A recording of the real CLI: start `nirnay`, investigate the bundled "stale revenue dashboard" incident, approve, list history. Captured on macOS in the offline evaluation mode; paced for reading, with the no-API-key notice and local paths removed.</sub>
 
 ## ⚡ Quickstart
 
