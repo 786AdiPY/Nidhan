@@ -108,6 +108,7 @@ export function InvestigationReport({
   const tokens = describeTokens(m);
   const done = isTerminal(incident.status);
   const failed = incident.status === "FAILED";
+  const failureReason = [...incident.events].reverse().find((e) => e.event_type === "ERROR")?.message ?? "";
 
   const exportMd = () => {
     try {
@@ -193,7 +194,13 @@ export function InvestigationReport({
       )}
       {failed && (
         <div role="alert" className="p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-sm text-rose-300">
-          The run failed before producing a complete diagnosis. Evidence and events gathered so far are shown below and in the execution trace.
+          {failureReason ? (
+            <>
+              <span className="font-semibold">Investigation stopped.</span> {failureReason.replace(/^Investigation stopped: /, "")}
+            </>
+          ) : (
+            "The run failed before producing a complete diagnosis. Evidence and events gathered so far are shown below and in the execution trace."
+          )}
         </div>
       )}
       {incident.is_false_alarm && (

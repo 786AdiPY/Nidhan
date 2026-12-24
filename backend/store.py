@@ -327,13 +327,34 @@ class PlatformStore:
 
         def worker() -> None:
             orch = self._make_orchestrator(on_event)
-            orch.run_incident(
-                incident=inc,
-                bundle=bundle,
-                prior_incidents=self.prior_incidents,
-                config=self.config,
-                step_delay_s=step_delay_s if run_async else 0.0,
-            )
+            try:
+                orch.run_incident(
+                    incident=inc,
+                    bundle=bundle,
+                    prior_incidents=self.prior_incidents,
+                    config=self.config,
+                    step_delay_s=step_delay_s if run_async else 0.0,
+                )
+            except Exception as exc:
+                from backend.models import AgentEvent
+
+                inc.status = IncidentStatus.FAILED
+                inc.events.append(
+                    AgentEvent(
+                        event_id=f"EVT-{uuid.uuid4().hex[:8]}",
+                        timestamp=utc_now_iso(),
+                        incident_id=inc.incident_id,
+                        agent="Orchestrator",
+                        phase=inc.events[-1].phase if inc.events else "DETECTION",
+                        event_type="ERROR",
+                        message=f"Investigation stopped: {exc}" if exc.__class__.__name__ == "LLMUnavailableError" else f"Investigation failed: {type(exc).__name__}",
+                    )
+                )
+                inc.updated_at = utc_now_iso()
+                self.persistence.save_incident_state(inc, bundle)
+                if not run_async:
+                    raise
+                return
             self.persistence.save_incident_state(inc, bundle)
             if record_evaluation and source_bundle_id and source_bundle_id in GROUND_TRUTH_CATALOG:
                 ev = evaluate_against_ground_truth(

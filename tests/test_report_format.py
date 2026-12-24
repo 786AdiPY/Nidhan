@@ -71,3 +71,49 @@ def test_pdf_export_endpoint_and_renderer():
     r = c.get(f"/api/incidents/{done[0]['incident_id']}/report.pdf")
     assert r.status_code == 200 and r.content.startswith(b"%PDF-") and r.headers["content-type"] == "application/pdf"
     assert c.get("/api/incidents/INC-NOPE/report.pdf").status_code == 404
+
+
+def test_engine_refuses_to_run_without_an_llm(tmp_path, monkeypatch):
+    import pytest
+
+    from backend.orchestrator.llm_client import LLMUnavailableError
+
+    monkeypatch.delenv("NIRNAY_ALLOW_RULE_BASED")
+    res = FlexibleIngestor().ingest({"files": {"t.txt": TICKET}}, title=None, component=None, severity="HIGH", enable_redaction=True)
+    store = PlatformStore(data_dir=tmp_path, seed_demo_incidents=False)
+    with pytest.raises(LLMUnavailableError):
+        store.create_and_run_incident(bundle=res.bundle, run_async=False, step_delay_s=0.0)
+    inc = next(iter(store.incidents.values()))
+    assert inc.status.value == "FAILED" and inc.rca is None
+
+
+def test_api_explains_missing_key_before_starting(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from backend.main import app
+
+    monkeypatch.delenv("NIRNAY_ALLOW_RULE_BASED")
+    r = TestClient(app).post("/api/incidents/ingest-flexible", json={"payload": {"files": {"t.txt": TICKET}}, "run_async": False})
+    assert r.status_code == 409 and "No API key is configured" in r.json()["detail"]
+    # a dry-run preview needs no key
+    assert TestClient(app).post("/api/incidents/ingest-flexible/preview", json={"payload": {"files": {"t.txt": TICKET}}}).status_code == 200
+
+
+def test_quota_and_bad_key_messages_are_plain_language(monkeypatch):
+    import io
+    import urllib.error
+
+    from backend.models import PlatformConfig
+    from backend.orchestrator import llm_client as L
+
+    monkeypatch.setenv("GEMINI_API_KEY", "FAKE-KEY")
+
+    def boom(code, body):
+        def _raise(*a, **k):
+            raise urllib.error.HTTPError("u", code, "x", {}, io.BytesIO(body.encode()))
+        return _raise
+
+    for code, body, needle in [(429, "You exceeded your current quota", "quota for this key is used up"), (401, "bad", "key was rejected"), (429, "slow down", "rate-limiting")]:
+        monkeypatch.setattr("urllib.request.urlopen", boom(code, body))
+        L.call_llm_json_detailed(PlatformConfig(engine_mode="gemini_agentic"), "x", {})
+        assert needle in L.last_llm_error() and "FAKE-KEY" not in L.last_llm_error()

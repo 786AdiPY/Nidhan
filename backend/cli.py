@@ -28,7 +28,7 @@ from backend.models import (
 from backend.orchestrator.engine import AgentOrchestrator
 from backend.orchestrator.llm_client import get_llm_status
 from backend.playbooks.registry import PlaybookRegistry
-from backend.orchestrator.llm_client import last_llm_error
+from backend.orchestrator.llm_client import LLMUnavailableError, last_llm_error, rule_based_allowed
 from backend.report_format import build_incident_report, render_text
 from backend.store import PlatformStore, SEED_HISTORICAL_INCIDENTS
 
@@ -1654,15 +1654,15 @@ def _input_fingerprint(path: str | None, description: str | None) -> str:
     return h.hexdigest()
 
 
-def _find_previous(store: PlatformStore, fp: str, offline: bool) -> IncidentRecord | None:
-    """Most recent finished run on identical input with the same engine kind (LLM vs offline)."""
-    want = "deterministic" if offline else "live_llm"
+def _find_previous(store: PlatformStore, fp: str) -> IncidentRecord | None:
+    """Most recent finished run on identical input with the same engine kind (LLM runs only)."""
+    want = "live_llm"
     best: IncidentRecord | None = None
     for iid, b in store.bundles_by_incident.items():
         inc = store.incidents.get(iid)
         if not inc or inc.rca is None or inc.status == IncidentStatus.FAILED or not inc.approval_package:
             continue
-        if inc.metrics and inc.metrics.execution_mode != want:
+        if inc.metrics and inc.metrics.execution_mode != want and not rule_based_allowed():
             continue
         if b.get("input_fingerprint") == fp and (best is None or (inc.updated_at or "") > (best.updated_at or "")):
             best = inc
@@ -1699,24 +1699,17 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
         _err("\nInput rejected. Nothing was investigated.")
         return EXIT_USAGE
 
-    offline = bool(getattr(args, "offline", False))
-    if offline:  # explicit backup mode: never call a provider, even if a key is saved
-        cfg.engine_mode = "deterministic"  # type: ignore[assignment]
-        llm = {**llm, "configured": False, "execution_mode": "deterministic"}
-    if not llm["configured"] and not offline:
+    if not llm["configured"] and not rule_based_allowed():
         if _is_interactive() and _onboard_provider(store):
             cfg, llm = _resolve_llm(store, args.provider, args.model)
         if not llm["configured"]:
             _err(
                 "\nNo LLM provider is configured. NIRNAY investigates with an LLM agent by default.\n"
                 "  Set one up:   nirnay            (guided setup, saves the key to .env)\n"
-                "  Or one run:   set GEMINI_API_KEY (or OPENAI_API_KEY) and pass --provider gemini|openai\n"
-                "  Backup only:  nirnay investigate ... --offline   (rule-based engine, no LLM, weaker reasoning)"
+                "  Or one run:   set GEMINI_API_KEY (or OPENAI_API_KEY) and pass --provider gemini|openai"
             )
             return EXIT_USAGE
     _err(f"\n  Engine:          {_llm_line(llm)}")
-    if not llm["configured"]:
-        _err("                   OFFLINE: rule-based fallback only (no LLM calls); conclusions are weaker.")
     _err(f"  Storage:         SQLite {store.persistence.db_path}")
 
     if getattr(args, "confirm", False) and not args.yes:  # only the guided flow asks; an explicit command is the intent
@@ -1727,7 +1720,7 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
     out_dir = Path(args.out).expanduser().resolve() if args.out else (data_dir / "reports")
     fp = _input_fingerprint(args.path, args.description)
     prep["bundle"]["input_fingerprint"] = fp
-    prev = None if getattr(args, "fresh", False) else _find_previous(store, fp, offline)
+    prev = None if getattr(args, "fresh", False) else _find_previous(store, fp)
     if prev is not None:
         _err(f"\n  Saved result  This input was already investigated ({prev.incident_id}, {(prev.updated_at or '')[:16].replace('T', ' ')}). "
              "Showing it without re-running.\n                Use --fresh to investigate again.")
@@ -1760,6 +1753,11 @@ def cmd_investigate(args: argparse.Namespace, *, store: PlatformStore | None = N
             f"re-run `nirnay investigate` to start over.\nNo production changes were made."
         )
         return EXIT_INTERRUPTED
+    except LLMUnavailableError as exc:
+        _mark_failed(store, incident_id, f"Investigation stopped: {exc}")
+        _err(f"\nInvestigation stopped: {exc}\nNo result was produced and nothing was changed. Fix the issue above and run the command again.")
+        _err(f"Incident {incident_id} saved with status FAILED. No production changes were made.")
+        return EXIT_FAILURE
     except Exception as exc:
         _mark_failed(store, incident_id, f"Run failed: {type(exc).__name__}")
         _err(f"\nInvestigation failed: {type(exc).__name__}: {_safe(exc)}")
@@ -1940,14 +1938,18 @@ def cmd_serve(args: argparse.Namespace) -> int:
     root = Path(__file__).resolve().parent
     reload = not args.no_reload
     _err(f"NIRNAY web app  http://{args.host}:{args.port}/app   ({'auto-reload on' if reload else 'auto-reload off'}; Ctrl+C to stop)")
-    uvicorn.run(
-        "backend.main:app",
-        host=args.host,
-        port=args.port,
-        reload=reload,
-        reload_dirs=[str(root)] if reload else None,  # watch backend code only, never the database files
-        log_level="warning",
-    )
+    try:
+        uvicorn.run(
+            "backend.main:app",
+            host=args.host,
+            port=args.port,
+            reload=reload,
+            reload_dirs=[str(root)] if reload else None,  # watch backend code only, never the database files
+            log_level="warning",
+        )
+    except KeyboardInterrupt:
+        pass
+    _err("\nNIRNAY web app stopped.")
     return EXIT_OK
 
 
@@ -2194,7 +2196,6 @@ def build_parser() -> argparse.ArgumentParser:
     inv.add_argument("--provider", choices=["gemini", "openai"], help="LLM provider for this run (overrides env/saved config)")
     inv.add_argument("--model", help="Model id for this run (e.g. gemini-2.5-flash, gpt-4o-mini)")
     inv.add_argument("--fresh", action="store_true", help="Re-run the investigation even if this exact input was already investigated")
-    inv.add_argument("--offline", action="store_true", help="Backup mode: rule-based engine with no LLM calls (default is the LLM agent)")
     inv.add_argument("--out", help="Directory for report files (default: <data-dir>/reports)")
 
     dec = sub.add_parser("decide", parents=[common], help="Record a human review decision (approve | reject | more)",

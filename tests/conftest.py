@@ -4,6 +4,7 @@ import tempfile
 # API tests run against a throwaway data folder, never the developer's real .platform_data.
 os.environ["NIRNAY_DATA_DIR"] = tempfile.mkdtemp(prefix="nirnay-tests-")
 os.environ["NIRNAY_LLM_NO_RETRY"] = "1"
+os.environ["NIRNAY_ALLOW_RULE_BASED"] = "1"  # tests run without a provider; real use never sets this
 os.environ.setdefault("NIRNAY_SEED_DEMO", "1")  # the API tests use the built-in demo incidents
 
 import pytest

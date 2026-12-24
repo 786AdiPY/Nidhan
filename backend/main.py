@@ -199,6 +199,7 @@ def get_incident(incident_id: str) -> dict[str, Any]:
 @app.post("/api/incidents/ingest", dependencies=[Depends(require_api_auth)])
 async def ingest_incident(request: Request, req: IngestRequest) -> dict[str, Any]:
     rate_limiter.check(request, bucket="ingest")
+    _require_llm_ready()
     raw = await request.body()
     enforce_payload_size(raw)
     inc = store.create_and_run_incident(
@@ -256,11 +257,20 @@ async def preview_flexible_ingest(request: Request, req: FlexibleIngestRequest) 
     return _ingestion_summary(res)
 
 
+def _require_llm_ready() -> None:
+    from backend.orchestrator.llm_client import llm_preflight_error
+
+    problem = llm_preflight_error(store.config)
+    if problem:
+        raise HTTPException(status_code=409, detail=problem)
+
+
 @app.post("/api/incidents/ingest-flexible", dependencies=[Depends(require_api_auth)])
 async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest) -> dict[str, Any]:
     from backend.ingestion import FlexibleIngestor
 
     rate_limiter.check(request, bucket="ingest")
+    _require_llm_ready()
     raw = await request.body()
     enforce_payload_size(raw)
     ing_res = FlexibleIngestor().ingest(

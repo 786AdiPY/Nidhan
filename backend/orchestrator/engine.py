@@ -39,7 +39,11 @@ from backend.models import (
 )
 from backend.orchestrator.llm_client import (
     get_llm_status,
+    LLM_MODES,
+    NO_KEY_MESSAGE,
+    LLMUnavailableError,
     last_llm_error,
+    rule_based_allowed,
     llm_detection_agent,
     llm_hypothesis_and_challenge_agent,
     llm_rca_and_remediation_agent,
@@ -417,6 +421,9 @@ class AgentOrchestrator:
         llm_stat = get_llm_status(config)
         llm_calls_made = 0
         llm_planned_tools: list[str] = []
+        llm_only = config.engine_mode in LLM_MODES and not rule_based_allowed()
+        if llm_only and not llm_stat["key_configured"]:
+            raise LLMUnavailableError(NO_KEY_MESSAGE)
 
         if llm_stat["execution_mode"] in {"live_llm", "mock"}:
             if llm_stat["key_configured"]:
@@ -441,6 +448,8 @@ class AgentOrchestrator:
                     },
                     playbooks=pb_summaries,
                 )
+                if llm_only and not llm_det:
+                    raise LLMUnavailableError(last_llm_error() or "The LLM provider returned no usable response. Try again shortly.")
                 if llm_det:
                     llm_calls_made += 1
                     add_llm_usage(pt_det, ct_det, meas_det)
@@ -920,6 +929,8 @@ class AgentOrchestrator:
                 valid_ev_ids = {e.evidence_id for e in incident.evidence_ledger if not e.prompt_injection_detected}
                 # Recalled past incidents are hints only: they can never count as supporting or contradicting evidence.
                 memory_ids = {e.evidence_id for e in incident.evidence_ledger if e.source_type == "prior_incident"}
+                if llm_only and not llm_hc:
+                    raise LLMUnavailableError(last_llm_error() or "The LLM provider returned no usable response. Try again shortly.")
                 raw_hyps = (llm_hc or {}).get("hypotheses") or []
                 if isinstance(raw_hyps, list) and raw_hyps:
                     parsed_hyps: list[Hypothesis] = []
@@ -1200,6 +1211,8 @@ class AgentOrchestrator:
                     "evidence_ledger": [e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content"}) for e in incident.evidence_ledger[:20] if not e.prompt_injection_detected],
                 },
             )
+            if llm_only and not isinstance(llm_rr, dict):
+                raise LLMUnavailableError(last_llm_error() or "The LLM provider returned no usable response. Try again shortly.")
             if llm_rr and isinstance(llm_rr, dict):
                 used_llm_rca = True
                 llm_calls_made += 1

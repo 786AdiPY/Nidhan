@@ -130,7 +130,7 @@ export function Configure({
             )}
           </div>
 
-          {llmStatus && !llmStatus.key_configured && draft.engine_mode !== "deterministic_framework" && (
+          {llmStatus && !llmStatus.key_configured && (
             <div className="p-3 rounded-xl bg-inset border border-line text-ink-2 text-xs flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-mute" />
               <span>
@@ -150,7 +150,6 @@ export function Configure({
               <option value="openai_agentic">OpenAI LLM Multi-Agent Pipeline (Primary)</option>
               <option value="gemini_augmented">Gemini Augmented Hybrid</option>
               <option value="openai_augmented">OpenAI Augmented Hybrid</option>
-              <option value="deterministic_framework">Deterministic Fallback (No-Key Offline Tests)</option>
             </select>
           </div>
           <div>

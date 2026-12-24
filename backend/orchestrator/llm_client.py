@@ -317,6 +317,28 @@ def _mock_agent_response(system_prompt: str, context: dict[str, Any]) -> dict[st
     }
 
 
+LLM_MODES = {"gemini_agentic", "openai_agentic", "gemini_augmented", "openai_augmented", "live_llm"}
+
+
+class LLMUnavailableError(RuntimeError):
+    """NIRNAY investigates with an LLM agent only; without a working provider there is no result."""
+
+
+NO_KEY_MESSAGE = "No API key is configured. Add one in Configure (web app) or run `nirnay` (CLI) to set it up."
+
+
+def llm_preflight_error(config: PlatformConfig) -> str:
+    """'' if an LLM-only run can start, else a plain-language reason (no key configured)."""
+    if config.engine_mode not in LLM_MODES or rule_based_allowed():
+        return ""
+    return "" if get_llm_status(config).get("key_configured") else NO_KEY_MESSAGE
+
+
+def rule_based_allowed() -> bool:
+    """Test/evaluation switch only (never set in normal use): lets the rule-based scaffold stand in for the LLM."""
+    return os.getenv("NIRNAY_ALLOW_RULE_BASED") == "1"
+
+
 _LAST_ERROR: dict[str, str] = {"message": ""}
 
 
@@ -343,14 +365,24 @@ def _post_json(req: urllib.request.Request, timeout: float = 25.0) -> dict[str, 
             except Exception:
                 pass
             daily = bool(re.search(r"per ?day|daily|billing|exceeded your current quota", body, re.I))
-            reason = {429: "rate limit or quota exceeded", 401: "API key rejected", 403: "API key not permitted", 404: "model not found"}.get(exc.code, "provider error")
-            _LAST_ERROR["message"] = f"{reason} (HTTP {exc.code})" + (" - daily quota used up, retry later or use another key" if exc.code == 429 and daily else "")
+            fix = "Replace it in Configure (web app) or by running `nirnay` (CLI)."
+            if exc.code == 429 and daily:
+                msg = f"The API quota for this key is used up (HTTP 429). Wait for it to reset, or add another key in Configure (web app) or with `nirnay` (CLI)."
+            elif exc.code == 429:
+                msg = "The provider is rate-limiting requests (HTTP 429). Wait a minute and try again."
+            elif exc.code in {401, 403}:
+                msg = f"The API key was rejected by the provider (HTTP {exc.code}). {fix}"
+            elif exc.code == 404:
+                msg = "The model was not found for this key (HTTP 404). Check the model ID in Configure."
+            else:
+                msg = f"The provider returned an error (HTTP {exc.code}). Try again shortly."
+            _LAST_ERROR["message"] = msg
             if exc.code in {429, 500, 502, 503, 504} and not daily and attempt < len(delays):
                 _time.sleep(delays[attempt])
                 continue
             raise
         except Exception as exc:
-            _LAST_ERROR["message"] = f"provider unreachable ({type(exc).__name__})"
+            _LAST_ERROR["message"] = "Could not reach the provider (network error). Check your internet connection and try again."
             raise
     raise RuntimeError("unreachable")
 

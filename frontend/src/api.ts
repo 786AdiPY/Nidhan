@@ -39,7 +39,14 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `Request failed (${res.status})`);
+    let message = text;
+    try {
+      const parsed = JSON.parse(text);
+      if (typeof parsed?.detail === "string") message = parsed.detail;
+    } catch {
+      /* plain text error */
+    }
+    throw new Error(message || `Request failed (${res.status})`);
   }
   return (await res.json()) as T;
 }
