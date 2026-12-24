@@ -255,3 +255,18 @@ def test_structured_data_with_no_failure_signal_is_rejected_before_any_model_cal
     assert no_incident_signal(complaint) is None  # free text always reaches the detection agent
     real = ingest_flexible("2026-12-24T02:10:00Z ERROR [loader] HTTP 500 from upstream").bundle
     assert no_incident_signal(real) is None
+
+
+def test_incident_deleted_from_the_database_disappears_from_a_running_server(tmp_path):
+    from backend.store import PlatformStore
+
+    store = PlatformStore(tmp_path, seed_demo_incidents=True)
+    ids = list(store.incidents)
+    assert len(ids) >= 2
+    victim = ids[0]
+    with store.persistence._lock:
+        store.persistence._conn.execute("DELETE FROM incidents_state WHERE incident_id = ?", (victim,))
+        store.persistence._conn.commit()
+    store._last_sync = 0.0
+    store.sync_from_disk(min_interval_s=0)
+    assert victim not in store.incidents and ids[1] in store.incidents

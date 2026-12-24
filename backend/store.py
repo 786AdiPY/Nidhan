@@ -187,11 +187,22 @@ class PlatformStore:
         try:
             stamps = self.persistence.incident_stamps()
             stale = [iid for iid, ts in stamps.items() if iid not in known or ts > known[iid]]
-            if not stale:
-                return 0
-            fresh, bundles = self.persistence.load_incidents_by_ids(stale)
+            fresh, bundles = self.persistence.load_incidents_by_ids(stale) if stale else ({}, {})
         except Exception:
             return 0
+        settled = {"PENDING_APPROVAL", "APPROVED", "REJECTED", "NEEDS_MORE_INFO", "FALSE_ALARM", "FAILED"}
+        with self._lock:
+            # Deleted from the shared store (cleanup, another instance): drop it here too. Runs still in progress in
+            # this process are kept, since they may not have been written yet.
+            gone = [] if not stamps else [  # an empty answer is more likely a glitch than a wiped store: keep everything
+                iid for iid, inc in self.incidents.items()
+                if iid not in stamps and getattr(inc.status, "value", str(inc.status)) in settled
+            ]
+            for iid in gone:
+                self.incidents.pop(iid, None)
+                self.bundles_by_incident.pop(iid, None)
+        if not stale:
+            return len(gone)
         with self._lock:
             for iid, inc in fresh.items():
                 cur = self.incidents.get(iid)
