@@ -27,6 +27,8 @@ from backend.models import (
 
 def _postgres_dsn() -> str:
     """Connection string of the shared Postgres (Supabase) database, or '' to use the local SQLite file."""
+    from backend.orchestrator import llm_client  # noqa: F401  (importing it loads the git-ignored .env into the environment)
+
     return (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
 
 

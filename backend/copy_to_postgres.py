@@ -53,9 +53,11 @@ def _copy_rows(dst, table: str, rows: list[sqlite3.Row]) -> int:
 
 
 def copy_runs(source_dir: Path, *, copy_all: bool = False) -> dict[str, int]:
+    from backend.orchestrator import llm_client  # noqa: F401  (loads DATABASE_URL from the git-ignored .env)
+
     dsn = (os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL") or "").strip()
     if not dsn:
-        raise SystemExit("Set DATABASE_URL to the Postgres connection string first (Supabase: Session pooler).")
+        raise SystemExit("Set DATABASE_URL in .env or the environment (Supabase: the Session pooler connection string).")
     db = Path(source_dir) / "nirnay.db"
     if not db.exists():
         raise SystemExit(f"No nirnay.db in {source_dir}")
