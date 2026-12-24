@@ -1919,6 +1919,25 @@ def cmd_history(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    if getattr(args, "data_dir", None):
+        os.environ["NIRNAY_DATA_DIR"] = str(args.data_dir)
+    root = Path(__file__).resolve().parent
+    reload = not args.no_reload
+    _err(f"NIRNAY web app  http://{args.host}:{args.port}/app   ({'auto-reload on' if reload else 'auto-reload off'}; Ctrl+C to stop)")
+    uvicorn.run(
+        "backend.main:app",
+        host=args.host,
+        port=args.port,
+        reload=reload,
+        reload_dirs=[str(root)] if reload else None,  # watch backend code only, never the database files
+        log_level="warning",
+    )
+    return EXIT_OK
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     from backend import __version__
     from backend.orchestrator.llm_client import validate_provider_key
@@ -2181,6 +2200,12 @@ def build_parser() -> argparse.ArgumentParser:
     his.add_argument("-n", "--limit", type=int, default=20, help="Number of incidents to show (default 20)")
     his.add_argument("--json", action="store_true", help="Print as JSON")
 
+    srv = sub.add_parser("serve", help="Start the web app (auto-reloads when backend code changes)")
+    srv.add_argument("--port", type=int, default=8000)
+    srv.add_argument("--host", default="127.0.0.1")
+    srv.add_argument("--no-reload", action="store_true", help="Do not restart automatically on code changes")
+    srv.add_argument("--data-dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
     doc = sub.add_parser("doctor", parents=[common], help="Check provider configuration and incident storage")
     doc.add_argument("--test-provider", action="store_true", help="Make one small real request to validate the configured provider key/model")
     doc.add_argument("--provider", choices=["gemini", "openai"], help=argparse.SUPPRESS)
@@ -2282,6 +2307,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_history(args)
         if args.command == "doctor":
             return cmd_doctor(args)
+        if args.command == "serve":
+            return cmd_serve(args)
         return _run_legacy(args, parser)
     except CliError as exc:
         _err(f"Error: {exc}")
