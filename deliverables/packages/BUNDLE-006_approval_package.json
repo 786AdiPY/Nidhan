@@ -1,7 +1,7 @@
 {
   "package_version": "1.0.0",
   "incident_id": "BUNDLE-006",
-  "generated_at": "2026-12-23T03:30:30.822247Z",
+  "generated_at": "2026-12-24T03:53:50.520987Z",
   "human_gate_status": "PENDING_APPROVAL",
   "auto_execution_allowed": false,
   "one_screen_summary": {
@@ -89,7 +89,10 @@
           "EV-002"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 2/7 supporting token matches."
       },
       {
         "claim": "Primary diagnostic assessment on feature_store_serving: Inconclusive root cause on 'feature_store_serving': retrieved evidence is insufficient or conflicting (confidence 20%, coverage 60%, conflic",
@@ -98,7 +101,10 @@
           "EV-003"
         ],
         "grounded": true,
-        "verification_status": "CONFLICTING"
+        "verification_status": "CONFLICTING",
+        "support_level": "PARTIALLY_SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 1/8 supporting token matches."
       },
       {
         "claim": "Downstream blast radius covers fraud_scoring_endpoint",
@@ -106,7 +112,10 @@
           "EV-003"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 1/1 supporting token matches."
       }
     ],
     "rejected_uncited_claims": [],
@@ -192,6 +201,10 @@
       "evidence_id": "EV-001",
       "source_type": "logs",
       "source_ref": "logs/feature_store_serving#1",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 0
+      },
       "timestamp": "2026-12-22T10:08:00Z",
       "title": "[WARN] feature_store_serving log event",
       "content": "Single request stall observed after 2400ms; no stack trace emitted.",
@@ -201,12 +214,17 @@
       "injection_notes": [],
       "component": "feature_store_serving",
       "relevance_score": 0.78,
-      "sha256_prefix": "8881b53d68a0"
+      "sha256_prefix": "8881b53d68a0",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-002",
       "source_type": "metrics",
       "source_ref": "metrics/feature_store_serving/p99_latency_ms#1",
+      "source_locator": {
+        "source_ref": "metrics/feature_store_serving/p99_latency_ms#1"
+      },
       "timestamp": "2026-12-22T10:09:00Z",
       "title": "Metric p99_latency_ms on feature_store_serving",
       "content": "Aggregated service telemetry within normal baseline (42ms vs 40ms baseline; 0 errors).",
@@ -216,13 +234,18 @@
       "injection_notes": [],
       "component": "feature_store_serving",
       "relevance_score": 0.6,
-      "sha256_prefix": "5c09849767d9"
+      "sha256_prefix": "5c09849767d9",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-003",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-23T03:30:30.820464Z",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T03:53:50.515755Z",
       "title": "Data platform dependency lineage (1 edges)",
       "content": "feature_store_serving --[serves]--> fraud_scoring_endpoint",
       "redacted_count": 0,
@@ -231,7 +254,9 @@
       "injection_notes": [],
       "component": "feature_store_serving",
       "relevance_score": 0.85,
-      "sha256_prefix": "ddc3fefa04a0"
+      "sha256_prefix": "ddc3fefa04a0",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     }
   ],
   "hypotheses_summary": [
@@ -322,20 +347,28 @@
     "human_gate_enforced": true
   },
   "reproducibility": {
-    "run_id": "RUN-88f14acc",
+    "run_id": "RUN-04e54d52",
     "seed": 2027,
     "engine_mode": "gemini_agentic_fallback",
-    "model_version": "gemini-2.5-flash (fallback: no API key)",
+    "execution_mode": "deterministic",
+    "provider": "none",
+    "model_version": "gemini-2.5-flash (deterministic fallback: no API key)",
     "playbook_id": "generic_fallback",
     "playbook_version": "1.0.0",
+    "prompt_version": "nirnay-prompts-v2.0",
     "prompt_hash": "a42cecca1faf71c6",
-    "started_at": "2026-12-23T03:30:30.815670Z",
-    "completed_at": "2026-12-23T03:30:30.822247Z",
-    "wall_clock_ms": 8.7,
-    "total_tokens": 14380,
-    "prompt_tokens": 9750,
-    "completion_tokens": 4630,
-    "tool_calls_count": 12,
+    "started_at": "2026-12-24T03:53:50.510216Z",
+    "completed_at": "2026-12-24T03:53:50.520987Z",
+    "wall_clock_ms": 11.61,
+    "llm_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "token_measurement": "none_deterministic",
+    "token_savings_note": "",
+    "tool_calls_count": 13,
     "investigation_loops": 3,
     "budget_max_seconds": 900,
     "budget_max_tokens": 120000,

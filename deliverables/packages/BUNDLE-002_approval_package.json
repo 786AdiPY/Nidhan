@@ -1,7 +1,7 @@
 {
   "package_version": "1.0.0",
   "incident_id": "BUNDLE-002",
-  "generated_at": "2026-12-23T03:30:30.773474Z",
+  "generated_at": "2026-12-24T03:53:50.440242Z",
   "human_gate_status": "PENDING_APPROVAL",
   "auto_execution_allowed": false,
   "one_screen_summary": {
@@ -90,7 +90,10 @@
           "EV-003"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "WEAK",
+        "support_level": "PARTIALLY_SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 1/7 supporting token matches."
       },
       {
         "claim": "Primary diagnostic assessment on clickstream_enrichment_dag: Upstream config in 'clickstream_enrichment_dag' triggered Data Pipeline Failures. Evidence EV-005 (Config snapshot/change for clickstream_en",
@@ -104,7 +107,10 @@
           "EV-007"
         ],
         "grounded": true,
-        "verification_status": "CONFLICTING"
+        "verification_status": "CONFLICTING",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 5/7 supporting token matches."
       },
       {
         "claim": "Downstream blast radius covers raw_clickstream_events, retention_cohort_table",
@@ -112,7 +118,10 @@
           "EV-006"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 2/2 supporting token matches."
       }
     ],
     "rejected_uncited_claims": [],
@@ -123,7 +132,7 @@
         "component_type": "pipeline",
         "role": "INTERMEDIATE",
         "status": "degraded",
-        "timestamp": "2026-12-23T03:30:30.771463Z",
+        "timestamp": "2026-12-24T03:53:50.440242Z",
         "evidence_ids": [
           "EV-006"
         ],
@@ -228,6 +237,10 @@
       "evidence_id": "EV-001",
       "source_type": "logs",
       "source_ref": "logs/clickstream_enrichment_dag#1",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 0
+      },
       "timestamp": "2026-12-22T04:18:11Z",
       "title": "[ERROR] clickstream_enrichment_dag log event",
       "content": "java.lang.OutOfMemoryError: Java heap space during shuffle partition fetch (batch_fetch_size=2500000).",
@@ -237,12 +250,18 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.92,
-      "sha256_prefix": "74bbb9d03e16"
+      "sha256_prefix": "74bbb9d03e16",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-002",
       "source_type": "logs",
       "source_ref": "logs/clickstream_enrichment_dag#2",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 1
+      },
       "timestamp": "2026-12-22T04:21:45Z",
       "title": "[ERROR] clickstream_enrichment_dag log event",
       "content": "Airflow task enrich_sessions failed after max retries (OOMKilled exit code 137).",
@@ -252,12 +271,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.92,
-      "sha256_prefix": "6816ef1709f9"
+      "sha256_prefix": "6816ef1709f9",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-003",
       "source_type": "metrics",
       "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1",
+      "source_locator": {
+        "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1"
+      },
       "timestamp": "2026-12-22T04:17:00Z",
       "title": "Metric executor_heap_usage_pct on clickstream_enrichment_dag",
       "content": "executor_heap_usage_pct=99.6% (baseline=64.0%)",
@@ -267,12 +291,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.88,
-      "sha256_prefix": "a6e9871cd718"
+      "sha256_prefix": "a6e9871cd718",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-004",
       "source_type": "metadata",
       "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412",
+      "source_locator": {
+        "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412"
+      },
       "timestamp": "2026-12-22T04:22:00Z",
       "title": "Pipeline run clickstream_enrichment_dag (FAILED)",
       "content": "Run airflow-cs-412 status=FAILED, duration=1340s, rows_read=42000000, rows_written=0. Executor OOMKilled (137) during shuffle",
@@ -282,12 +311,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.9,
-      "sha256_prefix": "b7711d9a6514"
+      "sha256_prefix": "b7711d9a6514",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-005",
       "source_type": "config",
       "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1",
+      "source_locator": {
+        "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1"
+      },
       "timestamp": "2026-12-22T03:50:00Z",
       "title": "Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)",
       "content": "dags/config/clickstream_spark.yaml: batch_fetch_size changed from '50000' -> '2500000'",
@@ -297,13 +331,18 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.89,
-      "sha256_prefix": "8f986eb5fbec"
+      "sha256_prefix": "8f986eb5fbec",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-006",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "title": "Data platform dependency lineage (2 edges)",
       "content": "raw_clickstream_events --[ingested_by]--> clickstream_enrichment_dag; clickstream_enrichment_dag --[writes_to]--> retention_cohort_table",
       "redacted_count": 0,
@@ -312,12 +351,17 @@
       "injection_notes": [],
       "component": "raw_clickstream_events",
       "relevance_score": 0.85,
-      "sha256_prefix": "35d5908c022c"
+      "sha256_prefix": "35d5908c022c",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-007",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
       "timestamp": "2026-12-18T11:20:00Z",
       "title": "Similar prior incident INC-2026-089 (score=1)",
       "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
@@ -327,12 +371,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.63,
-      "sha256_prefix": "b51b3aa0e439"
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-008",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-097",
+      "source_locator": {
+        "source_ref": "history/INC-2026-097"
+      },
       "timestamp": "2026-12-21T16:05:00Z",
       "title": "Similar prior incident INC-2026-097 (score=1)",
       "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
@@ -342,7 +391,9 @@
       "injection_notes": [],
       "component": "partner_webhook_poller",
       "relevance_score": 0.63,
-      "sha256_prefix": "59aa852ba0a3"
+      "sha256_prefix": "59aa852ba0a3",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     }
   ],
   "hypotheses_summary": [
@@ -493,20 +544,28 @@
     "human_gate_enforced": true
   },
   "reproducibility": {
-    "run_id": "RUN-52098c62",
+    "run_id": "RUN-59e6eeeb",
     "seed": 2027,
     "engine_mode": "gemini_agentic_fallback",
-    "model_version": "gemini-2.5-flash (fallback: no API key)",
+    "execution_mode": "deterministic",
+    "provider": "none",
+    "model_version": "gemini-2.5-flash (deterministic fallback: no API key)",
     "playbook_id": "data_pipeline_failures",
     "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
     "prompt_hash": "a807aa2be208bfa8",
-    "started_at": "2026-12-23T03:30:30.763497Z",
-    "completed_at": "2026-12-23T03:30:30.771463Z",
-    "wall_clock_ms": 6.93,
-    "total_tokens": 7810,
-    "prompt_tokens": 5300,
-    "completion_tokens": 2510,
-    "tool_calls_count": 7,
+    "started_at": "2026-12-24T03:53:50.435451Z",
+    "completed_at": "2026-12-24T03:53:50.440242Z",
+    "wall_clock_ms": 6.45,
+    "llm_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "token_measurement": "none_deterministic",
+    "token_savings_note": "",
+    "tool_calls_count": 8,
     "investigation_loops": 1,
     "budget_max_seconds": 900,
     "budget_max_tokens": 120000,

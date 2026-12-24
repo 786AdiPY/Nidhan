@@ -43,6 +43,7 @@ class EvidenceItem(BaseModel):
     evidence_id: str
     source_type: str  # logs, metrics, git_diff, config, metadata, lineage, source_data, prior_incident, cloud_status, ticket
     source_ref: str
+    source_locator: dict[str, Any] = Field(default_factory=dict)
     timestamp: str
     title: str
     content: str
@@ -53,6 +54,34 @@ class EvidenceItem(BaseModel):
     component: str = ""
     relevance_score: float = 0.7
     sha256_prefix: str = ""
+    trust_level: Literal["untrusted_external_data"] = "untrusted_external_data"
+    occurrence_count: int = 1
+
+
+class NormalizedEvidenceRecord(BaseModel):
+    evidence_id: str
+    incident_id: str = ""
+    source_name: str
+    source_type: str
+    source_locator: dict[str, Any] = Field(default_factory=dict)
+    event_time: str
+    ingested_at: str
+    component: str = "unknown"
+    content: str
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    content_hash: str
+    trust_level: Literal["untrusted_external_data"] = "untrusted_external_data"
+    occurrence_count: int = 1
+    duplicate_locators: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class PlannerAction(BaseModel):
+    action: Literal["search_evidence", "run_tool", "stop_insufficient_evidence", "stop_sufficient"] = "search_evidence"
+    tool_name: str = "query_logs"
+    query: str = ""
+    filters: dict[str, Any] = Field(default_factory=dict)
+    reason: str = ""
+    expected_evidence: list[str] = Field(default_factory=list)
 
 
 class ToolCallRecord(BaseModel):
@@ -146,6 +175,9 @@ class RCAClaimCheck(BaseModel):
     cited_evidence_ids: list[str]
     grounded: bool
     verification_status: Literal["VERIFIED", "WEAK", "CONFLICTING", "UNGROUNDED"]
+    support_level: Literal["SUPPORTED", "PARTIALLY_SUPPORTED", "CONTRADICTED", "UNSUPPORTED"] = "SUPPORTED"
+    locator_resolved: bool = True
+    support_rationale: str = ""
 
 
 class RootCauseAnalysis(BaseModel):
@@ -208,16 +240,24 @@ class RunMetrics(BaseModel):
     run_id: str
     seed: int
     engine_mode: str
+    execution_mode: Literal["deterministic", "mock", "live_llm"] = "deterministic"
+    provider: str = "none"
     model_version: str
     playbook_id: str
     playbook_version: str
+    prompt_version: str = "nirnay-prompts-v2.0"
     prompt_hash: str
     started_at: str
     completed_at: Optional[str] = None
     wall_clock_ms: float = 0.0
+    llm_calls: int = 0
+    input_tokens: Optional[int] = None
+    output_tokens: Optional[int] = None
     total_tokens: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    token_measurement: Literal["none_deterministic", "provider_reported", "unavailable", "mock", "estimated"] = "none_deterministic"
+    token_savings_note: str = ""
     tool_calls_count: int = 0
     investigation_loops: int = 0
     budget_max_seconds: int = 900
@@ -359,6 +399,9 @@ class PlatformConfig(BaseModel):
         "gemini_augmented",
         "openai_augmented",
         "deterministic_framework",
+        "deterministic",
+        "mock",
+        "live_llm",
     ] = "gemini_agentic"
     model_name: str = "nirnay-deterministic-fallback-v1"
     llm_model_id: str = "gemini-2.5-flash"

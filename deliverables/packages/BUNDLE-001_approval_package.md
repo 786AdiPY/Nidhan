@@ -39,7 +39,7 @@
 - {"name": "currency_code", "type": "string"}
 + {"name": "iso_currency", "type": "string"}
 - **EV-004** (`metadata` / `execution_history/dbt_finance_orders_mart/run-dbt-8821` @ 2026-12-22T05:51:00Z): Run run-dbt-8821 status=FAILED, duration=14s, rows_read=0, rows_written=0. Schema error: missing column currency_code in orders_raw
-- **EV-005** (`lineage` / `lineage/dag_topology` @ 2026-12-23T03:30:30.757197Z): orders_cdc_ingest --[publishes_to]--> orders_raw; orders_raw --[transforms]--> dbt_finance_orders_mart; dbt_finance_orders_mart --[powers]--> exec_revenue_dashboard
+- **EV-005** (`lineage` / `lineage/dag_topology` @ 2026-12-24T03:53:49.996570Z): orders_cdc_ingest --[publishes_to]--> orders_raw; orders_raw --[transforms]--> dbt_finance_orders_mart; dbt_finance_orders_mart --[powers]--> exec_revenue_dashboard
 - **EV-006** (`metrics` / `metrics/dbt_finance_orders_mart/model_error_rate#1` @ 2026-12-22T05:55:00Z): model_error_rate spiked to 100% (baseline 1%) following 05:35 UTC CDC deployment.
 - **EV-007** (`metrics` / `metrics/exec_revenue_dashboard/freshness_lag_minutes#2` @ 2026-12-22T06:05:00Z): freshness_lag_minutes=98min (baseline=15min)
 - **EV-008** (`prior_incident` / `history/INC-2026-089` @ 2026-12-18T11:20:00Z): Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED

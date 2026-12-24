@@ -1,7 +1,7 @@
 {
   "package_version": "1.0.0",
   "incident_id": "BUNDLE-003",
-  "generated_at": "2026-12-23T03:30:30.785663Z",
+  "generated_at": "2026-12-24T03:53:50.460357Z",
   "human_gate_status": "PENDING_APPROVAL",
   "auto_execution_allowed": false,
   "one_screen_summary": {
@@ -92,7 +92,10 @@
           "EV-004"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 2/10 supporting token matches."
       },
       {
         "claim": "Primary diagnostic assessment on billing_sync_worker: Upstream config in 'billing_sync_worker' triggered GCP Service Degradation or Misconfiguration. Evidence EV-005 (Config snapshot/change for ",
@@ -105,7 +108,10 @@
           "EV-007"
         ],
         "grounded": true,
-        "verification_status": "CONFLICTING"
+        "verification_status": "CONFLICTING",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 4/7 supporting token matches."
       },
       {
         "claim": "Downstream blast radius covers gcp_cloudsql_orders_db, settlement_ledger",
@@ -113,7 +119,10 @@
           "EV-006"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 2/2 supporting token matches."
       }
     ],
     "rejected_uncited_claims": [],
@@ -231,6 +240,9 @@
       "evidence_id": "EV-001",
       "source_type": "cloud_status",
       "source_ref": "cloud/gcp_cloudsql_orders_db/projects/prod-data/instances/orders-sql-01#1",
+      "source_locator": {
+        "source_ref": "cloud/gcp_cloudsql_orders_db/projects/prod-data/instances/orders-sql-01#1"
+      },
       "timestamp": "2026-12-22T07:01:00Z",
       "title": "Cloud/IAM event on gcp_cloudsql_orders_db (EXHAUSTED)",
       "content": "Resource projects/prod-data/instances/orders-sql-01 status=EXHAUSTED: GCP Cloud SQL max_connections=500 reached; connection pool saturated after billing_sync_worker concurrency spike.",
@@ -240,12 +252,17 @@
       "injection_notes": [],
       "component": "gcp_cloudsql_orders_db",
       "relevance_score": 0.89,
-      "sha256_prefix": "663d9dbf58e9"
+      "sha256_prefix": "663d9dbf58e9",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-002",
       "source_type": "metrics",
       "source_ref": "metrics/gcp_cloudsql_orders_db/active_connections#1",
+      "source_locator": {
+        "source_ref": "metrics/gcp_cloudsql_orders_db/active_connections#1"
+      },
       "timestamp": "2026-12-22T07:02:00Z",
       "title": "Metric active_connections on gcp_cloudsql_orders_db",
       "content": "active_connections=500connections (baseline=120connections)",
@@ -255,12 +272,18 @@
       "injection_notes": [],
       "component": "gcp_cloudsql_orders_db",
       "relevance_score": 0.88,
-      "sha256_prefix": "f6816dd0e8ae"
+      "sha256_prefix": "f6816dd0e8ae",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-003",
       "source_type": "logs",
       "source_ref": "logs/billing_sync_worker#1",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 0
+      },
       "timestamp": "2026-12-22T07:03:20Z",
       "title": "[ERROR] billing_sync_worker log event",
       "content": "FATAL: remaining connection slots are reserved for non-replication superuser connections on gcp_cloudsql_orders_db.",
@@ -270,12 +293,18 @@
       "injection_notes": [],
       "component": "billing_sync_worker",
       "relevance_score": 0.92,
-      "sha256_prefix": "d9d6510a3ca2"
+      "sha256_prefix": "d9d6510a3ca2",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-004",
       "source_type": "logs",
       "source_ref": "logs/billing_sync_worker#2",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 1
+      },
       "timestamp": "2026-12-22T07:04:10Z",
       "title": "[WARN] billing_sync_worker log event",
       "content": "Retry storm detected against invoice API (HTTP 429 Too Many Requests).",
@@ -285,12 +314,17 @@
       "injection_notes": [],
       "component": "billing_sync_worker",
       "relevance_score": 0.78,
-      "sha256_prefix": "25776ad95919"
+      "sha256_prefix": "25776ad95919",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-005",
       "source_type": "config",
       "source_ref": "config/billing_sync_worker/infra/terraform/billing_worker.tfvars#1",
+      "source_locator": {
+        "source_ref": "config/billing_sync_worker/infra/terraform/billing_worker.tfvars#1"
+      },
       "timestamp": "2026-12-22T06:45:00Z",
       "title": "Config snapshot/change for billing_sync_worker (infra/terraform/billing_worker.tfvars)",
       "content": "infra/terraform/billing_worker.tfvars: max_worker_concurrency changed from '8' -> '120'",
@@ -300,13 +334,18 @@
       "injection_notes": [],
       "component": "billing_sync_worker",
       "relevance_score": 0.89,
-      "sha256_prefix": "54c8739d58af"
+      "sha256_prefix": "54c8739d58af",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-006",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-23T03:30:30.779432Z",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T03:53:50.457227Z",
       "title": "Data platform dependency lineage (2 edges)",
       "content": "billing_sync_worker --[queries]--> gcp_cloudsql_orders_db; gcp_cloudsql_orders_db --[feeds]--> settlement_ledger",
       "redacted_count": 0,
@@ -315,12 +354,17 @@
       "injection_notes": [],
       "component": "billing_sync_worker",
       "relevance_score": 0.85,
-      "sha256_prefix": "4dea0eee01e5"
+      "sha256_prefix": "4dea0eee01e5",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-007",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
       "timestamp": "2026-12-18T11:20:00Z",
       "title": "Similar prior incident INC-2026-089 (score=1)",
       "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
@@ -330,12 +374,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.63,
-      "sha256_prefix": "b51b3aa0e439"
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-008",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-097",
+      "source_locator": {
+        "source_ref": "history/INC-2026-097"
+      },
       "timestamp": "2026-12-21T16:05:00Z",
       "title": "Similar prior incident INC-2026-097 (score=1)",
       "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
@@ -345,7 +394,9 @@
       "injection_notes": [],
       "component": "partner_webhook_poller",
       "relevance_score": 0.63,
-      "sha256_prefix": "59aa852ba0a3"
+      "sha256_prefix": "59aa852ba0a3",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     }
   ],
   "hypotheses_summary": [
@@ -497,20 +548,28 @@
     "human_gate_enforced": true
   },
   "reproducibility": {
-    "run_id": "RUN-bc749616",
+    "run_id": "RUN-2008113d",
     "seed": 2027,
     "engine_mode": "gemini_agentic_fallback",
-    "model_version": "gemini-2.5-flash (fallback: no API key)",
+    "execution_mode": "deterministic",
+    "provider": "none",
+    "model_version": "gemini-2.5-flash (deterministic fallback: no API key)",
     "playbook_id": "gcp_service_degradation",
     "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
     "prompt_hash": "d0301798434ff188",
-    "started_at": "2026-12-23T03:30:30.777682Z",
-    "completed_at": "2026-12-23T03:30:30.785663Z",
-    "wall_clock_ms": 6.62,
-    "total_tokens": 7360,
-    "prompt_tokens": 4990,
-    "completion_tokens": 2370,
-    "tool_calls_count": 6,
+    "started_at": "2026-12-24T03:53:50.450370Z",
+    "completed_at": "2026-12-24T03:53:50.460357Z",
+    "wall_clock_ms": 11.38,
+    "llm_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "token_measurement": "none_deterministic",
+    "token_savings_note": "",
+    "tool_calls_count": 7,
     "investigation_loops": 1,
     "budget_max_seconds": 900,
     "budget_max_tokens": 120000,

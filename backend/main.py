@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +22,13 @@ from backend.models import (
     PlatformConfig,
     PlaybookDefinition,
     utc_now_iso,
+)
+from backend.security import (
+    enforce_payload_size,
+    rate_limiter,
+    require_admin_auth,
+    require_api_auth,
+    verify_webhook_signature,
 )
 from backend.store import PlatformStore
 
@@ -63,10 +70,27 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
 class IngestRequest(BaseModel):
     bundle: dict[str, Any]
     source_bundle_id: Optional[str] = None
     run_async: bool = True
+
+
+class FlexibleIngestRequest(BaseModel):
+    payload: Any
+    title: Optional[str] = None
+    component: Optional[str] = None
+    severity: str = "HIGH"
+    run_async: bool = False
 
 
 class DecisionRequest(BaseModel):
@@ -96,11 +120,12 @@ def health() -> dict[str, Any]:
         "human_gate_enforced": store.config.require_human_approval_gate,
         "incidents_count": len(store.incidents),
         "connectors_connected": sum(1 for c in store.connectors.values() if c.status == "CONNECTED"),
+        "memory_backend": store.memory.backend_name,
         "llm_status": get_llm_status(store.config),
     }
 
 
-@app.get("/api/dashboard/summary")
+@app.get("/api/dashboard/summary", dependencies=[Depends(require_api_auth)])
 def dashboard_summary() -> dict[str, Any]:
     incidents = list(store.incidents.values())
     sev_counts: dict[str, int] = {"SEV1": 0, "SEV2": 0, "SEV3": 0, "SEV4": 0}
@@ -152,13 +177,13 @@ def dashboard_summary() -> dict[str, Any]:
     }
 
 
-@app.get("/api/incidents")
+@app.get("/api/incidents", dependencies=[Depends(require_api_auth)])
 def list_incidents() -> list[dict[str, Any]]:
     incs = sorted(store.incidents.values(), key=lambda x: x.created_at, reverse=True)
     return [inc.model_dump() for inc in incs]
 
 
-@app.get("/api/incidents/{incident_id}")
+@app.get("/api/incidents/{incident_id}", dependencies=[Depends(require_api_auth)])
 def get_incident(incident_id: str) -> dict[str, Any]:
     inc = store.incidents.get(incident_id)
     if not inc:
@@ -166,8 +191,11 @@ def get_incident(incident_id: str) -> dict[str, Any]:
     return inc.model_dump()
 
 
-@app.post("/api/incidents/ingest")
-def ingest_incident(req: IngestRequest) -> dict[str, Any]:
+@app.post("/api/incidents/ingest", dependencies=[Depends(require_api_auth)])
+async def ingest_incident(request: Request, req: IngestRequest) -> dict[str, Any]:
+    rate_limiter.check(request, bucket="ingest")
+    raw = await request.body()
+    enforce_payload_size(raw)
     inc = store.create_and_run_incident(
         bundle=req.bundle,
         source_bundle_id=req.source_bundle_id,
@@ -177,7 +205,71 @@ def ingest_incident(req: IngestRequest) -> dict[str, Any]:
     return inc.model_dump()
 
 
-@app.post("/api/incidents/{incident_id}/replay")
+@app.post("/api/incidents/ingest-flexible", dependencies=[Depends(require_api_auth)])
+async def ingest_flexible_incident(request: Request, req: FlexibleIngestRequest) -> dict[str, Any]:
+    from backend.ingestion import FlexibleIngestor
+
+    rate_limiter.check(request, bucket="ingest")
+    raw = await request.body()
+    enforce_payload_size(raw)
+    ing_res = FlexibleIngestor().ingest(
+        req.payload,
+        title=req.title,
+        component=req.component,
+        severity=req.severity,
+        enable_redaction=store.config.enable_secret_redaction,
+    )
+    inc = store.create_and_run_incident(
+        bundle=ing_res.bundle,
+        run_async=req.run_async,
+        step_delay_s=0.18 if req.run_async else 0.0,
+    )
+    return {
+        "incident": inc.model_dump(),
+        "ingestion_summary": {
+            "normalized_records_count": len(ing_res.records),
+            "deduplicated_count": ing_res.deduplicated_count,
+            "warnings": ing_res.warnings,
+            "unsupported_files": ing_res.unsupported_files,
+        },
+    }
+
+
+@app.get("/api/incidents/{incident_id}/evidence/search", dependencies=[Depends(require_api_auth)])
+def search_incident_evidence(
+    incident_id: str,
+    q: str = "",
+    component: str = "",
+    source_type: str = "",
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    inc = store.incidents.get(incident_id)
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    deps = list((inc.raw_bundle_sanitized.get("metadata") or {}).get("dependencies") or [])
+    store.discovery.index_incident(incident_id, inc.evidence_ledger, deps)
+    flt: dict[str, Any] = {}
+    if component:
+        flt["component"] = component
+    if source_type:
+        flt["source_type"] = source_type
+    hits = store.discovery.search(incident_id, query=q, filters=flt, limit=max(1, min(limit, 50)))
+    return [
+        {k: v for k, v in h.items() if k != "evidence"}
+        for h in hits
+    ]
+
+
+@app.post("/api/incidents/{incident_id}/resume", dependencies=[Depends(require_api_auth)])
+def resume_incident_endpoint(incident_id: str) -> dict[str, Any]:
+    try:
+        inc = store.resume_incident(incident_id)
+        return inc.model_dump()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/api/incidents/{incident_id}/replay", dependencies=[Depends(require_api_auth)])
 def replay_incident(incident_id: str, run_async: bool = True) -> dict[str, Any]:
     try:
         inc = store.replay_incident(incident_id, run_async=run_async, step_delay_s=0.15 if run_async else 0.0)
@@ -217,7 +309,7 @@ async def stream_incident_events(incident_id: str) -> StreamingResponse:
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
-@app.post("/api/incidents/{incident_id}/decision")
+@app.post("/api/incidents/{incident_id}/decision", dependencies=[Depends(require_api_auth)])
 def decide_incident(incident_id: str, req: DecisionRequest) -> dict[str, Any]:
     try:
         inc = store.record_human_decision(
@@ -372,7 +464,7 @@ def test_connector(connector_id: str, probe: ConnectorWriteProbeRequest | None =
     return conn.model_dump()
 
 
-@app.get("/api/audit")
+@app.get("/api/audit", dependencies=[Depends(require_api_auth)])
 def list_audit(
     q: str = "",
     category: str = "",
@@ -401,7 +493,7 @@ def get_config() -> dict[str, Any]:
     return store.config.model_dump()
 
 
-@app.put("/api/config")
+@app.put("/api/config", dependencies=[Depends(require_admin_auth)])
 def update_config(new_cfg: PlatformConfig) -> dict[str, Any]:
     # Enforce hard invariants even if caller tries to toggle them
     new_cfg.require_human_approval_gate = True
@@ -434,7 +526,7 @@ class ApiKeyConfigRequest(BaseModel):
     switch_to_llm_mode: bool = True
 
 
-@app.post("/api/config/api-key")
+@app.post("/api/config/api-key", dependencies=[Depends(require_admin_auth)])
 def set_llm_api_key(req: ApiKeyConfigRequest) -> dict[str, Any]:
     from backend.orchestrator.llm_client import get_llm_status, save_local_api_key
 
@@ -464,7 +556,7 @@ def list_playbooks() -> list[dict[str, Any]]:
     return [pb.model_dump() for pb in store.registry.list_all()]
 
 
-@app.post("/api/playbooks")
+@app.post("/api/playbooks", dependencies=[Depends(require_admin_auth)])
 def upsert_playbook(pb: PlaybookDefinition) -> dict[str, Any]:
     saved = store.registry.upsert(pb)
     store._append_audit(
@@ -481,7 +573,7 @@ def upsert_playbook(pb: PlaybookDefinition) -> dict[str, Any]:
     return saved.model_dump()
 
 
-@app.delete("/api/playbooks/{class_id}")
+@app.delete("/api/playbooks/{class_id}", dependencies=[Depends(require_admin_auth)])
 def delete_custom_playbook(class_id: str) -> dict[str, Any]:
     removed = store.registry.delete_custom(class_id)
     if not removed:
@@ -505,8 +597,11 @@ def list_sample_bundles() -> list[dict[str, Any]]:
     ]
 
 
-@app.post("/api/testing/run")
-def run_evaluation(req: EvalRunRequest) -> dict[str, Any]:
+@app.post("/api/testing/run", dependencies=[Depends(require_api_auth)])
+async def run_evaluation(request: Request, req: EvalRunRequest) -> dict[str, Any]:
+    rate_limiter.check(request, bucket="eval")
+    raw = await request.body()
+    enforce_payload_size(raw)
     if req.bundle_id:
         bundle = next((b for b in SAMPLE_BUNDLES if b["bundle_id"] == req.bundle_id), None)
         if not bundle:
@@ -538,9 +633,22 @@ def run_evaluation(req: EvalRunRequest) -> dict[str, Any]:
     }
 
 
-@app.get("/api/testing/evaluations")
+@app.get("/api/testing/evaluations", dependencies=[Depends(require_api_auth)])
 def list_evaluations() -> list[dict[str, Any]]:
     return [e.model_dump() for e in store.evaluations]
+
+
+@app.get("/api/testing/heldout", dependencies=[Depends(require_api_auth)])
+def run_heldout_evaluation_suite(request: Request) -> dict[str, Any]:
+    from backend.evaluation import run_heldout_benchmark
+
+    rate_limiter.check(request, bucket="eval")
+    return run_heldout_benchmark(store.config)
+
+
+@app.get("/api/memory/health", dependencies=[Depends(require_api_auth)])
+def get_memory_health() -> dict[str, Any]:
+    return store.memory.health_check()
 
 
 # ----------------------------------------------------------------------
@@ -593,7 +701,7 @@ def get_incident_memory(incident_id: str) -> dict[str, Any]:
 # ----------------------------------------------------------------------
 
 
-@app.post("/api/incidents/{incident_id}/actions/report")
+@app.post("/api/incidents/{incident_id}/actions/report", dependencies=[Depends(require_api_auth)])
 def generate_incident_report_endpoint(
     incident_id: str,
     body: dict[str, Any] | None = None,
@@ -606,7 +714,7 @@ def generate_incident_report_endpoint(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.post("/api/incidents/{incident_id}/actions/ticket")
+@app.post("/api/incidents/{incident_id}/actions/ticket", dependencies=[Depends(require_admin_auth)])
 def create_remediation_ticket_endpoint(
     incident_id: str,
     body: dict[str, Any] | None = None,
@@ -623,7 +731,7 @@ def create_remediation_ticket_endpoint(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.post("/api/incidents/{incident_id}/actions/notify")
+@app.post("/api/incidents/{incident_id}/actions/notify", dependencies=[Depends(require_admin_auth)])
 def notify_teams_endpoint(
     incident_id: str,
     body: dict[str, Any] | None = None,
@@ -657,7 +765,11 @@ def list_team_notifications(incident_id: str | None = None) -> list[dict[str, An
 
 
 @app.post("/api/alerts/ingest/{source}")
-def ingest_cloud_alert_webhook(source: str, payload: dict[str, Any]) -> dict[str, Any]:
+async def ingest_cloud_alert_webhook(source: str, request: Request, payload: dict[str, Any]) -> dict[str, Any]:
+    rate_limiter.check(request, bucket="webhook")
+    raw = await request.body()
+    enforce_payload_size(raw)
+    verify_webhook_signature(request, raw)
     try:
         return store.ingest_cloud_alert(source, payload)
     except ValueError as exc:
@@ -714,7 +826,7 @@ def list_hook_rules() -> list[dict[str, Any]]:
     return [r.model_dump() for r in store.hook_engine.list_rules()]
 
 
-@app.post("/api/hooks")
+@app.post("/api/hooks", dependencies=[Depends(require_admin_auth)])
 def upsert_hook_rule(payload: dict[str, Any]) -> dict[str, Any]:
     from backend.models import HookRule
 
@@ -723,7 +835,7 @@ def upsert_hook_rule(payload: dict[str, Any]) -> dict[str, Any]:
     return saved.model_dump()
 
 
-@app.put("/api/hooks/{rule_id}")
+@app.put("/api/hooks/{rule_id}", dependencies=[Depends(require_admin_auth)])
 def update_hook_rule(rule_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     from backend.models import HookRule
 
@@ -738,7 +850,7 @@ def update_hook_rule(rule_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     return saved.model_dump()
 
 
-@app.delete("/api/hooks/{rule_id}")
+@app.delete("/api/hooks/{rule_id}", dependencies=[Depends(require_admin_auth)])
 def delete_hook_rule(rule_id: str) -> dict[str, Any]:
     deleted = store.hook_engine.delete_rule(rule_id)
     if not deleted:

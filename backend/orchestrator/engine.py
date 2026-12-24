@@ -5,11 +5,13 @@ import time
 import uuid
 from typing import Any, Callable, Optional
 
+from backend.discovery import EvidenceDiscovery
 from backend.guardrails import (
     compute_diagnosis_confidence,
     enforce_cited_claims,
     redact_structure,
 )
+from backend.ingestion import FlexibleIngestor
 from backend.models import (
     AgentEvent,
     ApprovalPackage,
@@ -40,6 +42,7 @@ from backend.orchestrator.llm_client import (
     llm_rca_and_remediation_agent,
     optional_llm_synthesize,
 )
+from backend.orchestrator.planner import InvestigationPlanner
 from backend.orchestrator.tools import ReadOnlyToolkit
 from backend.playbooks.registry import PlaybookRegistry
 
@@ -47,8 +50,8 @@ from backend.playbooks.registry import PlaybookRegistry
 class AgentOrchestrator:
     """
     Framework-driven 8-Agent Orchestrator:
-      Detection -> Investigation -> Hypothesis Generator -> Challenger -> Verifier
-      (loops back to Investigation when evidence is insufficient/conflicting)
+      Detection -> Investigation Planner -> Investigation -> Hypothesis Generator
+      -> Challenger -> Verifier (loops dynamically when evidence is thin/conflicting)
       -> RCA Agent -> Remediation Agent -> Approval Agent -> Human Decision Gate.
     """
 
@@ -60,6 +63,9 @@ class AgentOrchestrator:
         persistence: Optional[Any] = None,
         hook_engine: Optional[Any] = None,
         connectors: Optional[list[Any]] = None,
+        memory: Optional[Any] = None,
+        discovery: Optional[EvidenceDiscovery] = None,
+        planner: Optional[InvestigationPlanner] = None,
     ) -> None:
         self.persistence = persistence
         self.hook_engine = hook_engine
@@ -67,6 +73,9 @@ class AgentOrchestrator:
         self.registry = registry
         self.on_event = on_event
         self.on_audit = on_audit
+        self.memory = memory
+        self.discovery = discovery or EvidenceDiscovery(memory)
+        self.planner = planner or InvestigationPlanner()
 
     def _emit_event(
         self,
@@ -93,6 +102,11 @@ class AgentOrchestrator:
         incident.updated_at = ev.timestamp
         if self.on_event:
             self.on_event(ev)
+        if self.memory is not None:
+            try:
+                self.memory.record_agent_event(incident.incident_id, ev, agent=agent if agent != "GuardrailEngine" else "System")
+            except Exception:
+                pass
 
     def _emit_audit(
         self,
@@ -129,10 +143,16 @@ class AgentOrchestrator:
         additional_loop_request: bool = False,
         reviewer_guidance: str = "",
         step_delay_s: float = 0.0,
+        resume_from_checkpoint: bool = False,
     ) -> IncidentRecord:
         started_perf = time.perf_counter()
         started_iso = utc_now_iso()
         run_id = f"RUN-{uuid.uuid4().hex[:8]}"
+
+        # Normalize virtual file maps or raw text payloads via FlexibleIngestor when needed
+        if isinstance(bundle, str) or (isinstance(bundle, dict) and isinstance(bundle.get("files"), dict)):
+            ing_res = FlexibleIngestor().ingest(bundle, incident_id=incident.incident_id, enable_redaction=config.enable_secret_redaction)
+            bundle = ing_res.bundle
 
         # Sanitize bundle upfront so raw secret material never enters persistent incident state
         sanitized_bundle, initial_redactions, initial_r_types = redact_structure(
@@ -140,8 +160,18 @@ class AgentOrchestrator:
         )
         incident.raw_bundle_sanitized = sanitized_bundle
 
-        # Reset run artifacts cleanly for reproducible execution (or extend on additional investigation)
-        if not additional_loop_request:
+        # Reset run artifacts cleanly for reproducible execution (or preserve on additional investigation / checkpoint resume)
+        if resume_from_checkpoint and self.memory is not None:
+            persisted_ev = self.memory.get_incident_evidence(incident.incident_id)
+            if persisted_ev and not incident.evidence_ledger:
+                incident.evidence_ledger = persisted_ev
+            persisted_hyp = self.memory.get_hypotheses(incident.incident_id)
+            if persisted_hyp and not incident.hypotheses:
+                incident.hypotheses = persisted_hyp
+            ckpt = self.memory.load_checkpoint(incident.incident_id)
+            if ckpt:
+                incident.current_loop = max(incident.current_loop, int(ckpt.get("loop_number") or 1))
+        elif not additional_loop_request:
             incident.evidence_ledger = []
             incident.tool_calls = []
             incident.hypotheses = []
@@ -151,11 +181,25 @@ class AgentOrchestrator:
         else:
             incident.current_loop += 1
 
-        token_counter = {"prompt": 0, "completion": 0}
+        token_counter: dict[str, int] = {
+            "prompt": 0,
+            "completion": 0,
+            "provider_reported_calls": 0,
+            "unavailable_calls": 0,
+            "mock_calls": 0,
+        }
 
-        def add_tokens(p: int, c: int) -> None:
-            token_counter["prompt"] += p
-            token_counter["completion"] += c
+        def add_llm_usage(p: Optional[int], c: Optional[int], measurement: str) -> None:
+            if measurement == "mock":
+                token_counter["mock_calls"] += 1
+                return
+            if measurement == "provider_reported" and (p is not None or c is not None):
+                token_counter["prompt"] += int(p or 0)
+                token_counter["completion"] += int(c or 0)
+                token_counter["provider_reported_calls"] += 1
+                return
+            if measurement == "unavailable":
+                token_counter["unavailable_calls"] += 1
 
         def on_guardrail(category: str, details: dict[str, Any]) -> None:
             self._emit_audit(
@@ -184,6 +228,7 @@ class AgentOrchestrator:
             persistence=self.persistence,
             hook_engine=self.hook_engine,
             incident_id=incident.incident_id,
+            discovery=self.discovery,
         )
         if initial_redactions > 0:
             toolkit.total_redactions += initial_redactions
@@ -280,7 +325,7 @@ class AgentOrchestrator:
         llm_calls_made = 0
         llm_planned_tools: list[str] = []
 
-        if config.engine_mode != "deterministic_framework":
+        if llm_stat["execution_mode"] in {"live_llm", "mock"}:
             if llm_stat["key_configured"]:
                 pb_summaries = [
                     {
@@ -291,7 +336,7 @@ class AgentOrchestrator:
                     }
                     for pb in self.registry.list_all()
                 ]
-                llm_det, pt_det, ct_det = llm_detection_agent(
+                llm_det, pt_det, ct_det, meas_det = llm_detection_agent(
                     config,
                     bundle_summary={
                         "title": sanitized_bundle.get("title"),
@@ -305,7 +350,7 @@ class AgentOrchestrator:
                 )
                 if llm_det:
                     llm_calls_made += 1
-                    add_tokens(pt_det, ct_det)
+                    add_llm_usage(pt_det, ct_det, meas_det)
                     chosen_fc = str(llm_det.get("failure_class_id") or "")
                     if chosen_fc and chosen_fc != playbook.class_id:
                         candidate_pb = self.registry.get(chosen_fc)
@@ -332,7 +377,7 @@ class AgentOrchestrator:
                     category="AGENT_EXECUTION",
                     action=f"LLM mode '{config.engine_mode}' active without configured API key — running guarded deterministic fallback.",
                     status="FALLBACK_NO_KEY",
-                    details={"provider": llm_stat["provider"], "key_configured": False},
+                    details={"provider": llm_stat["configured_provider"], "key_configured": False},
                 )
 
         incident.failure_class_id = playbook.class_id
@@ -340,8 +385,17 @@ class AgentOrchestrator:
         incident.severity = severity
         incident.severity_justification = sev_reason
         incident.severity_factors = sev_factors
-        if llm_calls_made == 0:
-            add_tokens(480, 190)
+
+        if self.memory is not None:
+            self.memory.save_incident(incident, {"title": incident.title, "alerts_count": len(alerts)}, agent="DetectionAgent")
+            self.memory.save_dependencies(incident.incident_id, deps, agent="DetectionAgent")
+            self.memory.save_checkpoint(
+                incident.incident_id,
+                "DETECTION_COMPLETED",
+                incident.current_loop,
+                {"playbook": playbook.class_id, "first_affected": first_affected, "severity": severity.value},
+                agent="DetectionAgent",
+            )
 
         self._emit_audit(
             incident.incident_id,
@@ -350,7 +404,7 @@ class AgentOrchestrator:
             action=f"Classified as '{playbook.name}' ({severity.value}); correlated {len(alerts)} alert(s); first affected: {first_affected}; false_alarm={incident.is_false_alarm}",
             tokens_used=token_counter["prompt"] + token_counter["completion"],
             latency_ms=42.0,
-            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": incident.is_false_alarm, "severity_factors": sev_factors, "llm_used": llm_calls_made > 0},
+            details={"playbook": playbook.class_id, "scores": class_scores, "is_false_alarm": incident.is_false_alarm, "severity_factors": sev_factors, "llm_used": llm_calls_made > 0, "execution_mode": llm_stat["execution_mode"]},
         )
         self._emit_event(
             incident,
@@ -375,7 +429,6 @@ class AgentOrchestrator:
                 tc, found_items = toolkit.execute("DetectionAgent", tool_name, {"mode": "false_alarm_check"})
                 incident.tool_calls.append(tc)
                 incident.evidence_ledger.extend(found_items)
-                add_tokens(180, 80)
 
             incident.timeline = self._build_timeline(alerts, incident.evidence_ledger)
             dep_trace = self._trace_dependencies(first_affected, first_affected, deps)
@@ -443,24 +496,60 @@ class AgentOrchestrator:
             )
             wall_clock_ms = round((time.perf_counter() - started_perf) * 1000, 2)
             prompt_hash = hashlib.sha256(f"{playbook.class_id}:{playbook.version}:{config.seed}:false_alarm".encode("utf-8")).hexdigest()[:16]
+            fa_exec_mode = (
+                "mock"
+                if token_counter["mock_calls"] > 0 or llm_stat["execution_mode"] == "mock"
+                else ("live_llm" if llm_calls_made > 0 else "deterministic")
+            )
+            fa_tok_meas = (
+                "mock"
+                if fa_exec_mode == "mock"
+                else (
+                    "provider_reported"
+                    if llm_calls_made > 0 and token_counter["provider_reported_calls"] > 0 and token_counter["unavailable_calls"] == 0
+                    else ("unavailable" if llm_calls_made > 0 else "none_deterministic")
+                )
+            )
+            fa_in_tok = token_counter["prompt"] if fa_tok_meas == "provider_reported" else None
+            fa_out_tok = token_counter["completion"] if fa_tok_meas == "provider_reported" else None
+            fa_tot_tok = (fa_in_tok or 0) + (fa_out_tok or 0)
             metrics = RunMetrics(
                 run_id=run_id,
                 seed=config.seed,
-                engine_mode=config.engine_mode if (llm_calls_made > 0 or config.engine_mode == "deterministic_framework") else f"{config.engine_mode}_fallback",
+                engine_mode=(
+                    "mock"
+                    if fa_exec_mode == "mock"
+                    else (
+                        config.engine_mode
+                        if (llm_calls_made > 0 or config.engine_mode in {"deterministic", "deterministic_framework"})
+                        else f"{config.engine_mode}_fallback"
+                    )
+                ),
+                execution_mode=fa_exec_mode,  # type: ignore[arg-type]
+                provider="mock" if fa_exec_mode == "mock" else (llm_stat["provider"] if llm_calls_made > 0 else "none"),
                 model_version=(
-                    config.model_name
-                    if config.engine_mode == "deterministic_framework"
-                    else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (fallback: no API key)")
+                    "nirnay-mock-agent-v1"
+                    if fa_exec_mode == "mock"
+                    else (
+                        config.model_name
+                        if config.engine_mode in {"deterministic", "deterministic_framework"}
+                        else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (deterministic fallback: no API key)")
+                    )
                 ),
                 playbook_id=playbook.class_id,
                 playbook_version=playbook.version,
+                prompt_version="nirnay-prompts-v2.0",
                 prompt_hash=prompt_hash,
                 started_at=started_iso,
                 completed_at=utc_now_iso(),
                 wall_clock_ms=wall_clock_ms,
-                prompt_tokens=token_counter["prompt"],
-                completion_tokens=token_counter["completion"],
-                total_tokens=token_counter["prompt"] + token_counter["completion"],
+                llm_calls=llm_calls_made,
+                input_tokens=fa_in_tok,
+                output_tokens=fa_out_tok,
+                prompt_tokens=fa_in_tok or 0,
+                completion_tokens=fa_out_tok or 0,
+                total_tokens=fa_tot_tok,
+                token_measurement=fa_tok_meas,  # type: ignore[arg-type]
                 tool_calls_count=len(incident.tool_calls),
                 investigation_loops=1,
                 budget_max_seconds=config.max_wall_clock_seconds,
@@ -581,47 +670,51 @@ class AgentOrchestrator:
                 + (f" Focus: {reviewer_guidance}" if reviewer_guidance else ""),
             )
 
-            if incident.current_loop == 1:
-                planned_tools = list(llm_planned_tools or playbook.preferred_tools)
-                for ptool in playbook.preferred_tools:
-                    if ptool not in planned_tools:
-                        planned_tools.append(ptool)
-                if "search_prior_incidents" not in planned_tools:
-                    planned_tools.append("search_prior_incidents")
-                if self.persistence is not None and "search_investigation_memory" not in planned_tools:
-                    planned_tools.append("search_investigation_memory")
-                if self.hook_engine is not None:
-                    hook_res = self.hook_engine.evaluate_investigation_policy(
-                        stage="PRE_INVESTIGATION",
-                        incident=incident,
-                        bundle=sanitized_bundle,
-                        planned_tools=planned_tools,
-                        config=config,
-                    )
-                    for ft in hook_res.get("forced_tools") or []:
-                        if ft not in planned_tools:
-                            planned_tools.append(ft)
-            else:
-                # Deeper follow-up sweep on Loop 2+: run all remaining read-only tools not yet executed
-                all_ro_tools = [
-                    "query_logs",
-                    "fetch_metrics",
-                    "inspect_pipeline_metadata",
-                    "read_git_diff",
-                    "fetch_config_history",
-                    "trace_lineage",
-                    "check_cloud_status",
-                    "inspect_source_data",
-                    "inspect_tickets",
-                    "search_prior_incidents",
-                ]
-                if sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s"):
-                    all_ro_tools.extend(["inspect_k8s_telemetry", "analyze_k8s_config"])
-                if self.persistence is not None:
-                    all_ro_tools.append("search_investigation_memory")
-                planned_tools = [t for t in all_ro_tools if t not in tools_already_run]
-                if not planned_tools:
-                    planned_tools = ["query_logs", "fetch_metrics"]
+            self.discovery.index_incident(incident.incident_id, incident.evidence_ledger, deps)
+            rel_info = self.discovery.related_components(incident.incident_id, first_affected, max_hops=2)
+            rel_comps = [*rel_info.get("upstream", []), *rel_info.get("downstream", [])]
+            remaining_tools = max(0, config.max_tool_calls_per_incident - len(incident.tool_calls))
+
+            planned_actions = self.planner.plan_next_actions(
+                incident_summary=f"{incident.title} {playbook.name} {' '.join(missing_evidence[:2])}",
+                playbook=playbook,
+                first_affected_component=first_affected,
+                evidence=incident.evidence_ledger,
+                hypotheses=incident.hypotheses,
+                contradictions_count=conflicting_count,
+                missing_evidence=missing_evidence,
+                related_components=rel_comps,
+                tools_run=tools_already_run,
+                current_loop=incident.current_loop,
+                remaining_tool_budget=remaining_tools,
+                has_kubernetes=bool(sanitized_bundle.get("kubernetes") or sanitized_bundle.get("k8s")),
+                has_persistence=self.persistence is not None,
+                llm_suggested_tools=llm_planned_tools,
+                config=config,
+            )
+            planned_tools = [a.tool_name for a in planned_actions if a.action in {"run_tool", "search_evidence"}]
+            action_by_tool = {a.tool_name: a for a in planned_actions}
+
+            if incident.current_loop == 1 and self.hook_engine is not None:
+                hook_res = self.hook_engine.evaluate_investigation_policy(
+                    stage="PRE_INVESTIGATION",
+                    incident=incident,
+                    bundle=sanitized_bundle,
+                    planned_tools=planned_tools,
+                    config=config,
+                )
+                for ft in hook_res.get("forced_tools") or []:
+                    if ft not in planned_tools:
+                        planned_tools.append(ft)
+
+            if self.memory is not None:
+                self.memory.save_checkpoint(
+                    incident.incident_id,
+                    "INVESTIGATION_PLANNED",
+                    incident.current_loop,
+                    {"planned_tools": planned_tools, "tools_run": sorted(tools_already_run)},
+                    agent="InvestigationPlanner",
+                )
 
             existing_hashes = {(e.source_ref, e.sha256_prefix) for e in incident.evidence_ledger}
             for tool_name in planned_tools:
@@ -630,10 +723,13 @@ class AgentOrchestrator:
                     budget_stop_reason = cap_hit
                     on_guardrail("GUARDRAIL_BLOCK", {"operation": "budget_cap_stop", "reason": cap_hit})
                     break
-                tc, found_items = toolkit.execute("InvestigationAgent", tool_name, {"loop": incident.current_loop})
+                act = action_by_tool.get(tool_name)
+                tool_args: dict[str, Any] = {"loop": incident.current_loop}
+                if tool_name == "search_evidence" and act is not None:
+                    tool_args.update({"query": act.query, "filters": act.filters, "limit": 8})
+                tc, found_items = toolkit.execute("InvestigationAgent", tool_name, tool_args)
                 incident.tool_calls.append(tc)
                 tools_already_run.add(tool_name)
-                add_tokens(310, 140)
 
                 new_items = []
                 for item in found_items:
@@ -642,6 +738,10 @@ class AgentOrchestrator:
                         existing_hashes.add(key)
                         incident.evidence_ledger.append(item)
                         new_items.append(item)
+                if new_items:
+                    self.discovery.index_incident(incident.incident_id, incident.evidence_ledger, deps)
+                    if self.memory is not None:
+                        self.memory.save_evidence(incident.incident_id, new_items, agent="InvestigationAgent")
 
                 self._emit_audit(
                     incident.incident_id,
@@ -649,7 +749,7 @@ class AgentOrchestrator:
                     category="TOOL_CALL",
                     action=f"Read-only {tool_name} -> {len(new_items)} new evidence item(s)",
                     status=tc.status,
-                    tokens_used=450,
+                    tokens_used=0,
                     latency_ms=tc.latency_ms,
                     details={"call_id": tc.call_id, "evidence_ids": [i.evidence_id for i in new_items]},
                 )
@@ -693,19 +793,30 @@ class AgentOrchestrator:
                 message="Synthesizing ranked root-cause hypotheses from retrieved evidence and playbook patterns.",
             )
             used_llm_hc = False
-            if config.engine_mode != "deterministic_framework" and llm_stat["key_configured"]:
+            pt_hc: Optional[int] = None
+            ct_hc: Optional[int] = None
+            if llm_stat["execution_mode"] in {"live_llm", "mock"} and llm_stat["key_configured"]:
+                anchor_ts = str(alerts[0].get("timestamp", "")) if alerts else ""
+                compact_ctx = self.discovery.build_compact_agent_context(
+                    incident_id=incident.incident_id,
+                    title=incident.title,
+                    evidence=incident.evidence_ledger,
+                    anchor_time=anchor_ts,
+                    max_items=16,
+                )
                 clean_ev_payload = [
                     e.model_dump(include={"evidence_id", "source_type", "timestamp", "component", "title", "content", "relevance_score"})
                     for e in incident.evidence_ledger[:20]
                     if not e.prompt_injection_detected
                 ]
-                llm_hc, pt_hc, ct_hc = llm_hypothesis_and_challenge_agent(
+                llm_hc, pt_hc, ct_hc, meas_hc = llm_hypothesis_and_challenge_agent(
                     config,
                     context={
                         "title": incident.title,
                         "playbook": playbook.class_id,
                         "alerts": alerts[:8],
                         "dependencies": deps[:12],
+                        "compact_evidence_clusters": compact_ctx["evidence_summaries"],
                         "evidence_ledger": clean_ev_payload,
                         "loop": incident.current_loop,
                     },
@@ -744,7 +855,7 @@ class AgentOrchestrator:
                         incident.hypotheses = parsed_hyps
                         used_llm_hc = True
                         llm_calls_made += 1
-                        add_tokens(pt_hc, ct_hc)
+                        add_llm_usage(pt_hc, ct_hc, meas_hc)
 
             if not used_llm_hc:
                 incident.hypotheses = self._generate_hypotheses(
@@ -754,14 +865,13 @@ class AgentOrchestrator:
                     upstream_rank=upstream_rank,
                     loop_num=incident.current_loop,
                 )
-                add_tokens(520, 260)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
                     actor="HypothesisGenerator (LLM)" if used_llm_hc else "HypothesisGenerator",
                     category="HYPOTHESIS",
                     action=f"Opened {h.hypothesis_id}: {h.title} (component={h.suspected_component}, init_conf={h.confidence:.2f})",
-                    tokens_used=pt_hc if used_llm_hc else 260,
+                    tokens_used=int(pt_hc or 0) if used_llm_hc else 0,
                     details={"hypothesis_id": h.hypothesis_id, "supporting": h.supporting_evidence_ids, "llm_used": used_llm_hc},
                 )
             self._emit_event(
@@ -789,14 +899,13 @@ class AgentOrchestrator:
                     evidence=incident.evidence_ledger,
                     upstream_rank=upstream_rank,
                 )
-                add_tokens(490, 240)
             for h in incident.hypotheses:
                 self._emit_audit(
                     incident.incident_id,
                     actor="ChallengerAgent (LLM)" if used_llm_hc else "ChallengerAgent",
                     category="HYPOTHESIS",
                     action=f"Challenged {h.hypothesis_id} -> status={h.status}, contradictions={len(h.contradicting_evidence_ids)}",
-                    tokens_used=ct_hc if used_llm_hc else 240,
+                    tokens_used=int(ct_hc or 0) if used_llm_hc else 0,
                     details={"notes": h.challenger_notes, "contradictions": h.contradicting_evidence_ids, "llm_used": used_llm_hc},
                 )
             self._emit_event(
@@ -824,13 +933,12 @@ class AgentOrchestrator:
                 current_loop=incident.current_loop,
                 tools_run=tools_already_run,
             )
-            add_tokens(440, 210)
             self._emit_audit(
                 incident.incident_id,
                 actor="VerifierAgent",
                 category="AGENT_EXECUTION",
                 action=f"Verification loop {incident.current_loop}: confidence={verification_confidence:.2f}, coverage={evidence_coverage:.2f}, conflicts={conflicting_count}, should_loop={should_loop}",
-                tokens_used=650,
+                tokens_used=0,
                 details={"missing_evidence": missing_evidence, "confidence_breakdown": confidence_breakdown.model_dump()},
             )
             self._emit_event(
@@ -926,9 +1034,11 @@ class AgentOrchestrator:
 
         # Primary LLM synthesis & remediation when configured + API key present (strict pre-LLM redaction)
         used_llm_rca = False
+        pt_rr: Optional[int] = None
+        ct_rr: Optional[int] = None
         llm_rem_patch: dict[str, Any] | None = None
-        if config.engine_mode != "deterministic_framework" and llm_stat["key_configured"]:
-            llm_rr, pt_rr, ct_rr = llm_rca_and_remediation_agent(
+        if llm_stat["execution_mode"] in {"live_llm", "mock"} and llm_stat["key_configured"]:
+            llm_rr, pt_rr, ct_rr, meas_rr = llm_rca_and_remediation_agent(
                 config,
                 {
                     "title": incident.title,
@@ -947,7 +1057,7 @@ class AgentOrchestrator:
             if llm_rr and isinstance(llm_rr, dict):
                 used_llm_rca = True
                 llm_calls_made += 1
-                add_tokens(pt_rr, ct_rr)
+                add_llm_usage(pt_rr, ct_rr, meas_rr)
                 if llm_rr.get("summary_one_liner"):
                     rca.summary_one_liner = str(llm_rr["summary_one_liner"])
                 if llm_rr.get("symptom_description"):
@@ -970,7 +1080,7 @@ class AgentOrchestrator:
                         if isinstance(c, dict) and c.get("claim")
                     ]
                     if raw_tuples:
-                        checked_claims, rej_claims = enforce_cited_claims(raw_tuples, incident.evidence_ledger)
+                        checked_claims, rej_claims = enforce_cited_claims(raw_tuples, incident.evidence_ledger, check_support=True)
                         if checked_claims:
                             rca.claim_checks = checked_claims
                         if rej_claims:
@@ -980,14 +1090,12 @@ class AgentOrchestrator:
                     llm_rem_patch = llm_rr["remediation"]
 
         incident.rca = rca
-        if not used_llm_rca:
-            add_tokens(680, 340)
         self._emit_audit(
             incident.incident_id,
             actor="RCAAgent (LLM)" if used_llm_rca else "RCAAgent",
             category="AGENT_EXECUTION",
             action=f"Produced RCA for {rca.root_cause_component} (uncertainty={rca.uncertainty_level}, conf={rca.confidence:.2f})",
-            tokens_used=(pt_rr + ct_rr) if used_llm_rca else 1020,
+            tokens_used=((int(pt_rr or 0) + int(ct_rr or 0)) if (used_llm_rca and pt_rr is not None) else 0),
             details={"ungrounded_claims": sum(1 for c in rca.claim_checks if not c.grounded), "llm_used": used_llm_rca},
         )
         self._emit_event(
@@ -1024,13 +1132,12 @@ class AgentOrchestrator:
             remediation.status = "PROPOSED_NOT_APPLIED"
             remediation.applied = False
         incident.remediation = remediation
-        add_tokens(520, 290)
         self._emit_audit(
             incident.incident_id,
             actor="RemediationAgent (LLM)" if llm_rem_patch else "RemediationAgent",
             category="AGENT_EXECUTION",
             action=f"Proposed {remediation.fix_type} on {remediation.target_file_or_resource} (applied=False)",
-            tokens_used=810,
+            tokens_used=0,
             details={"llm_used": bool(llm_rem_patch)},
         )
         self._emit_event(
@@ -1048,26 +1155,72 @@ class AgentOrchestrator:
         prompt_hash = hashlib.sha256(
             f"{playbook.class_id}:{playbook.version}:{config.seed}:{config.engine_mode}".encode("utf-8")
         ).hexdigest()[:16]
+        final_exec_mode = (
+            "mock"
+            if token_counter["mock_calls"] > 0 or llm_stat["execution_mode"] == "mock"
+            else ("live_llm" if llm_calls_made > 0 else "deterministic")
+        )
+        if final_exec_mode == "mock":
+            final_tok_meas = "mock"
+            final_in_tok: Optional[int] = None
+            final_out_tok: Optional[int] = None
+            final_tot_tok = 0
+        elif final_exec_mode == "live_llm":
+            if token_counter["provider_reported_calls"] > 0 and token_counter["unavailable_calls"] == 0:
+                final_tok_meas = "provider_reported"
+                final_in_tok = token_counter["prompt"]
+                final_out_tok = token_counter["completion"]
+                final_tot_tok = final_in_tok + final_out_tok
+            else:
+                final_tok_meas = "unavailable"
+                final_in_tok = None
+                final_out_tok = None
+                final_tot_tok = 0
+        else:
+            final_tok_meas = "none_deterministic"
+            final_in_tok = None
+            final_out_tok = None
+            final_tot_tok = 0
+
         effective_model = (
-            config.model_name
-            if config.engine_mode == "deterministic_framework"
-            else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (fallback: no API key)")
+            "nirnay-mock-agent-v1"
+            if final_exec_mode == "mock"
+            else (
+                config.model_name
+                if config.engine_mode in {"deterministic", "deterministic_framework"}
+                else (config.llm_model_id if llm_calls_made > 0 else f"{config.llm_model_id} (deterministic fallback: no API key)")
+            )
         )
 
         metrics = RunMetrics(
             run_id=run_id,
             seed=config.seed,
-            engine_mode=config.engine_mode if (llm_calls_made > 0 or config.engine_mode == "deterministic_framework") else f"{config.engine_mode}_fallback",
+            engine_mode=(
+                "mock"
+                if final_exec_mode == "mock"
+                else (
+                    config.engine_mode
+                    if (llm_calls_made > 0 or config.engine_mode in {"deterministic", "deterministic_framework"})
+                    else f"{config.engine_mode}_fallback"
+                )
+            ),
+            execution_mode=final_exec_mode,  # type: ignore[arg-type]
+            provider="mock" if final_exec_mode == "mock" else (llm_stat["provider"] if llm_calls_made > 0 else "none"),
             model_version=effective_model,
             playbook_id=playbook.class_id,
             playbook_version=playbook.version,
+            prompt_version="nirnay-prompts-v2.0",
             prompt_hash=prompt_hash,
             started_at=started_iso,
             completed_at=utc_now_iso(),
             wall_clock_ms=wall_clock_ms,
-            prompt_tokens=token_counter["prompt"],
-            completion_tokens=token_counter["completion"],
-            total_tokens=token_counter["prompt"] + token_counter["completion"],
+            llm_calls=llm_calls_made,
+            input_tokens=final_in_tok,
+            output_tokens=final_out_tok,
+            prompt_tokens=final_in_tok or 0,
+            completion_tokens=final_out_tok or 0,
+            total_tokens=final_tot_tok,
+            token_measurement=final_tok_meas,  # type: ignore[arg-type]
             tool_calls_count=len(incident.tool_calls),
             investigation_loops=incident.current_loop,
             budget_max_seconds=config.max_wall_clock_seconds,
@@ -1139,6 +1292,32 @@ class AgentOrchestrator:
         )
         incident.approval_package = approval_package
         incident.status = IncidentStatus.PENDING_APPROVAL
+
+        if self.memory is not None:
+            for hyp in incident.hypotheses:
+                self.memory.save_hypothesis(incident.incident_id, hyp, agent="HypothesisGenerator")
+            self.memory.save_rca_report(incident.incident_id, rca, agent="RCAAgent")
+            self.memory.save_remediation_proposal(incident.incident_id, remediation, agent="RemediationAgent")
+            self.memory.save_investigation_state(
+                incident.incident_id,
+                {
+                    "current_agent": "ApprovalAgent",
+                    "current_loop": incident.current_loop,
+                    "status": incident.status.value,
+                    "confidence": rca.confidence,
+                    "evidence_coverage": rca.evidence_coverage,
+                    "missing_evidence": rca.missing_evidence,
+                },
+                agent="System",
+            )
+            self.memory.save_incident(incident, {"title": incident.title}, agent="System")
+            self.memory.save_checkpoint(
+                incident.incident_id,
+                "PENDING_APPROVAL",
+                incident.current_loop,
+                {"run_id": run_id, "evidence_count": len(incident.evidence_ledger)},
+                agent="System",
+            )
 
         if self.persistence is not None:
             self.persistence.save_investigation_memory(incident)
@@ -1733,7 +1912,7 @@ class AgentOrchestrator:
             (f"Primary diagnostic assessment on {root_comp}: {root_cause_desc[:140]}", lead_ev_ids, "CONFLICTING" if conflicting_count > 0 else ("WEAK" if is_uncertain else "VERIFIED")),
             (f"Downstream blast radius covers {', '.join(blast_radius) or symptom_comp}", lineage_ev_ids or alert_ev_ids or lead_ev_ids[:1], "VERIFIED" if (lineage_ev_ids or alert_ev_ids) else "WEAK"),
         ]
-        claim_checks, rejected_claims = enforce_cited_claims(raw_claims, evidence)
+        claim_checks, rejected_claims = enforce_cited_claims(raw_claims, evidence, check_support=True)
         if rejected_claims:
             self._emit_audit(
                 incident.incident_id,

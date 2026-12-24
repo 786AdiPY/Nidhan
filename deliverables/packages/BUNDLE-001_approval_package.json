@@ -1,7 +1,7 @@
 {
   "package_version": "1.0.0",
   "incident_id": "BUNDLE-001",
-  "generated_at": "2026-12-23T03:30:30.757197Z",
+  "generated_at": "2026-12-24T03:53:50.423035Z",
   "human_gate_status": "PENDING_APPROVAL",
   "auto_execution_allowed": false,
   "one_screen_summary": {
@@ -96,7 +96,10 @@
           "EV-004"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "WEAK",
+        "support_level": "PARTIALLY_SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 1/10 supporting token matches."
       },
       {
         "claim": "Primary diagnostic assessment on orders_cdc_ingest: Upstream git diff in 'orders_cdc_ingest' triggered Schema or Data-Contract Changes. Evidence EV-003 (Git change a94c21f8 in schemas/orders_v",
@@ -110,7 +113,10 @@
           "EV-008"
         ],
         "grounded": true,
-        "verification_status": "CONFLICTING"
+        "verification_status": "CONFLICTING",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 7/9 supporting token matches."
       },
       {
         "claim": "Downstream blast radius covers orders_raw, dbt_finance_orders_mart, exec_revenue_dashboard",
@@ -118,7 +124,10 @@
           "EV-005"
         ],
         "grounded": true,
-        "verification_status": "VERIFIED"
+        "verification_status": "VERIFIED",
+        "support_level": "SUPPORTED",
+        "locator_resolved": true,
+        "support_rationale": "Verified locator & 3/3 supporting token matches."
       }
     ],
     "rejected_uncited_claims": [],
@@ -259,6 +268,10 @@
       "evidence_id": "EV-001",
       "source_type": "logs",
       "source_ref": "logs/dbt_finance_orders_mart#1",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 0
+      },
       "timestamp": "2026-12-22T05:51:10Z",
       "title": "[ERROR] dbt_finance_orders_mart log event",
       "content": "Database Error in model fct_daily_revenue: Unrecognized name: currency_code; schema contract mismatch reading orders_raw.",
@@ -268,12 +281,18 @@
       "injection_notes": [],
       "component": "dbt_finance_orders_mart",
       "relevance_score": 0.92,
-      "sha256_prefix": "78edff048130"
+      "sha256_prefix": "78edff048130",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-002",
       "source_type": "logs",
       "source_ref": "logs/orders_cdc_ingest#2",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 1
+      },
       "timestamp": "2026-12-22T05:45:02Z",
       "title": "[WARN] orders_cdc_ingest log event",
       "content": "Parquet writer emitted v2 schema payload for orders_raw (renamed currency_code -> iso_currency).",
@@ -283,12 +302,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.78,
-      "sha256_prefix": "285e5122406f"
+      "sha256_prefix": "285e5122406f",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-003",
       "source_type": "git_diff",
       "source_ref": "git/data-ingestion-cdc/schemas/orders_v2.avsc@a94c21f8",
+      "source_locator": {
+        "source_ref": "git/data-ingestion-cdc/schemas/orders_v2.avsc@a94c21f8"
+      },
       "timestamp": "2026-12-22T05:30:00Z",
       "title": "Git change a94c21f8 in schemas/orders_v2.avsc",
       "content": "Commit a94c21f8e7b1 by platform-eng on data-ingestion-cdc/schemas/orders_v2.avsc: Normalize orders_raw schema: rename currency_code to iso_currency\n- {\"name\": \"currency_code\", \"type\": \"string\"}\n+ {\"name\": \"iso_currency\", \"type\": \"string\"}",
@@ -298,12 +322,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.91,
-      "sha256_prefix": "906b0b26a432"
+      "sha256_prefix": "906b0b26a432",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-004",
       "source_type": "metadata",
       "source_ref": "execution_history/dbt_finance_orders_mart/run-dbt-8821",
+      "source_locator": {
+        "source_ref": "execution_history/dbt_finance_orders_mart/run-dbt-8821"
+      },
       "timestamp": "2026-12-22T05:51:00Z",
       "title": "Pipeline run dbt_finance_orders_mart (FAILED)",
       "content": "Run run-dbt-8821 status=FAILED, duration=14s, rows_read=0, rows_written=0. Schema error: missing column currency_code in orders_raw",
@@ -313,13 +342,18 @@
       "injection_notes": [],
       "component": "dbt_finance_orders_mart",
       "relevance_score": 0.9,
-      "sha256_prefix": "f17395ca95e6"
+      "sha256_prefix": "f17395ca95e6",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-005",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-23T03:30:30.757197Z",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T03:53:49.996570Z",
       "title": "Data platform dependency lineage (3 edges)",
       "content": "orders_cdc_ingest --[publishes_to]--> orders_raw; orders_raw --[transforms]--> dbt_finance_orders_mart; dbt_finance_orders_mart --[powers]--> exec_revenue_dashboard",
       "redacted_count": 0,
@@ -328,12 +362,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.85,
-      "sha256_prefix": "738b21b39b3b"
+      "sha256_prefix": "738b21b39b3b",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-006",
       "source_type": "metrics",
       "source_ref": "metrics/dbt_finance_orders_mart/model_error_rate#1",
+      "source_locator": {
+        "source_ref": "metrics/dbt_finance_orders_mart/model_error_rate#1"
+      },
       "timestamp": "2026-12-22T05:55:00Z",
       "title": "Metric model_error_rate on dbt_finance_orders_mart",
       "content": "model_error_rate spiked to 100% (baseline 1%) following 05:35 UTC CDC deployment.",
@@ -343,12 +382,17 @@
       "injection_notes": [],
       "component": "dbt_finance_orders_mart",
       "relevance_score": 0.88,
-      "sha256_prefix": "1a885c249db2"
+      "sha256_prefix": "1a885c249db2",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-007",
       "source_type": "metrics",
       "source_ref": "metrics/exec_revenue_dashboard/freshness_lag_minutes#2",
+      "source_locator": {
+        "source_ref": "metrics/exec_revenue_dashboard/freshness_lag_minutes#2"
+      },
       "timestamp": "2026-12-22T06:05:00Z",
       "title": "Metric freshness_lag_minutes on exec_revenue_dashboard",
       "content": "freshness_lag_minutes=98min (baseline=15min)",
@@ -358,12 +402,17 @@
       "injection_notes": [],
       "component": "exec_revenue_dashboard",
       "relevance_score": 0.88,
-      "sha256_prefix": "cd83a1db7452"
+      "sha256_prefix": "cd83a1db7452",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-008",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
       "timestamp": "2026-12-18T11:20:00Z",
       "title": "Similar prior incident INC-2026-089 (score=6)",
       "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
@@ -373,12 +422,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.85,
-      "sha256_prefix": "b51b3aa0e439"
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-009",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-097",
+      "source_locator": {
+        "source_ref": "history/INC-2026-097"
+      },
       "timestamp": "2026-12-21T16:05:00Z",
       "title": "Similar prior incident INC-2026-097 (score=1)",
       "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
@@ -388,7 +442,9 @@
       "injection_notes": [],
       "component": "partner_webhook_poller",
       "relevance_score": 0.63,
-      "sha256_prefix": "59aa852ba0a3"
+      "sha256_prefix": "59aa852ba0a3",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     }
   ],
   "hypotheses_summary": [
@@ -548,20 +604,28 @@
     "human_gate_enforced": true
   },
   "reproducibility": {
-    "run_id": "RUN-4adb49eb",
+    "run_id": "RUN-4ad07219",
     "seed": 2027,
     "engine_mode": "gemini_agentic_fallback",
-    "model_version": "gemini-2.5-flash (fallback: no API key)",
+    "execution_mode": "deterministic",
+    "provider": "none",
+    "model_version": "gemini-2.5-flash (deterministic fallback: no API key)",
     "playbook_id": "schema_contract_changes",
     "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
     "prompt_hash": "7e47a5cc647032d9",
-    "started_at": "2026-12-23T03:30:30.747579Z",
-    "completed_at": "2026-12-23T03:30:30.757197Z",
-    "wall_clock_ms": 14.19,
-    "total_tokens": 7810,
-    "prompt_tokens": 5300,
-    "completion_tokens": 2510,
-    "tool_calls_count": 7,
+    "started_at": "2026-12-24T03:53:49.996570Z",
+    "completed_at": "2026-12-24T03:53:50.423035Z",
+    "wall_clock_ms": 426.79,
+    "llm_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "token_measurement": "none_deterministic",
+    "token_savings_note": "",
+    "tool_calls_count": 8,
     "investigation_loops": 1,
     "budget_max_seconds": 900,
     "budget_max_tokens": 120000,

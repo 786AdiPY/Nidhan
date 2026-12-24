@@ -12,7 +12,6 @@ import {
   KeyRound,
   Layers,
   Lock,
-  Play,
   Search,
   Server,
   ShieldAlert,
@@ -490,16 +489,6 @@ export function ProductOverview({
                   >
                     <FlaskConical className="size-4 text-accent" />
                     Test &amp; Eval
-                  </button>
-                </Magnetic>
-                <Magnetic>
-                  <button
-                    type="button"
-                    onClick={onOpenIngest}
-                    className="inline-flex h-12 items-center gap-2 rounded-full px-4 text-sm font-medium text-mute transition-colors hover:text-strong cursor-pointer"
-                  >
-                    <Play className="size-3.5 fill-current" />
-                    Submit Signal
                   </button>
                 </Magnetic>
               </div>

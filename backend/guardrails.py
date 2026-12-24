@@ -185,22 +185,158 @@ def hash_snippet(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()[:12]
 
 
+_CLAIM_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "into", "after", "before", "caused",
+    "symptom", "root", "cause", "primary", "diagnostic", "assessment", "downstream", "blast",
+    "radius", "covers", "component", "manifested", "evidence", "claim", "observed", "incident",
+    "failed", "failure", "issue", "error", "errors", "alert", "alerts", "pipeline", "service",
+    "triggered", "originated", "propagated", "confirms", "upstream", "change", "changes",
+}
+
+
+def verify_citation_support(
+    claim_text: str,
+    cited_ids: list[str],
+    evidence_ledger: list[EvidenceItem],
+    suggested_status: str = "VERIFIED",
+) -> tuple[RCAClaimCheck, bool]:
+    """
+    Validate a single RCA claim beyond simple ID existence:
+      1. Cited EV-* ID exists in evidence_ledger.
+      2. Source locator / source_ref resolves cleanly and is not quarantined prompt injection.
+      3. Cited evidence content aligns with (or contradicts) the claim text.
+
+    Returns (RCAClaimCheck, is_supported_or_partially_supported).
+    """
+    by_id = {item.evidence_id: item for item in evidence_ledger}
+    existing_items = [by_id[eid] for eid in cited_ids if eid in by_id]
+
+    if not existing_items:
+        return (
+            RCAClaimCheck(
+                claim=claim_text,
+                cited_evidence_ids=[],
+                grounded=False,
+                verification_status="UNGROUNDED",
+                support_level="UNSUPPORTED",
+                locator_resolved=False,
+                support_rationale="No cited evidence IDs exist in retrieved evidence ledger.",
+            ),
+            False,
+        )
+
+    valid_locator_items = [
+        ev
+        for ev in existing_items
+        if not ev.prompt_injection_detected and bool(ev.source_ref or ev.source_locator)
+    ]
+    if not valid_locator_items:
+        return (
+            RCAClaimCheck(
+                claim=claim_text,
+                cited_evidence_ids=[e.evidence_id for e in existing_items],
+                grounded=False,
+                verification_status="UNGROUNDED",
+                support_level="UNSUPPORTED",
+                locator_resolved=False,
+                support_rationale="Cited evidence lacked a valid source locator or was quarantined as prompt injection.",
+            ),
+            False,
+        )
+
+    claim_tokens = {
+        tok.lower()
+        for tok in re.findall(r"[a-zA-Z0-9_.\-/]{3,}", claim_text)
+        if tok.lower() not in _CLAIM_STOPWORDS
+    }
+    ev_corpus = " ".join(
+        f"{ev.title} {ev.component} {ev.source_type} {ev.source_ref} {ev.content}"
+        for ev in valid_locator_items
+    ).lower()
+
+    if any(
+        marker in ev_corpus
+        for marker in ("within baseline", "0 errors", "healthy baseline", "normal baseline")
+    ) and any(neg in claim_text.lower() for neg in ("outage", "exhausted", "crashed", "failed", "broken", "revoked", "breach")):
+        return (
+            RCAClaimCheck(
+                claim=claim_text,
+                cited_evidence_ids=[e.evidence_id for e in valid_locator_items],
+                grounded=False,
+                verification_status="CONFLICTING",
+                support_level="CONTRADICTED",
+                locator_resolved=True,
+                support_rationale="Cited evidence asserts healthy/normal baseline contradicting the failure claim.",
+            ),
+            False,
+        )
+
+    matched_tokens = {t for t in claim_tokens if t in ev_corpus}
+    ratio = len(matched_tokens) / max(1, len(claim_tokens))
+    if claim_tokens and len(matched_tokens) == 0:
+        return (
+            RCAClaimCheck(
+                claim=claim_text,
+                cited_evidence_ids=[e.evidence_id for e in valid_locator_items],
+                grounded=False,
+                verification_status="UNGROUNDED",
+                support_level="UNSUPPORTED",
+                locator_resolved=True,
+                support_rationale="Cited evidence exists with valid locator but does not support the claim's entities/facts.",
+            ),
+            False,
+        )
+
+    if ratio >= 0.35 or len(matched_tokens) >= 2:
+        sup_level = "SUPPORTED"
+        ver_status = suggested_status if suggested_status in {"VERIFIED", "WEAK", "CONFLICTING"} else "VERIFIED"
+    else:
+        sup_level = "PARTIALLY_SUPPORTED"
+        ver_status = "WEAK" if suggested_status == "VERIFIED" else suggested_status
+
+    return (
+        RCAClaimCheck(
+            claim=claim_text,
+            cited_evidence_ids=[e.evidence_id for e in valid_locator_items],
+            grounded=True,
+            verification_status=ver_status,  # type: ignore[arg-type]
+            support_level=sup_level,  # type: ignore[arg-type]
+            locator_resolved=True,
+            support_rationale=f"Verified locator & {len(matched_tokens)}/{max(1, len(claim_tokens))} supporting token matches.",
+        ),
+        True,
+    )
+
+
 def enforce_cited_claims(
     claims: list[tuple[str, list[str], str]],
     evidence_ledger: list[EvidenceItem],
+    *,
+    check_support: bool = False,
 ) -> tuple[list[RCAClaimCheck], list[str]]:
     """
-    Reject any RCA claim lacking valid retrieved EvidenceItem IDs.
-    Returns (accepted_grounded_checks, rejected_uncited_claim_texts).
+    Reject any RCA claim lacking valid retrieved EvidenceItem IDs (and when check_support=True,
+    also verify source locator resolution and actual claim-to-evidence support).
+    Returns (accepted_grounded_checks, rejected_claim_texts).
     """
-    valid_ids = {item.evidence_id for item in evidence_ledger}
+    by_id = {item.evidence_id: item for item in evidence_ledger}
     accepted: list[RCAClaimCheck] = []
     rejected: list[str] = []
 
     for claim_text, cited_ids, suggested_status in claims:
-        verified_ids = [eid for eid in cited_ids if eid in valid_ids]
+        verified_ids = [
+            eid for eid in cited_ids
+            if eid in by_id and not by_id[eid].prompt_injection_detected and bool(by_id[eid].source_ref or by_id[eid].source_locator)
+        ]
         if not verified_ids:
             rejected.append(claim_text)
+            continue
+        if check_support:
+            check, ok = verify_citation_support(claim_text, verified_ids, evidence_ledger, suggested_status)
+            if not ok:
+                rejected.append(claim_text)
+                continue
+            accepted.append(check)
             continue
         accepted.append(
             RCAClaimCheck(
@@ -208,6 +344,9 @@ def enforce_cited_claims(
                 cited_evidence_ids=verified_ids,
                 grounded=True,
                 verification_status=suggested_status,  # type: ignore[arg-type]
+                support_level="SUPPORTED",
+                locator_resolved=True,
+                support_rationale="Evidence ID and source locator verified.",
             )
         )
     return accepted, rejected

@@ -36,7 +36,7 @@
 - **EV-004** (`git_diff` / `git/cloud-iam-terraform/iam/service_accounts.tf@f4019ab3` @ 2026-12-22T08:00:00Z): Commit f4019ab3c210 by secops-bot on cloud-iam-terraform/iam/service_accounts.tf: Prune unused BigQuery viewer bindings for ETL accounts
 - role = "roles/bigquery.dataViewer"
 - member = "serviceAccount:[REDACTED:EMAIL]"
-- **EV-005** (`lineage` / `lineage/dag_topology` @ 2026-12-23T03:30:30.792289Z): iam_policy_audit --[authorizes]--> warehouse_sync_job; warehouse_sync_job --[populates]--> customer_360_mart
+- **EV-005** (`lineage` / `lineage/dag_topology` @ 2026-12-24T03:53:50.477541Z): iam_policy_audit --[authorizes]--> warehouse_sync_job; warehouse_sync_job --[populates]--> customer_360_mart
 - **EV-006** (`prior_incident` / `history/INC-2026-089` @ 2026-12-18T11:20:00Z): Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED
 - **EV-007** (`prior_incident` / `history/INC-2026-094` @ 2026-12-20T02:40:00Z): Prior incident INC-2026-094 (GCP Service Degradation or Misconfiguration): Root cause=Unthrottled historical backfill exhausted shared BI BigQuery reservation slots.; Fix=Moved backfill DAG to isolated batch reservation slot pool.; Outcome=APPROVED
 - **EV-008** (`metrics` / `metrics/warehouse_sync_job/auth_denied_403_count#1` @ 2026-12-22T08:10:00Z): auth_denied_403_count=42errors/min (baseline=0errors/min)

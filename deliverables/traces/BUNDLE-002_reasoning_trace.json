@@ -2,20 +2,28 @@
   "incident_id": "BUNDLE-002",
   "title": "Clickstream Enrichment Pipeline Executor OOM & Shuffle Collapse",
   "reproducibility": {
-    "run_id": "RUN-52098c62",
+    "run_id": "RUN-59e6eeeb",
     "seed": 2027,
     "engine_mode": "gemini_agentic_fallback",
-    "model_version": "gemini-2.5-flash (fallback: no API key)",
+    "execution_mode": "deterministic",
+    "provider": "none",
+    "model_version": "gemini-2.5-flash (deterministic fallback: no API key)",
     "playbook_id": "data_pipeline_failures",
     "playbook_version": "1.1.0",
+    "prompt_version": "nirnay-prompts-v2.0",
     "prompt_hash": "a807aa2be208bfa8",
-    "started_at": "2026-12-23T03:30:30.763497Z",
-    "completed_at": "2026-12-23T03:30:30.771463Z",
-    "wall_clock_ms": 6.93,
-    "total_tokens": 7810,
-    "prompt_tokens": 5300,
-    "completion_tokens": 2510,
-    "tool_calls_count": 7,
+    "started_at": "2026-12-24T03:53:50.435451Z",
+    "completed_at": "2026-12-24T03:53:50.440242Z",
+    "wall_clock_ms": 6.45,
+    "llm_calls": 0,
+    "input_tokens": null,
+    "output_tokens": null,
+    "total_tokens": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "token_measurement": "none_deterministic",
+    "token_savings_note": "",
+    "tool_calls_count": 8,
     "investigation_loops": 1,
     "budget_max_seconds": 900,
     "budget_max_tokens": 120000,
@@ -26,7 +34,7 @@
   "tool_calls": [
     {
       "call_id": "TC-001",
-      "timestamp": "2026-12-23T03:30:30.769701Z",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "agent": "InvestigationAgent",
       "tool_name": "query_logs",
       "access_mode": "READ_ONLY",
@@ -34,7 +42,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.25,
+      "latency_ms": 8.36,
       "evidence_ids_returned": [
         "EV-001",
         "EV-002"
@@ -45,7 +53,7 @@
     },
     {
       "call_id": "TC-002",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "agent": "InvestigationAgent",
       "tool_name": "fetch_metrics",
       "access_mode": "READ_ONLY",
@@ -53,7 +61,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.12,
+      "latency_ms": 8.15,
       "evidence_ids_returned": [
         "EV-003"
       ],
@@ -63,7 +71,7 @@
     },
     {
       "call_id": "TC-003",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "agent": "InvestigationAgent",
       "tool_name": "inspect_pipeline_metadata",
       "access_mode": "READ_ONLY",
@@ -71,7 +79,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.16,
+      "latency_ms": 8.2,
       "evidence_ids_returned": [
         "EV-004"
       ],
@@ -81,7 +89,7 @@
     },
     {
       "call_id": "TC-004",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "agent": "InvestigationAgent",
       "tool_name": "fetch_config_history",
       "access_mode": "READ_ONLY",
@@ -89,7 +97,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.12,
+      "latency_ms": 8.2,
       "evidence_ids_returned": [
         "EV-005"
       ],
@@ -99,7 +107,7 @@
     },
     {
       "call_id": "TC-005",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "agent": "InvestigationAgent",
       "tool_name": "trace_lineage",
       "access_mode": "READ_ONLY",
@@ -107,7 +115,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.14,
+      "latency_ms": 8.19,
       "evidence_ids_returned": [
         "EV-006"
       ],
@@ -117,7 +125,7 @@
     },
     {
       "call_id": "TC-006",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "agent": "InvestigationAgent",
       "tool_name": "read_git_diff",
       "access_mode": "READ_ONLY",
@@ -133,7 +141,7 @@
     },
     {
       "call_id": "TC-007",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "agent": "InvestigationAgent",
       "tool_name": "search_prior_incidents",
       "access_mode": "READ_ONLY",
@@ -141,7 +149,7 @@
         "loop": 1
       },
       "status": "SUCCESS",
-      "latency_ms": 8.43,
+      "latency_ms": 8.42,
       "evidence_ids_returned": [
         "EV-007",
         "EV-008"
@@ -149,6 +157,34 @@
       "redactions_applied": 0,
       "injection_flags": 0,
       "summary": "Retrieved 2 evidence record(s) via read-only search_prior_incidents."
+    },
+    {
+      "call_id": "TC-008",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
+      "agent": "InvestigationAgent",
+      "tool_name": "search_evidence",
+      "access_mode": "READ_ONLY",
+      "arguments": {
+        "loop": 1,
+        "query": "Clickstream Enrichment Pipeline Executor OOM & Shuffle Collapse Data Pipeline Failures ",
+        "filters": {
+          "component": "clickstream_enrichment_dag"
+        },
+        "limit": 8
+      },
+      "status": "SUCCESS",
+      "latency_ms": 8.4,
+      "evidence_ids_returned": [
+        "EV-004",
+        "EV-006",
+        "EV-001",
+        "EV-005",
+        "EV-002",
+        "EV-003"
+      ],
+      "redactions_applied": 0,
+      "injection_flags": 0,
+      "summary": "Retrieved 6 evidence record(s) via read-only search_evidence."
     }
   ],
   "evidence_ledger": [
@@ -156,6 +192,10 @@
       "evidence_id": "EV-001",
       "source_type": "logs",
       "source_ref": "logs/clickstream_enrichment_dag#1",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 0
+      },
       "timestamp": "2026-12-22T04:18:11Z",
       "title": "[ERROR] clickstream_enrichment_dag log event",
       "content": "java.lang.OutOfMemoryError: Java heap space during shuffle partition fetch (batch_fetch_size=2500000).",
@@ -165,12 +205,18 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.92,
-      "sha256_prefix": "74bbb9d03e16"
+      "sha256_prefix": "74bbb9d03e16",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-002",
       "source_type": "logs",
       "source_ref": "logs/clickstream_enrichment_dag#2",
+      "source_locator": {
+        "section": "logs",
+        "record_index": 1
+      },
       "timestamp": "2026-12-22T04:21:45Z",
       "title": "[ERROR] clickstream_enrichment_dag log event",
       "content": "Airflow task enrich_sessions failed after max retries (OOMKilled exit code 137).",
@@ -180,12 +226,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.92,
-      "sha256_prefix": "6816ef1709f9"
+      "sha256_prefix": "6816ef1709f9",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-003",
       "source_type": "metrics",
       "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1",
+      "source_locator": {
+        "source_ref": "metrics/clickstream_enrichment_dag/executor_heap_usage_pct#1"
+      },
       "timestamp": "2026-12-22T04:17:00Z",
       "title": "Metric executor_heap_usage_pct on clickstream_enrichment_dag",
       "content": "executor_heap_usage_pct=99.6% (baseline=64.0%)",
@@ -195,12 +246,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.88,
-      "sha256_prefix": "a6e9871cd718"
+      "sha256_prefix": "a6e9871cd718",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-004",
       "source_type": "metadata",
       "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412",
+      "source_locator": {
+        "source_ref": "execution_history/clickstream_enrichment_dag/airflow-cs-412"
+      },
       "timestamp": "2026-12-22T04:22:00Z",
       "title": "Pipeline run clickstream_enrichment_dag (FAILED)",
       "content": "Run airflow-cs-412 status=FAILED, duration=1340s, rows_read=42000000, rows_written=0. Executor OOMKilled (137) during shuffle",
@@ -210,12 +266,17 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.9,
-      "sha256_prefix": "b7711d9a6514"
+      "sha256_prefix": "b7711d9a6514",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-005",
       "source_type": "config",
       "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1",
+      "source_locator": {
+        "source_ref": "config/clickstream_enrichment_dag/dags/config/clickstream_spark.yaml#1"
+      },
       "timestamp": "2026-12-22T03:50:00Z",
       "title": "Config snapshot/change for clickstream_enrichment_dag (dags/config/clickstream_spark.yaml)",
       "content": "dags/config/clickstream_spark.yaml: batch_fetch_size changed from '50000' -> '2500000'",
@@ -225,13 +286,18 @@
       "injection_notes": [],
       "component": "clickstream_enrichment_dag",
       "relevance_score": 0.89,
-      "sha256_prefix": "8f986eb5fbec"
+      "sha256_prefix": "8f986eb5fbec",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-006",
       "source_type": "lineage",
       "source_ref": "lineage/dag_topology",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "source_locator": {
+        "source_ref": "lineage/dag_topology"
+      },
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "title": "Data platform dependency lineage (2 edges)",
       "content": "raw_clickstream_events --[ingested_by]--> clickstream_enrichment_dag; clickstream_enrichment_dag --[writes_to]--> retention_cohort_table",
       "redacted_count": 0,
@@ -240,12 +306,17 @@
       "injection_notes": [],
       "component": "raw_clickstream_events",
       "relevance_score": 0.85,
-      "sha256_prefix": "35d5908c022c"
+      "sha256_prefix": "35d5908c022c",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-007",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-089",
+      "source_locator": {
+        "source_ref": "history/INC-2026-089"
+      },
       "timestamp": "2026-12-18T11:20:00Z",
       "title": "Similar prior incident INC-2026-089 (score=1)",
       "content": "Prior incident INC-2026-089 (Schema or Data-Contract Changes): Root cause=Upstream Avro schema bump altered decimal precision without backward compatibility in orders_cdc_ingest.; Fix=Reverted Avro schema PR and added CI schema-registry compatibility gate (approved by SRE).; Outcome=APPROVED",
@@ -255,12 +326,17 @@
       "injection_notes": [],
       "component": "orders_cdc_ingest",
       "relevance_score": 0.63,
-      "sha256_prefix": "b51b3aa0e439"
+      "sha256_prefix": "b51b3aa0e439",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     },
     {
       "evidence_id": "EV-008",
       "source_type": "prior_incident",
       "source_ref": "history/INC-2026-097",
+      "source_locator": {
+        "source_ref": "history/INC-2026-097"
+      },
       "timestamp": "2026-12-21T16:05:00Z",
       "title": "Similar prior incident INC-2026-097 (score=1)",
       "content": "Prior incident INC-2026-097 (API Failures, Rate Limits, Dependency Issues): Root cause=Polling cadence lowered from 60s to 5s exceeded partner quota of 120 req/min.; Fix=Restored 60s poll interval and added exponential jitter backoff.; Outcome=APPROVED",
@@ -270,7 +346,9 @@
       "injection_notes": [],
       "component": "partner_webhook_poller",
       "relevance_score": 0.63,
-      "sha256_prefix": "59aa852ba0a3"
+      "sha256_prefix": "59aa852ba0a3",
+      "trust_level": "untrusted_external_data",
+      "occurrence_count": 1
     }
   ],
   "hypotheses": [
@@ -345,8 +423,8 @@
   ],
   "events": [
     {
-      "event_id": "EVT-2291e8c5",
-      "timestamp": "2026-12-23T03:30:30.763497Z",
+      "event_id": "EVT-9cc1c5a6",
+      "timestamp": "2026-12-24T03:53:50.435451Z",
       "incident_id": "BUNDLE-002",
       "agent": "DetectionAgent",
       "phase": "DETECTION",
@@ -356,8 +434,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-c4d8a236",
-      "timestamp": "2026-12-23T03:30:30.769701Z",
+      "event_id": "EVT-7f3e4555",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "DetectionAgent",
       "phase": "DETECTION",
@@ -372,8 +450,8 @@
       }
     },
     {
-      "event_id": "EVT-19873173",
-      "timestamp": "2026-12-23T03:30:30.769701Z",
+      "event_id": "EVT-65c1691f",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -383,8 +461,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-d1bd0b8c",
-      "timestamp": "2026-12-23T03:30:30.769701Z",
+      "event_id": "EVT-f5bbbfbb",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -401,8 +479,8 @@
       }
     },
     {
-      "event_id": "EVT-45b781bf",
-      "timestamp": "2026-12-23T03:30:30.769701Z",
+      "event_id": "EVT-64d915b7",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -416,8 +494,8 @@
       }
     },
     {
-      "event_id": "EVT-28be3d2b",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-d041ae52",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -431,8 +509,8 @@
       }
     },
     {
-      "event_id": "EVT-9c15cb12",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-acefd8e0",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -448,8 +526,8 @@
       }
     },
     {
-      "event_id": "EVT-5e6d65e9",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-31449b55",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -463,8 +541,8 @@
       }
     },
     {
-      "event_id": "EVT-7e33d2f5",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-159c0a78",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -480,8 +558,8 @@
       }
     },
     {
-      "event_id": "EVT-8daa59ff",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-fa49d317",
+      "timestamp": "2026-12-24T03:53:50.438231Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -495,8 +573,8 @@
       }
     },
     {
-      "event_id": "EVT-78dd3431",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-d5070a29",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -512,8 +590,8 @@
       }
     },
     {
-      "event_id": "EVT-21e9b32c",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-30352901",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -527,8 +605,8 @@
       }
     },
     {
-      "event_id": "EVT-6c26d325",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-a6b8f371",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -544,8 +622,8 @@
       }
     },
     {
-      "event_id": "EVT-0ecbe0be",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-57d8cf07",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -559,8 +637,8 @@
       }
     },
     {
-      "event_id": "EVT-9a5bb0f1",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-3890e01d",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -574,8 +652,8 @@
       }
     },
     {
-      "event_id": "EVT-2410ce7b",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-0b313212",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -592,8 +670,8 @@
       }
     },
     {
-      "event_id": "EVT-724668cf",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-fa9090c6",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -607,8 +685,8 @@
       }
     },
     {
-      "event_id": "EVT-571a041d",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-4a5e177b",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -622,8 +700,23 @@
       }
     },
     {
-      "event_id": "EVT-ac423372",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-87c2349e",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
+      "incident_id": "BUNDLE-002",
+      "agent": "InvestigationAgent",
+      "phase": "INVESTIGATION",
+      "event_type": "TOOL_CALL",
+      "message": "search_evidence (READ_ONLY) -> 0 evidence item(s)",
+      "loop_number": 1,
+      "details": {
+        "call_id": "TC-008",
+        "tool_name": "search_evidence",
+        "evidence_ids": []
+      }
+    },
+    {
+      "event_id": "EVT-00676cba",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "InvestigationAgent",
       "phase": "INVESTIGATION",
@@ -633,8 +726,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-d2ef6337",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-cee6b30e",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -644,8 +737,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-384b740a",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-eee4f8dc",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "HypothesisGenerator",
       "phase": "HYPOTHESIS_GENERATION",
@@ -673,8 +766,8 @@
       }
     },
     {
-      "event_id": "EVT-33f60b17",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-62a76caf",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -684,8 +777,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-2a854dc4",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-47b47a8d",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "ChallengerAgent",
       "phase": "ADVERSARIAL_CHALLENGE",
@@ -695,8 +788,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-3e6a5835",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-c044b28c",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -706,8 +799,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-84228d10",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-4f6748b8",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "VerifierAgent",
       "phase": "VERIFICATION",
@@ -723,8 +816,8 @@
       }
     },
     {
-      "event_id": "EVT-08df54c3",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-0e8916d7",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "RCAAgent",
       "phase": "RCA",
@@ -734,8 +827,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-c53f95a0",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-fb3ae914",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "RCAAgent",
       "phase": "RCA",
@@ -745,8 +838,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-b3871f92",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-abea45e1",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "RemediationAgent",
       "phase": "REMEDIATION",
@@ -756,8 +849,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-512cd40b",
-      "timestamp": "2026-12-23T03:30:30.771463Z",
+      "event_id": "EVT-f43bb5b9",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "RemediationAgent",
       "phase": "REMEDIATION",
@@ -767,8 +860,8 @@
       "details": {}
     },
     {
-      "event_id": "EVT-1699072f",
-      "timestamp": "2026-12-23T03:30:30.773474Z",
+      "event_id": "EVT-cdea1697",
+      "timestamp": "2026-12-24T03:53:50.440242Z",
       "incident_id": "BUNDLE-002",
       "agent": "ApprovalAgent",
       "phase": "APPROVAL_GATE",
@@ -776,7 +869,7 @@
       "message": "Approval package ready (JSON + Human summary). Stopped at mandatory human approval gate.",
       "loop_number": 1,
       "details": {
-        "run_id": "RUN-52098c62",
+        "run_id": "RUN-59e6eeeb",
         "confidence": 0.85
       }
     }

@@ -32,4 +32,4 @@
 ## Evidence Citations
 - **EV-001** (`logs` / `logs/feature_store_serving#1` @ 2026-12-22T10:08:00Z): Single request stall observed after 2400ms; no stack trace emitted.
 - **EV-002** (`metrics` / `metrics/feature_store_serving/p99_latency_ms#1` @ 2026-12-22T10:09:00Z): Aggregated service telemetry within normal baseline (42ms vs 40ms baseline; 0 errors).
-- **EV-003** (`lineage` / `lineage/dag_topology` @ 2026-12-23T03:30:30.820464Z): feature_store_serving --[serves]--> fraud_scoring_endpoint
+- **EV-003** (`lineage` / `lineage/dag_topology` @ 2026-12-24T03:53:50.515755Z): feature_store_serving --[serves]--> fraud_scoring_endpoint

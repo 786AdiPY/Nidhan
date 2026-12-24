@@ -194,13 +194,25 @@ def build_input_bundle(
         path = Path(bundle_arg)
         if not path.exists():
             raise FileNotFoundError(f"Input file not found: {path}")
-        bundle = parse_raw_input(
-            path.read_text(encoding="utf-8", errors="replace"),
-            title=signal,
-            component=component,
-            severity=severity,
-            bundle_id=path.stem.upper(),
-        )
+        if path.is_dir() or path.suffix.lower() in {".zip", ".yaml", ".yml", ".csv", ".diff", ".patch"}:
+            from backend.ingestion.normalizer import ingest_flexible
+
+            res = ingest_flexible(
+                path,
+                title=signal,
+                component=component,
+                severity=_normalize_severity(severity),
+            )
+            bundle = res.bundle
+            bundle.setdefault("bundle_id", path.stem.upper())
+        else:
+            bundle = parse_raw_input(
+                path.read_text(encoding="utf-8", errors="replace"),
+                title=signal,
+                component=component,
+                severity=severity,
+                bundle_id=path.stem.upper(),
+            )
     elif log_file:
         if not log_file.exists():
             raise FileNotFoundError(f"Log file not found: {log_file}")
@@ -637,11 +649,18 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
                 "status": inc.status.value,
                 "confidence": inc.rca.confidence if inc.rca else 0.0,
                 "fix_type": inc.remediation.fix_type if inc.remediation else "none",
+                "execution_mode": m.execution_mode if m else "deterministic",
+                "provider": m.provider if m else "none",
                 "engine_mode": m.engine_mode if m else config.engine_mode,
                 "model_version": m.model_version if m else config.model_name,
+                "prompt_version": m.prompt_version if m else "nirnay-prompts-v2.0",
                 "seed": m.seed if m else config.seed,
                 "wall_clock_ms": m.wall_clock_ms if m else 0.0,
+                "llm_calls": m.llm_calls if m else 0,
+                "input_tokens": m.input_tokens if m else None,
+                "output_tokens": m.output_tokens if m else None,
                 "total_tokens": m.total_tokens if m else 0,
+                "token_measurement": m.token_measurement if m else "none_deterministic",
                 "tool_calls_count": m.tool_calls_count if m else 0,
                 "investigation_loops": m.investigation_loops if m else 1,
                 "secrets_redacted": inc.guardrails.secrets_redacted_count,
@@ -654,9 +673,11 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
         "platform": "NIRNAY — Agentic Incident Intelligence",
         "generated_at": utc_now_iso(),
         "default_engine_mode": config.engine_mode,
+        "execution_mode": "deterministic",
+        "provider": "none",
         "model_version": config.model_name,
         "optional_external_llm_models": ["gemini-2.5-flash", "openai-gpt-4o (disabled unless user supplies API key)"],
-        "external_services_used_in_default_run": "None (100% local deterministic reproducible execution)",
+        "external_services_used_in_default_run": "None (100% local deterministic execution; 0 LLM calls)",
         "budget_caps": {
             "max_wall_clock_seconds": config.max_wall_clock_seconds,
             "max_tokens_per_incident": config.max_tokens_per_incident,
@@ -665,7 +686,9 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
         },
         "totals": {
             "practice_bundles_count": len(usage_rows),
+            "llm_calls": sum(r["llm_calls"] for r in usage_rows),
             "total_tokens": total_tokens,
+            "token_measurement": "none_deterministic",
             "total_tool_calls": total_tools,
             "total_wall_clock_ms": round(total_wall_ms, 2),
         },
@@ -676,18 +699,18 @@ def export_all_deliverables(deliverables_dir: Path | None = None) -> dict[str, A
     md_lines = [
         "# NIRNAY — Usage Declaration",
         "",
-        f"- **Default Engine Mode:** `{config.engine_mode}`",
+        f"- **Default Engine Mode:** `{config.engine_mode}` (`execution_mode: deterministic`, `provider: none`)",
         f"- **Model Version:** `{config.model_name}`",
-        "- **External Services Used (Default Mode):** None (deterministic zero-key execution; optional Gemini/OpenAI augmentation passes strictly redacted payloads only when explicitly enabled with an API key).",
+        "- **External Services Used (Default Mode):** None (deterministic zero-key execution; 0 LLM calls; 0 measured LLM tokens).",
         f"- **Hard Budget Caps:** `{config.max_wall_clock_seconds}s` (15 min) wall-clock | `{config.max_tokens_per_incident:,}` tokens | `{config.max_tool_calls_per_incident}` tool calls | `{config.max_investigation_loops}` investigation loops.",
-        f"- **Aggregate Practice Totals ({len(usage_rows)} bundles):** `{total_tokens:,}` tokens | `{total_tools}` read-only tool calls | `{round(total_wall_ms, 2)} ms` total runtime.",
+        f"- **Aggregate Practice Totals ({len(usage_rows)} bundles):** `0` LLM calls | `{total_tokens:,}` measured LLM tokens (`none_deterministic`) | `{total_tools}` read-only tool calls | `{round(total_wall_ms, 2)} ms` total runtime.",
         "",
-        "| Bundle | Failure Class | Severity | Status | Confidence | Fix Type | Tokens | Tool Calls | Loops | Latency (ms) | Eval Score |",
-        "|---|---|---|---|---:|---|---:|---:|---:|---:|---:|",
+        "| Bundle | Failure Class | Severity | Status | Confidence | Fix Type | Exec Mode | LLM Calls | Measured Tokens | Tool Calls | Loops | Latency (ms) | Eval Score |",
+        "|---|---|---|---|---:|---|---|---:|---:|---:|---:|---:|---:|",
     ]
     for r in usage_rows:
         md_lines.append(
-            f"| {r['bundle_id']} | `{r['failure_class']}` | {r['severity']} | {r['status']} | {int(r['confidence'] * 100)}% | `{r['fix_type']}` | {r['total_tokens']:,} | {r['tool_calls_count']} | {r['investigation_loops']} | {r['wall_clock_ms']} | {r['eval_score']} |"
+            f"| {r['bundle_id']} | `{r['failure_class']}` | {r['severity']} | {r['status']} | {int(r['confidence'] * 100)}% | `{r['fix_type']}` | `{r['execution_mode']}` | {r['llm_calls']} | {r['total_tokens']:,} ({r['token_measurement']}) | {r['tool_calls_count']} | {r['investigation_loops']} | {r['wall_clock_ms']} | {r['eval_score']} |"
         )
     (target / "USAGE_DECLARATION.md").write_text("\n".join(md_lines), encoding="utf-8")
     return declaration
@@ -710,7 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--severity", default="HIGH", help="Incident severity (CRITICAL, HIGH, MEDIUM, LOW, SEV1..SEV4)")
     run_p.add_argument("--stdin", action="store_true", help="Read JSON bundle or plain logs from stdin")
     run_p.add_argument("-i", "--interactive", action="store_true", help="Prompt interactively for inputs & human gate decision")
-    run_p.add_argument("--engine", choices=["gemini_agentic", "openai_agentic", "deterministic_framework"], help="Agent execution engine")
+    run_p.add_argument("--engine", choices=["gemini_agentic", "openai_agentic", "deterministic_framework", "deterministic", "mock", "live_llm"], help="Agent execution engine")
     run_p.add_argument("--model", help="Override LLM model id (e.g. gemini-2.5-flash, gpt-4o)")
     run_p.add_argument("--api-key", help="Provide LLM API key for this CLI run")
     run_p.add_argument("--out", type=Path, default=Path("deliverables/custom"), help="Directory to export approval package & trace")

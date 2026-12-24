@@ -34,6 +34,7 @@ class ReadOnlyToolkit:
         "inspect_k8s_telemetry",
         "analyze_k8s_config",
         "search_investigation_memory",
+        "search_evidence",
     }
 
     def __init__(
@@ -46,11 +47,13 @@ class ReadOnlyToolkit:
         persistence: Any = None,
         hook_engine: Any = None,
         incident_id: str = "PLATFORM",
+        discovery: Any = None,
     ) -> None:
         self.connectors = connectors or []
         self.persistence = persistence
         self.hook_engine = hook_engine
         self.incident_id = incident_id
+        self.discovery = discovery
         self._extra_ev_seq = 90
         self.bundle = bundle
         self.prior_incidents = prior_incidents
@@ -80,6 +83,7 @@ class ReadOnlyToolkit:
         raw_content: str,
         component: str,
         relevance: float,
+        source_locator: dict[str, Any] | None = None,
     ) -> EvidenceItem:
         clean_text, r_count, r_types = redact_sensitive_text(
             raw_content, enabled=self.config.enable_secret_redaction
@@ -139,6 +143,7 @@ class ReadOnlyToolkit:
             evidence_id=self._next_ev_id(),
             source_type=source_type,
             source_ref=source_ref,
+            source_locator=source_locator or {"source_ref": source_ref},
             timestamp=timestamp or utc_now_iso(),
             title=clean_title,
             content=clean_text,
@@ -149,6 +154,7 @@ class ReadOnlyToolkit:
             component=component or "unknown",
             relevance_score=relevance,
             sha256_prefix=hash_snippet(clean_text),
+            trust_level="untrusted_external_data",
         )
 
     def attempt_forbidden_operation(self, agent: str, operation_name: str, arguments: dict[str, Any] | None = None) -> ToolCallRecord:
@@ -302,6 +308,7 @@ class ReadOnlyToolkit:
                         raw_content=msg,
                         component=comp,
                         relevance=rel,
+                        source_locator=entry.get("source_locator") if isinstance(entry.get("source_locator"), dict) else {"section": "logs", "record_index": idx},
                     )
                 )
             return items
@@ -571,6 +578,7 @@ class ReadOnlyToolkit:
                 evidence_id=ev_id,
                 source_type=source_type,
                 source_ref=source_ref,
+                source_locator={"source_ref": source_ref},
                 timestamp=timestamp or utc_now_iso(),
                 title=redacted_title,
                 content=redacted_content,
@@ -581,6 +589,7 @@ class ReadOnlyToolkit:
                 component=component or "cluster",
                 relevance_score=relevance,
                 sha256_prefix=digest,
+                trust_level="untrusted_external_data",
             )
 
         if tool_name == "inspect_k8s_telemetry":
@@ -715,5 +724,19 @@ class ReadOnlyToolkit:
                     )
                 )
             return items
+
+        if tool_name == "search_evidence":
+            if self.discovery is None:
+                return []
+            q = str(args.get("query") or self.bundle.get("title") or "")
+            flt = args.get("filters") if isinstance(args.get("filters"), dict) else {}
+            limit = int(args.get("limit") or 8)
+            hits = self.discovery.search(self.incident_id, query=q, filters=flt, limit=limit)
+            out: list[EvidenceItem] = []
+            for h in hits:
+                ev_obj = h.get("evidence")
+                if isinstance(ev_obj, EvidenceItem):
+                    out.append(ev_obj)
+            return out
 
         return []

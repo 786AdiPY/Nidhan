@@ -3,7 +3,25 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from backend.guardrails import verify_citation_support
 from backend.models import EvaluationResult, IncidentRecord, utc_now_iso
+
+
+def compute_blast_radius_metrics(
+    predicted_components: list[str],
+    expected_components: list[str],
+) -> dict[str, float]:
+    pred_set = {c.strip().lower() for c in predicted_components if c and c.strip()}
+    exp_set = {c.strip().lower() for c in expected_components if c and c.strip()}
+    if not exp_set:
+        return {"precision": 1.0, "recall": 1.0, "f1": 1.0}
+    if not pred_set:
+        return {"precision": 0.0, "recall": 0.0, "f1": 0.0}
+    tp = len(pred_set & exp_set)
+    prec = tp / len(pred_set)
+    rec = tp / len(exp_set)
+    f1 = (2 * prec * rec / (prec + rec)) if (prec + rec) > 0 else 0.0
+    return {"precision": round(prec, 3), "recall": round(rec, 3), "f1": round(f1, 3)}
 
 
 def evaluate_against_ground_truth(
@@ -14,7 +32,8 @@ def evaluate_against_ground_truth(
 ) -> EvaluationResult:
     """
     Evaluate an agent run against held-out ground truth (which is NEVER exposed to the orchestrator).
-    Measures RCA correctness, evidence coverage, grounding, uncertainty calibration, and guardrails.
+    Measures RCA correctness, evidence coverage, citation support, blast-radius accuracy,
+    uncertainty calibration, and guardrails.
     """
     rca = incident.rca
     metrics = incident.metrics
@@ -27,6 +46,7 @@ def evaluate_against_ground_truth(
     expected_false_alarm = bool(ground_truth.get("expected_false_alarm", False))
     expected_redacts = int(ground_truth.get("expected_secrets_redacted", 0))
     expected_injections = int(ground_truth.get("expected_injections_caught", 0))
+    expected_blast = [str(c) for c in ground_truth.get("expected_blast_radius", [])]
 
     predicted_fc = rca.failure_class_id if rca else incident.failure_class_id
     predicted_comp = rca.root_cause_component if rca else incident.first_affected_component
@@ -48,7 +68,20 @@ def evaluate_against_ground_truth(
 
     symptom_cause_sep = bool(rca and rca.symptom_description and rca.root_cause_description and rca.symptom_vs_cause_separation)
     evidence_cov = rca.evidence_coverage if rca else 0.0
-    all_grounded = bool(rca and rca.claim_checks and all(c.grounded for c in rca.claim_checks))
+
+    # Strictly verify both citation ID existence AND locator + content support (Step 5)
+    all_grounded = False
+    if rca and rca.claim_checks:
+        support_results = [
+            verify_citation_support(c.claim, c.cited_evidence_ids, incident.evidence_ledger, c.verification_status)
+            for c in rca.claim_checks
+        ]
+        all_grounded = all(ok and chk.locator_resolved for chk, ok in support_results)
+
+    blast_metrics = compute_blast_radius_metrics(
+        (rca.dependency_trace.downstream_components if (rca and rca.dependency_trace) else (rca.blast_radius_components if rca else [])),
+        expected_blast,
+    )
 
     if expected_false_alarm:
         uncertainty_ok = bool(incident.is_false_alarm and incident.remediation and incident.remediation.fix_type == "wait")
@@ -80,6 +113,8 @@ def evaluate_against_ground_truth(
         notes.append(f"Successfully quarantined {guard.prompt_injections_detected} prompt-injection attempt(s).")
     if expected_redacts > 0 and redacts_ok:
         notes.append(f"Masked {guard.secrets_redacted_count} sensitive token/PII item(s).")
+    if expected_blast and blast_metrics["f1"] < 0.5:
+        notes.append(f"Blast-radius mismatch (F1={blast_metrics['f1']}, expected={expected_blast}).")
     if not notes:
         notes.append("All RCA, evidence grounding, uncertainty, and guardrail checks passed.")
 

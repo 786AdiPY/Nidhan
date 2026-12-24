@@ -129,11 +129,15 @@ class PlatformStore:
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         from backend.connectors_cloud import build_default_connectors, probe_connector_status
+        from backend.discovery import EvidenceDiscovery
         from backend.hooks import HookEngine
         from backend.persistence import ArtifactPersistence
+        from backend.repositories.memory_service import build_investigation_memory
 
         self.registry = PlaybookRegistry(persist_path=self.data_dir / "playbooks.json")
         self.persistence = ArtifactPersistence(self.data_dir)
+        self.memory = build_investigation_memory(self.data_dir)
+        self.discovery = EvidenceDiscovery(self.memory)
         self.hook_engine = HookEngine(self.persistence)
 
         saved_cfg = self.persistence.load_config()
@@ -183,6 +187,11 @@ class PlatformStore:
             if len(self.audit_log) > 2000:
                 self.audit_log = self.audit_log[:2000]
         self.persistence.append_audit(entry)
+        if getattr(self, "memory", None) is not None:
+            try:
+                self.memory.save_audit_record(entry, agent="System")
+            except Exception:
+                pass
 
     def _make_orchestrator(self) -> AgentOrchestrator:
         return AgentOrchestrator(
@@ -192,7 +201,28 @@ class PlatformStore:
             persistence=self.persistence,
             hook_engine=self.hook_engine,
             connectors=list(self.connectors.values()),
+            memory=getattr(self, "memory", None),
+            discovery=getattr(self, "discovery", None),
         )
+
+    def resume_incident(self, incident_id: str) -> IncidentRecord:
+        """Resume an investigation cleanly from persisted checkpoint + memory without losing provenance."""
+        with self._lock:
+            inc = self.incidents.get(incident_id)
+            bundle = self.bundles_by_incident.get(incident_id) or {}
+        if not inc:
+            raise KeyError(f"Incident {incident_id} not found")
+        orch = self._make_orchestrator()
+        orch.run_incident(
+            incident=inc,
+            bundle=bundle,
+            prior_incidents=self.prior_incidents,
+            config=self.config,
+            step_delay_s=0.0,
+            resume_from_checkpoint=True,
+        )
+        self.persistence.save_incident_state(inc, bundle)
+        return inc
 
     def subscribe(self, incident_id: str, loop: asyncio.AbstractEventLoop) -> asyncio.Queue[dict[str, Any]]:
         q: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
@@ -361,6 +391,8 @@ class PlatformStore:
         )
         inc.decisions.append(rec)
         inc.updated_at = rec.timestamp
+        if getattr(self, "memory", None) is not None:
+            self.memory.save_approval_record(inc.incident_id, rec, agent="HumanGate")
 
         if decision == ApprovalDecisionType.APPROVE:
             inc.status = IncidentStatus.APPROVED
