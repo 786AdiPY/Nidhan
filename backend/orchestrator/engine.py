@@ -56,6 +56,32 @@ def _is_credential(h: Any) -> bool:
     return bool(h is not None and h.requires_verification and _CRED_RE.search(f"{h.title} {h.description}"))
 
 
+def _pb_label(playbook: Any) -> str:
+    """Never leak the generic fallback template name into user-facing text."""
+    return "an unclassified failure" if getattr(playbook, "is_fallback", False) else playbook.name
+
+
+_ID_TOKEN = re.compile(r"[A-Za-z]*[_0-9][A-Za-z_0-9]{2,}|\b[A-Z]{3,}\b")
+
+
+def _corroborating_ids(h: Hypothesis, ledger: list[EvidenceItem], limit: int = 3) -> list[str]:
+    """Evidence naming the same concrete identifiers as the hypothesis (e.g. event_ts, IST) that it failed to cite."""
+    toks = {t.lower() for t in _ID_TOKEN.findall(f"{h.title} {h.description}") if len(t) >= 3}
+    if len(toks) < 2:
+        return []
+    have = set(h.supporting_evidence_ids) | set(h.contradicting_evidence_ids)
+    scored: list[tuple[int, str]] = []
+    for e in ledger:
+        if e.evidence_id in have or e.prompt_injection_detected or e.source_type in {"prior_incident", "lineage"}:
+            continue
+        text = f"{e.title} {e.content}".lower()
+        hits = sum(1 for t in toks if t in text)
+        if hits >= 2:
+            scored.append((hits, e.evidence_id))
+    scored.sort(key=lambda x: -x[0])
+    return [eid for _, eid in scored[:limit]]
+
+
 class AgentOrchestrator:
     """
     Framework-driven 8-Agent Orchestrator:
@@ -838,20 +864,22 @@ class AgentOrchestrator:
                     },
                 )
                 valid_ev_ids = {e.evidence_id for e in incident.evidence_ledger if not e.prompt_injection_detected}
+                # Recalled past incidents are hints only: they can never count as supporting or contradicting evidence.
+                memory_ids = {e.evidence_id for e in incident.evidence_ledger if e.source_type == "prior_incident"}
                 raw_hyps = (llm_hc or {}).get("hypotheses") or []
                 if isinstance(raw_hyps, list) and raw_hyps:
                     parsed_hyps: list[Hypothesis] = []
                     for i, hraw in enumerate(raw_hyps[:4], start=1):
                         if not isinstance(hraw, dict):
                             continue
-                        sup_ids = [str(x) for x in (hraw.get("supporting_evidence_ids") or []) if str(x) in valid_ev_ids]
+                        sup_ids = [str(x) for x in (hraw.get("supporting_evidence_ids") or []) if str(x) in valid_ev_ids and str(x) not in memory_ids]
                         susp = str(hraw.get("suspected_component") or first_affected).lower()
                         ev_by_id = {e.evidence_id: e for e in incident.evidence_ledger}
                         # An unrelated component's INFO line (e.g. a status page saying "operational") cannot refute a
                         # failure hypothesis; keep only contradictions that could actually exclude it.
                         con_ids = [
                             str(x) for x in (hraw.get("contradicting_evidence_ids") or [])
-                            if str(x) in valid_ev_ids
+                            if str(x) in valid_ev_ids and str(x) not in memory_ids
                             and not (ev_by_id[str(x)].title.upper().startswith("[INFO]") and ev_by_id[str(x)].component.lower() != susp)
                         ]
                         st_raw = str(hraw.get("status") or "OPEN").upper()
@@ -878,6 +906,7 @@ class AgentOrchestrator:
                                 requires_verification=bool(hraw.get("requires_verification")),
                             )
                         )
+                        parsed_hyps[-1].supporting_evidence_ids += _corroborating_ids(parsed_hyps[-1], incident.evidence_ledger)
                         if parsed_hyps[-1].requires_verification:
                             parsed_hyps[-1].confidence = min(parsed_hyps[-1].confidence, 0.74)
                             if parsed_hyps[-1].status == "VERIFIED":
@@ -1124,6 +1153,9 @@ class AgentOrchestrator:
                     rca.symptom_description = str(llm_rr["symptom_description"])
                 if llm_rr.get("uncertainty_rationale"):
                     rca.uncertainty_rationale = str(llm_rr["uncertainty_rationale"])
+                    lh = max(incident.hypotheses, key=lambda x: x.confidence, default=None)
+                    if lh and lh.unverified_assumptions and re.search(r"no (significant|major|material) uncertaint", rca.uncertainty_rationale, re.I):
+                        rca.uncertainty_rationale = "Not yet verified: " + "; ".join(lh.unverified_assumptions[:3])
                 if llm_rr.get("root_cause_description") and rca.uncertainty_level != "LOW_CONFIDENCE_UNCERTAIN":
                     rca.root_cause_description = str(llm_rr["root_cause_description"])
                     lead_h = max(incident.hypotheses, key=lambda x: x.confidence, default=None)
@@ -1136,7 +1168,7 @@ class AgentOrchestrator:
                     raw_tuples = [
                         (
                             str(c.get("claim") or ""),
-                            [str(eid) for eid in (c.get("cited_evidence_ids") or [])],
+                            [str(eid) for eid in (c.get("cited_evidence_ids") or []) if not str(eid).startswith("EV-") or str(eid) in {e.evidence_id for e in incident.evidence_ledger if e.source_type != "prior_incident"}],
                             str(c.get("status") or "VERIFIED"),
                         )
                         for c in llm_claims_raw
@@ -1681,7 +1713,7 @@ class AgentOrchestrator:
             hypotheses.append(
                 Hypothesis(
                     hypothesis_id=f"H-{len(hypotheses) + 1}",
-                    title=f"Upstream {lead_change.source_type.replace('_', ' ')} in '{comp}' triggered {playbook.name}",
+                    title=f"Upstream {lead_change.source_type.replace('_', ' ')} in '{comp}' triggered {_pb_label(playbook)}",
                     description=f"Retrieved evidence {lead_change.evidence_id} ({lead_change.title}) propagated downstream along dependency chain to cause observed failures.",
                     suspected_component=comp,
                     failure_class_id=playbook.class_id,
@@ -2095,10 +2127,10 @@ class AgentOrchestrator:
         else:
             causal_snippets = "; ".join(f"{e.evidence_id} ({e.title})" for e in lead_ev_objs[:3])
             root_cause_desc = (
-                f"{lead_h.title if lead_h else playbook.name}. Evidence {causal_snippets} confirms fault originated at '{root_comp}' "
+                f"{lead_h.title if lead_h else _pb_label(playbook)}. Evidence {causal_snippets} confirms fault originated at '{root_comp}' "
                 f"and propagated to downstream component '{symptom_comp}'."
             )
-            summary_one_liner = f"{playbook.name} originated in '{root_comp}', cascading to '{symptom_comp}' ({confidence:.0%} confidence)."
+            summary_one_liner = f"{_pb_label(playbook).capitalize()} originated in '{root_comp}', cascading to '{symptom_comp}' ({confidence:.0%} confidence)."
             uncertainty_rationale = (
                 f"Diagnosis corroborated across {len(lead_ev_ids)} retrieved evidence item(s) with {evidence_coverage:.0%} pillar coverage."
                 if not missing_evidence
@@ -2113,12 +2145,23 @@ class AgentOrchestrator:
         # Explicit P0 Dependency Tracing (upstream & downstream paths independent of UI)
         dep_trace = self._trace_dependencies(root_comp, symptom_comp, deps)
 
+        # Evidence the agent itself refuted (or recalled memory) must not appear as a symptom/cause in the graph.
+        lead_sup = set(lead_h.supporting_evidence_ids) if lead_h else set()
+        noise = {eid for h in incident.hypotheses if h.status == "REFUTED" for eid in h.supporting_evidence_ids}
+        noise |= set(lead_h.contradicting_evidence_ids) if lead_h else set()
+        graph_ev = [
+            e for e in clean_evidence
+            if e.source_type != "prior_incident"
+            and (e.evidence_id in lead_sup or e.evidence_id not in noise)
+            # a code/config change only belongs in the graph if the leading hypothesis actually cites it
+            and not (e.source_type in {"git_diff", "config"} and e.evidence_id not in lead_sup)
+        ]
         # Build Causal Intelligence Graph from lineage + evidence
         causal_nodes, causal_edges, blast_radius = self._build_causal_graph(
             root_comp=root_comp,
             symptom_comp=symptom_comp,
             deps=deps,
-            evidence=clean_evidence,
+            evidence=graph_ev,
             alerts=alerts,
             is_uncertain=is_uncertain,
         )
@@ -2244,7 +2287,13 @@ class AgentOrchestrator:
                     status=status,
                     timestamp=ts,
                     evidence_ids=ev_ids,
-                    details=comp_evs[0].title if comp_evs else "Downstream dependency in lineage graph",
+                    details=(
+                        next((str(a.get("message")) for a in alerts if str(a.get("component", "")) == name and a.get("message")), None)
+                        or next((e.title for e in comp_evs if e.source_type in {"metrics", "logs", "metadata", "source_data"}), None)
+                        or (comp_evs[0].title if comp_evs else "Downstream dependency in lineage graph")
+                    )
+                    if role == "SYMPTOM"
+                    else (comp_evs[0].title if comp_evs else "Downstream dependency in lineage graph"),
                 )
             )
 

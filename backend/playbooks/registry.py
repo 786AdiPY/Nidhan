@@ -203,7 +203,7 @@ DEFAULT_PLAYBOOKS: list[PlaybookDefinition] = [
         name="Data-Quality or Unexpected Source-Data Conditions",
         description="Null spikes, anomalous row counts, late-arriving partitions, duplicate events, encoding issues, or freshness SLA misses.",
         version="1.1.0",
-        signal_keywords=["freshness", "stale", "row count", "null rate", "anomalous", "duplicate", "corrupt", "encoding", "utf-8", "empty partition", "data quality", "completeness", "sla"],
+        signal_keywords=["freshness", "stale", "row count", "null rate", "anomalous", "duplicate", "corrupt", "encoding", "utf-8", "empty partition", "data quality", "completeness", "sla", "below", "baseline", "rows_loaded", "missing rows", "dropped rows", "timezone", "serialize", "silent"],
         preferred_tools=["inspect_source_data", "fetch_metrics", "inspect_pipeline_metadata", "query_logs", "trace_lineage"],
         diagnostic_checks=[
             "Compare source row counts, null ratios, and partition timestamps against baseline",

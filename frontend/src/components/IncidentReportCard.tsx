@@ -29,6 +29,16 @@ function Row({ k, children }: { k: string; children: React.ReactNode }) {
   );
 }
 
+function Bullets({ label, items }: { label: string; items: string[] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <p className="font-mono text-[11px] uppercase text-mute-2">{label}</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">{items.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+}
+
 const ts = (t: string) => t.slice(0, 19).replace("T", " ");
 
 /** The four-section "NIRNAY — Incident Report", built server-side from the evidence ledger. */
@@ -145,6 +155,21 @@ export function IncidentReportCard({ incidentId, version }: { incidentId: string
           <Row k="Next step">{iv.next_step}</Row>
         </dl>
       </Block>
+
+      {rep.remediation && (
+        <Block n={5} title="Proposed remediation (not applied)">
+          <p className="text-ink">{rep.remediation.title}</p>
+          <p className="font-mono text-xs"><span className="text-mute-2">File </span>{rep.remediation.file}</p>
+          {rep.remediation.patch.length > 0 && (
+            <pre className="overflow-x-auto rounded-lg panel-inset p-3 font-mono text-xs leading-relaxed">{rep.remediation.patch.join("\n")}</pre>
+          )}
+          <Bullets label="Data reload" items={rep.remediation.data_reload} />
+          <Bullets label="Risk" items={rep.remediation.risks} />
+          <Bullets label="Validation" items={rep.remediation.validation} />
+          <Bullets label="Rollback" items={rep.remediation.rollback} />
+          <p className="font-mono text-xs"><span className="text-mute-2">Approval status </span>{rep.remediation.approval_status} · a human must approve; nothing is applied automatically</p>
+        </Block>
+      )}
     </article>
   );
 }

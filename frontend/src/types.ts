@@ -493,5 +493,9 @@ export interface IncidentReportData {
     dependency_chain: string[];
     affected_components: string[];
   };
+  remediation: {
+    title: string; file: string; system: string; change: string; patch: string[]; data_reload: string[];
+    risks: string[]; validation: string[]; rollback: string[]; approval_status: string; applied: false;
+  } | null;
   investigation: { conclusion: "Diagnosed" | "Inconclusive"; missing_evidence: string[]; next_step: string; evidence_per_loop: number[] };
 }

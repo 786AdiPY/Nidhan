@@ -77,7 +77,12 @@ def _key_evidence(inc: IncidentRecord, limit: int = 3) -> list[dict[str, str]]:
     ordered = [e for e in picked if not (e.source_type in seen_types or seen_types.add(e.source_type))]
     ordered += [e for e in picked if e not in ordered]
     return [
-        {"evidence_id": e.evidence_id, "source": f"{e.source_type}: {e.source_ref}", "text": _clip(e.title, 150)}
+        {
+            "evidence_id": e.evidence_id,
+            "source": f"{e.source_type}: {e.source_ref}",
+            # metrics carry the numbers that prove the symptom; titles alone ("Metric rows_loaded on x") hide them
+            "text": _clip(f"{e.title}: {e.content}" if e.source_type in {"metrics", "metadata"} else e.title, 170),
+        }
         for e in ordered[:limit]
     ]
 
@@ -119,6 +124,30 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
                 chain.insert(0, a)
     affected = list(dict.fromkeys([comp, *chain, *(rca.blast_radius_components if rca else [])]))
     return chain, [c for c in affected if c and c != "unknown"]
+
+
+def _remediation(inc: IncidentRecord, domain: str) -> dict[str, Any] | None:
+    r = inc.remediation
+    if r is None:
+        return None
+    text = " ".join([r.minimal_change_description, *r.validation_steps])
+    reload_steps = [v for v in r.validation_steps if re.search(r"reload|backfill|re-?run|replay|re-?process", v, re.I)]
+    if not reload_steps and domain == "Data pipeline":
+        reload_steps = ["Reload or backfill the affected partitions after the fix is deployed (separate step, needs approval)."]
+    gate = inc.approval_package.human_gate_status if inc.approval_package else str(inc.status.value)
+    return {
+        "title": r.title,
+        "file": r.target_file_or_resource or r.target_repository_or_system,
+        "system": r.target_repository_or_system,
+        "change": _clip(r.minimal_change_description or text, 300),
+        "patch": [ln for ln in (r.proposed_diff or "").splitlines() if ln.strip()][:14],
+        "data_reload": [_clip(x, 200) for x in reload_steps][:2],
+        "risks": [_clip(x, 160) for x in r.risks][:3],
+        "validation": [_clip(x, 160) for x in r.validation_steps][:3],
+        "rollback": [_clip(x, 160) for x in r.rollback_considerations][:2],
+        "approval_status": str(gate),
+        "applied": False,
+    }
 
 
 def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
@@ -189,6 +218,7 @@ def build_incident_report(inc: IncidentRecord) -> dict[str, Any]:
             "dependency_chain": chain,
             "affected_components": affected,
         },
+        "remediation": _remediation(inc, _domain(inc)),
         "investigation": {
             "conclusion": "Inconclusive" if inconclusive else "Diagnosed",
             "missing_evidence": [_clip(m, 200) for m in dict.fromkeys(missing)][:4],
@@ -234,4 +264,15 @@ def render_text(report: dict[str, Any], *, width: int = 100) -> str:
         out.append("   Missing evidence:")
         out += [wrap(f"- {m}", "     ") for m in iv["missing_evidence"]]
     out.append(wrap(f"Next step: {iv['next_step']}", "   "))
+    rem = report.get("remediation")
+    if rem:
+        out += ["", "PROPOSED REMEDIATION (NOT APPLIED)", wrap(f"{rem['title']}", "   "), f"   File/resource: {rem['file']}"]
+        if rem["patch"]:
+            out.append("   Proposed patch:")
+            out += [f"     {ln}" for ln in rem["patch"]]
+        for label, key in (("Data reload", "data_reload"), ("Risk", "risks"), ("Validation", "validation"), ("Rollback", "rollback")):
+            if rem[key]:
+                out.append(f"   {label}:")
+                out += [wrap(f"- {x}", "     ") for x in rem[key]]
+        out.append(f"   Approval status: {rem['approval_status']} (a human must approve; nothing is applied automatically)")
     return "\n".join(out)
