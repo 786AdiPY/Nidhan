@@ -1,24 +1,5 @@
 import React, { useEffect, useState, type CSSProperties } from "react";
-import {
-  Activity,
-  ArrowRight,
-  ArrowUp,
-  Brain,
-  CheckCircle2,
-  Clock,
-  Database,
-  FlaskConical,
-  GitBranch,
-  KeyRound,
-  Layers,
-  Lock,
-  Search,
-  Server,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  Wrench,
-} from "lucide-react";
+import { Activity, ArrowRight, ArrowUp, Brain, CheckCircle2, Clock, Database, FlaskConical, GitBranch, KeyRound, Layers, Lock, Search, Server, ShieldAlert, ShieldCheck, Terminal, Wrench, Presentation } from "lucide-react";
 import type { ConnectorConfig, DashboardSummary, LlmStatus } from "../types";
 import type { ExperienceMode, OpsPageId } from "../components/SidebarNav";
 import { NoirScene, NoirWaves } from "../components/NoirScene";
@@ -392,12 +373,14 @@ export function ProductOverview({
   connectors,
   onNavigate,
   onOpenIngest,
+  onOpenPitch,
 }: {
   summary: DashboardSummary | null;
   llmStatus: LlmStatus | null;
   connectors: ConnectorConfig[];
   onNavigate: (mode: ExperienceMode, page?: OpsPageId) => void;
   onOpenIngest: () => void;
+  onOpenPitch: () => void;
 }) {
   const [lensIdx, setLensIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -479,6 +462,16 @@ export function ProductOverview({
                     <span className="grid size-9 place-items-center rounded-full bg-canvas text-strong transition-transform group-hover:translate-x-0.5">
                       <ArrowRight className="size-4" />
                     </span>
+                  </button>
+                </Magnetic>
+                <Magnetic>
+                  <button
+                    type="button"
+                    onClick={onOpenPitch}
+                    className="inline-flex h-12 items-center gap-2 rounded-full border border-line-strong bg-transparent px-5 text-sm font-medium text-strong transition-colors hover:border-accent hover:text-accent-soft cursor-pointer"
+                  >
+                    <Presentation className="size-4 text-accent" />
+                    Watch the pitch
                   </button>
                 </Magnetic>
                 <Magnetic>
@@ -810,6 +803,16 @@ export function ProductOverview({
             <Magnetic>
               <button
                 type="button"
+                onClick={onOpenPitch}
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-line-strong px-6 text-sm font-medium text-strong transition-colors hover:border-accent hover:text-accent-soft cursor-pointer"
+              >
+                <Presentation className="size-4 text-accent" />
+                Watch the pitch
+              </button>
+            </Magnetic>
+            <Magnetic>
+              <button
+                type="button"
                 onClick={() => onNavigate("agent_ops", "investigation")}
                 className="inline-flex h-12 items-center rounded-full border border-line-strong px-6 text-sm font-medium text-strong transition-colors hover:border-accent hover:text-accent-soft cursor-pointer"
               >
@@ -828,6 +831,7 @@ export function ProductOverview({
               <span>© 2027 NIRNAY</span>
               <button type="button" onClick={() => onNavigate("agent_ops", "overview")} className="transition-colors hover:text-strong cursor-pointer">Console</button>
               <button type="button" onClick={() => onNavigate("agent_ops", "investigation")} className="transition-colors hover:text-strong cursor-pointer">Test &amp; Eval</button>
+              <button type="button" onClick={onOpenPitch} className="transition-colors hover:text-strong cursor-pointer">Pitch</button>
               <button type="button" onClick={onOpenIngest} className="transition-colors hover:text-strong cursor-pointer">Submit Signal</button>
             </nav>
             <div className="flex flex-wrap items-center gap-3">

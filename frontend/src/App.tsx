@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { api, apiUrl } from "./api";
 import type {
   AuditEntry,
@@ -17,6 +17,9 @@ import { OpsOverviewSkeleton, PageSkeleton, TopProgress } from "./components/Ske
 import { buildPayload } from "./lib/bundle";
 import { isTerminal } from "./lib/report";
 import { ProductOverview } from "./pages/ProductOverview";
+
+// The pitch deck (and its WebGL layer) is only fetched when someone opens it.
+const PitchDeck = lazy(() => import("./pitch/PitchDeck"));
 
 // The landing page stays in the main bundle (critical path). Everything else is
 // split out and warmed up in the background once the first data has rendered.
@@ -56,22 +59,24 @@ interface Route {
   mode: ExperienceMode;
   page: OpsPageId;
   reportId: string;
+  pitch: boolean;
 }
 
 /** URL → app state. "/" is the landing page; "/app/<page>[/<incident>]" is the console. */
 function parseRoute(pathname: string): Route {
   const parts = pathname.split("/").filter(Boolean).map(decodeURIComponent);
-  if (parts[0] !== "app") return { mode: "product_overview", page: "overview", reportId: "" };
+  if (parts[0] !== "app") return { mode: "product_overview", page: "overview", reportId: "", pitch: parts[0] === "pitch" };
   const page = resolvePage((parts[1] as OpsPageId) ?? "overview");
   return {
     mode: "agent_ops",
     page: APP_PAGES.includes(page) ? page : "overview",
     reportId: page === "report" ? parts[2] ?? "" : "",
+    pitch: false,
   };
 }
 
-function buildPath(mode: ExperienceMode, page: OpsPageId, reportId: string): string {
-  if (mode === "product_overview") return "/";
+function buildPath(mode: ExperienceMode, page: OpsPageId, reportId: string, pitch = false): string {
+  if (mode === "product_overview") return pitch ? "/pitch" : "/";
   return `/app/${page}${page === "report" && reportId ? `/${encodeURIComponent(reportId)}` : ""}`;
 }
 
@@ -88,6 +93,7 @@ function errorMessage(reason: unknown): string {
 
 export function App() {
   const [mode, setMode] = useState<ExperienceMode>(INITIAL_ROUTE.mode);
+  const [pitchOpen, setPitchOpen] = useState(INITIAL_ROUTE.pitch);
   const [opsPage, setOpsPage] = useState<OpsPageId>(INITIAL_ROUTE.page);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
@@ -221,9 +227,9 @@ export function App() {
 
   // Keep the address bar in step with the app so refresh and back/forward land where the user was.
   useEffect(() => {
-    const path = buildPath(mode, opsPage, reportId);
+    const path = buildPath(mode, opsPage, reportId, pitchOpen);
     if (window.location.pathname !== path) window.history.pushState(null, "", path);
-  }, [mode, opsPage, reportId]);
+  }, [mode, opsPage, reportId, pitchOpen]);
 
   useEffect(() => {
     const onPop = () => {
@@ -232,6 +238,7 @@ export function App() {
         setMode(r.mode);
         setOpsPage(r.page);
         setReportId(r.reportId);
+        setPitchOpen(r.pitch);
       });
     };
     window.addEventListener("popstate", onPop);
@@ -368,6 +375,21 @@ export function App() {
     goTo("agent_ops", "investigation");
   }, [incidents, goTo]);
 
+  const pitchActions = useMemo(
+    () => ({
+      onClose: () => setPitchOpen(false),
+      onOpenConsole: () => {
+        setPitchOpen(false);
+        goTo("agent_ops", "overview");
+      },
+      onRunInvestigation: () => {
+        setPitchOpen(false);
+        startNew();
+      },
+    }),
+    [goTo, startNew],
+  );
+
   const openReport = (id: string) => {
     setActiveIncidentId(id);
     startNav(() => {
@@ -443,8 +465,15 @@ export function App() {
             connectors={connectors}
             onNavigate={goTo}
             onOpenIngest={startNew}
+            onOpenPitch={() => setPitchOpen(true)}
           />
         </main>
+      )}
+
+      {pitchOpen && (
+        <Suspense fallback={<div className="fixed inset-0 z-[80] bg-canvas" aria-hidden="true" />}>
+          <PitchDeck actions={pitchActions} />
+        </Suspense>
       )}
 
       {mode === "agent_ops" && (

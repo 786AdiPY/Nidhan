@@ -36,7 +36,7 @@ interface Run {
   w: number;
 }
 
-function layout(text: string): { runs: Run[]; width: number } {
+export function layout(text: string): { runs: Run[]; width: number } {
   const runs: Run[] = [];
   let cursor = 0;
   for (const ch of text.toUpperCase()) {

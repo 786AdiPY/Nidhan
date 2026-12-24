@@ -443,3 +443,86 @@ html.no-theme-trans *, html.no-theme-trans *::before, html.no-theme-trans *::aft
   .tilt-stage { transform: none !important; }
   .magnetic { transition: none; }
 }
+
+/* ------------------------------------------------------------------
+   Pitch deck — a 1920×1080 stage scaled to fit, GPU backdrop behind it.
+------------------------------------------------------------------- */
+.pitch-root { animation: fade-in 0.5s var(--ease-out) both; }
+.pitch-stage {
+  position: absolute; left: 50%; top: 50%;
+  width: 1920px; height: 1080px;
+  transform-origin: center center;
+  font-family: var(--font-sans);
+}
+.pitch-slide { position: absolute; inset: 0; backface-visibility: hidden; }
+.pitch-slide[data-state="enter"] { animation: ps-in 0.82s var(--ease-out) both; }
+.pitch-slide[data-state="exit"] { animation: ps-out 0.62s var(--ease-in) both; pointer-events: none; }
+@keyframes ps-in {
+  from { opacity: 0; transform: translate3d(calc(var(--dir, 1) * 110px), 0, 0) scale(0.985); filter: blur(16px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes ps-out {
+  from { opacity: 1; transform: none; filter: blur(0); }
+  to { opacity: 0; transform: translate3d(calc(var(--dir, 1) * -110px), 0, 0) scale(1.012); filter: blur(12px); }
+}
+
+/* entry stagger + build steps */
+.ps-rise { animation: ps-rise 0.9s var(--ease-out) both; animation-delay: calc(140ms + var(--d, 0) * 90ms); }
+@keyframes ps-rise {
+  from { opacity: 0; transform: translate3d(0, 36px, 0); filter: blur(8px); }
+  to { opacity: 1; transform: none; filter: blur(0); }
+}
+.ps-build {
+  opacity: 0; transform: translate3d(0, 30px, 0); filter: blur(8px); pointer-events: none;
+  transition: opacity 0.7s var(--ease-out), transform 0.7s var(--ease-out), filter 0.7s var(--ease-out);
+}
+.ps-build[data-on="true"] { opacity: 1; transform: none; filter: blur(0); pointer-events: auto; }
+
+.ps-fault[data-fault="true"] {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 1px var(--color-accent), 0 0 70px -12px color-mix(in srgb, var(--color-accent) 60%, transparent);
+}
+.ps-flow { animation: ps-flow 1.4s linear infinite; }
+@keyframes ps-flow { to { stroke-dashoffset: -30; } }
+.ps-ping { animation: ps-ping 1.8s ease-out infinite; }
+@keyframes ps-ping {
+  0% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.55); }
+  100% { box-shadow: 0 0 0 26px rgba(251, 113, 133, 0); }
+}
+
+/* chrome */
+.pitch-chrome { transition: opacity 0.45s var(--ease-out); }
+.pitch-root[data-idle="true"] .pitch-chrome { opacity: 0; pointer-events: none; }
+.pitch-chrome-top {
+  position: absolute; inset: 0 0 auto 0; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; padding: 14px 20px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--color-canvas) 80%, transparent), transparent);
+}
+.pitch-chrome-bottom { position: absolute; inset: auto 0 0 0; z-index: 20; display: flex; justify-content: center; padding: 14px 20px 18px; }
+.pitch-edge {
+  position: absolute; top: 50%; z-index: 20; display: grid; place-items: center;
+  width: 48px; height: 48px; margin-top: -24px; border-radius: 999px; cursor: pointer;
+  color: var(--color-mute); border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-canvas) 72%, transparent);
+  transition: opacity 0.45s var(--ease-out), color 0.2s, border-color 0.2s;
+}
+.pitch-edge:hover { color: var(--color-strong); border-color: var(--color-accent); }
+.pitch-notes {
+  position: absolute; inset: auto 0 0 0; z-index: 30;
+  transform: translate3d(0, 100%, 0); transition: transform 0.45s var(--ease-out);
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  border-top: 1px solid var(--color-line-strong);
+}
+.pitch-notes[data-open="true"] { transform: none; }
+.pitch-thumb { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; pointer-events: none; }
+.pitch-fallback {
+  background:
+    radial-gradient(60% 50% at 88% 6%, var(--aurora-1), transparent 70%),
+    repeating-radial-gradient(circle at 18% 84%, transparent 0 54px, color-mix(in srgb, var(--color-accent) 9%, transparent) 54px 55px),
+    var(--color-canvas);
+}
+.pitch-root[data-reduced="true"] .pitch-slide,
+.pitch-root[data-reduced="true"] .ps-rise,
+.pitch-root[data-reduced="true"] .ps-flow,
+.pitch-root[data-reduced="true"] .ps-ping { animation: none !important; }
+.pitch-root[data-reduced="true"] .ps-build { transition: none; filter: none; transform: none; }
