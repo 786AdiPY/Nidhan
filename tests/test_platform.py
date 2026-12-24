@@ -1080,4 +1080,22 @@ def test_spa_deep_link_refresh_and_api_404() -> None:
     assert client.get("/api").status_code == 404
 
 
+def test_k8s_findings_without_timestamps_are_not_dated_now() -> None:
+    """Undated K8s input must stay undated, or the real config change looks like it followed the failure."""
+    from backend.k8s import analyze_kubernetes_cluster
 
+    bundle = {
+        "kubernetes": {
+            "pods": [{"name": "api-1", "status": "OOMKilled", "restarts": 4}],
+            "deployments": [
+                {"name": "api", "desired_replicas": 3, "ready_replicas": 1, "memory_limit": "256Mi", "previous_memory_limit": "512Mi"}
+            ],
+        }
+    }
+    findings = analyze_kubernetes_cluster(bundle).findings
+    assert findings
+    assert all(f.timestamp == "" for f in findings)
+
+    bundle["kubernetes"]["pods"][0]["timestamp"] = "2026-12-23T05:00:00Z"
+    dated = [f for f in analyze_kubernetes_cluster(bundle).findings if f.kind == "Pod"]
+    assert dated[0].timestamp == "2026-12-23T05:00:00Z"

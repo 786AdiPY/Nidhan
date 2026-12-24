@@ -1622,7 +1622,8 @@ class AgentOrchestrator:
             "ticket": "ALERT",
         }
         for ev in evidence:
-            if ev.source_type in {"lineage", "prior_incident"}:
+            # Undated evidence has no place on a chronology.
+            if ev.source_type in {"lineage", "prior_incident"} or not ev.timestamp:
                 continue
             ev_type = "SECURITY_FLAG" if ev.prompt_injection_detected else type_map.get(ev.source_type, "EXECUTION")
             events.append(

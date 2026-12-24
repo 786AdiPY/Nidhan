@@ -45,6 +45,9 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
             if edge not in edges:
                 edges.append(edge)
 
+    # A finding with no source time keeps timestamp="" (unknown). Never substitute "now":
+    # the Challenger would read a config change as happening after the failure it caused.
+
     # 1. ConfigMaps & manifest settings
     for cm in configmaps:
         if not isinstance(cm, dict):
@@ -67,7 +70,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                     issue_type="ConfigDrift",
                     summary=f"ConfigMap '{ns}/{name}' drift/misconfiguration detected: {drift}",
                     config_snippet=str(cm.get("data_diff") or cm.get("changed_keys") or ""),
-                    timestamp=str(cm.get("updated_at") or utc_now_iso()),
+                    timestamp=str(cm.get("updated_at") or ""),
                 )
             )
 
@@ -99,7 +102,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                     summary=f"Deployment '{ns}/{name}' degraded: ready_replicas={ready}/{desired}"
                     + (f" (memory_limit={mem_limit})" if mem_limit else ""),
                     config_snippet=f"image={dep.get('image', 'n/a')} old_mem={old_mem} new_mem={mem_limit}",
-                    timestamp=str(dep.get("updated_at") or utc_now_iso()),
+                    timestamp=str(dep.get("updated_at") or ""),
                 )
             )
         elif old_mem and mem_limit and str(old_mem) != str(mem_limit):
@@ -113,7 +116,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                     issue_type="ConfigDrift",
                     summary=f"Deployment '{ns}/{name}' memory_limit changed from {old_mem} to {mem_limit}",
                     config_snippet=f"memory_limit: {old_mem} -> {mem_limit}",
-                    timestamp=str(dep.get("updated_at") or utc_now_iso()),
+                    timestamp=str(dep.get("updated_at") or ""),
                 )
             )
         if probe_err:
@@ -126,7 +129,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                     severity="HIGH",
                     issue_type="ProbeFailure",
                     summary=f"Probe failure on '{ns}/{name}': {probe_err}",
-                    timestamp=str(dep.get("updated_at") or utc_now_iso()),
+                    timestamp=str(dep.get("updated_at") or ""),
                 )
             )
 
@@ -178,7 +181,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                         + (f" (mem {usage_mb}Mi/{limit_mb}Mi)" if usage_mb and limit_mb else "")
                     ),
                     config_snippet=term_raw or reason_raw or status,
-                    timestamp=str(pod.get("timestamp") or utc_now_iso()),
+                    timestamp=str(pod.get("timestamp") or ""),
                 )
             )
 
@@ -208,7 +211,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                         f"HPA '{ns}/{name}' pinned at max_replicas={cur_rep}/{max_rep}"
                         + (f" (CPU={cpu_pct:.0f}%)" if cpu_pct > 0 else " (at scaling ceiling)")
                     ),
-                    timestamp=str(hpa.get("timestamp") or utc_now_iso()),
+                    timestamp=str(hpa.get("timestamp") or ""),
                 )
             )
 
@@ -318,7 +321,7 @@ def analyze_kubernetes_cluster(bundle: dict[str, Any]) -> K8sTelemetryAnalysis:
                 severity="HIGH" if reason in {"OOMKilling", "FailedScheduling", "BackOff"} else "MEDIUM",
                 issue_type=reason,
                 summary=f"K8s Warning ({reason}) on {ns}/{res}: {msg}",
-                timestamp=str(ev.get("timestamp") or utc_now_iso()),
+                timestamp=str(ev.get("timestamp") or ""),
             )
         )
 

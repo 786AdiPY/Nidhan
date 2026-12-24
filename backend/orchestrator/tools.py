@@ -583,7 +583,7 @@ class ReadOnlyToolkit:
                 source_type=source_type,
                 source_ref=source_ref,
                 source_locator={"source_ref": source_ref},
-                timestamp=timestamp or utc_now_iso(),
+                timestamp=timestamp,
                 title=redacted_title,
                 content=redacted_content,
                 redacted_count=t_count + c_count,
@@ -611,7 +611,7 @@ class ReadOnlyToolkit:
                         _make_extra_ev(
                             source_type=src_type,
                             source_ref=f"k8s://{analysis.cluster_name}/{finding.namespace}/{finding.kind.lower()}/{finding.resource_name}",
-                            timestamp=finding.timestamp or analysis.analyzed_at,
+                            timestamp=finding.timestamp,
                             title=f"K8s {finding.kind} [{finding.issue_type}]: {finding.resource_name}",
                             raw_text=f"{finding.summary} {finding.config_snippet}".strip(),
                             component=finding.resource_name,
@@ -625,7 +625,7 @@ class ReadOnlyToolkit:
                     _make_extra_ev(
                         source_type="metrics",
                         source_ref=f"k8s://{analysis.cluster_name}/resource-metrics",
-                        timestamp=analysis.analyzed_at,
+                        timestamp="",
                         title=f"K8s Workload & Memory Saturation Metrics ({analysis.cluster_name})",
                         raw_text="; ".join(f"{f.resource_name}: {f.summary}" for f in pod_dep[:4]),
                         component=pod_dep[0].resource_name,
@@ -637,7 +637,7 @@ class ReadOnlyToolkit:
                     _make_extra_ev(
                         source_type="metadata",
                         source_ref=f"k8s://{analysis.cluster_name}/summary",
-                        timestamp=analysis.analyzed_at,
+                        timestamp="",
                         title=f"Kubernetes cluster '{analysis.cluster_name}' telemetry healthy",
                         raw_text=f"Namespaces={analysis.namespaces}, summary={analysis.resource_summary}",
                         component=analysis.cluster_name,
@@ -659,7 +659,7 @@ class ReadOnlyToolkit:
                         _make_extra_ev(
                             source_type="config",
                             source_ref=f"k8s://{analysis.cluster_name}/{finding.namespace}/{finding.kind.lower()}/{finding.resource_name}",
-                            timestamp=finding.timestamp or analysis.analyzed_at,
+                            timestamp=finding.timestamp,
                             title=f"K8s {finding.kind} [{finding.issue_type}]: {finding.resource_name}",
                             raw_text=f"{finding.summary} {finding.config_snippet}".strip(),
                             component=finding.resource_name,
@@ -675,7 +675,7 @@ class ReadOnlyToolkit:
                     _make_extra_ev(
                         source_type="lineage",
                         source_ref=f"k8s://{analysis.cluster_name}/topology",
-                        timestamp=analysis.analyzed_at,
+                        timestamp="",
                         title=f"K8s Topology Edges ({analysis.cluster_name})",
                         raw_text=f"Cluster dependency graph: {edge_desc}",
                         component=analysis.cluster_name,
