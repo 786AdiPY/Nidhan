@@ -30,6 +30,7 @@ from backend.security import (
     require_api_auth,
     verify_webhook_signature,
 )
+from backend.report_format import build_incident_report
 from backend.store import PlatformStore
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -369,6 +370,15 @@ def decide_incident(incident_id: str, req: DecisionRequest) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/incidents/{incident_id}/report")
+def incident_report(incident_id: str):
+    store.sync_from_disk()
+    inc = store.incidents.get(incident_id)
+    if not inc:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    return build_incident_report(inc)
 
 
 @app.get("/api/incidents/{incident_id}/approval-package")

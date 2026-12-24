@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import sys
 import time
 import uuid
@@ -25,6 +27,7 @@ from backend.models import (
 from backend.orchestrator.engine import AgentOrchestrator
 from backend.orchestrator.llm_client import get_llm_status
 from backend.playbooks.registry import PlaybookRegistry
+from backend.report_format import build_incident_report, render_text
 from backend.store import PlatformStore, SEED_HISTORICAL_INCIDENTS
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -281,6 +284,10 @@ def _format_markdown_package(inc: IncidentRecord) -> str:
     s = pkg.one_screen_summary
     lines = [
         f"# Approval Package — {inc.incident_id}: {inc.title}",
+        "",
+        "```text",
+        render_text(build_incident_report(inc)),
+        "```",
         "",
         f"**Gate Status:** `{pkg.human_gate_status}` | **Auto Execution Allowed:** `False (Human Gate Mandatory)`",
         f"**Severity:** `{s.get('severity')}` | **Failure Class:** {s.get('failure_class')} | **Confidence:** `{int(float(s.get('confidence', 0)) * 100)}%` (`{s.get('uncertainty_level')}`)",
@@ -1469,6 +1476,7 @@ def _build_result(inc: IncidentRecord, llm: dict[str, Any], *, lead_only: bool, 
             "engine_wall_clock_ms": m.wall_clock_ms if m else None,
             "cli_elapsed_s": round(elapsed_s, 2),
         },
+        "incident_report": build_incident_report(inc),
         "decisions": [d.model_dump() for d in inc.decisions],
         "reports": reports,
     }
@@ -1483,38 +1491,19 @@ def _print_result(r: dict[str, Any]) -> None:
         "failed": ("FAILED", "err"),
     }[r["outcome"]]
     th = Theme(sys.stdout)
-    H = lambda t: th.c(t, "accent bold")  # noqa: E731 - section heading
-    rc = r["root_cause"]
+    rep = r["incident_report"]
     _out(f"{th.c('INVESTIGATION', 'bold')} {th.c(label, tone + ' bold')}  {th.c('/', 'dim')}  {th.c(r['incident_id'], 'soft')}")
     _out("")
-    _out(H("WHAT HAPPENED"))
-    _out(_wrap(f"{r['what_happened']} (affected: {r['affected_component']}, severity {r['severity']})"))
-    _out("")
-    _out(H("ROOT-CAUSE FINDING"))
-    _out(_wrap(rc["finding"]))
-    if rc["confidence"] is not None:
-        conf = f"Confidence {int(rc['confidence'] * 100)}% ({rc['uncertainty_level']}), evidence coverage {int((rc['evidence_coverage'] or 0) * 100)}%"
-        _out(th.c(conf, "dim"))
-    _out("")
-    _out(H("WHY"))
-    if r["evidence"]:
-        for ev in r["evidence"][:6]:
-            line = _wrap(f"- {ev['evidence_id']} [{ev['source_type']}: {ev['source_ref']}]: {_clip(ev['title'], 120)}")
-            _out(line.replace(ev["evidence_id"], th.c(ev["evidence_id"], "cyan"), 1))
-        if len(r["evidence"]) > 6:
-            _out(f"- … {len(r['evidence']) - 6} more cited item(s) in the report")
-    else:
-        _out("- No evidence citations supported a finding.")
-    _out("")
-    _out(H("UNCERTAINTY"))
+    for line in render_text(rep, width=min(100, shutil.get_terminal_size((100, 20)).columns - 2)).split("\n")[2:]:
+        if line[:2] in {"1.", "2.", "3.", "4."}:
+            _out(th.c(line, "accent bold"))
+        else:
+            _out(re.sub(r"\bEV-\d+\b", lambda m: th.c(m.group(0), "cyan"), line))
     if r["uncertainty"]:
-        for u in r["uncertainty"][:6]:
-            _out(_wrap(f"- {_clip(u, 260)}"))
-    else:
-        _out("- None reported by the verifier.")
-    _out("")
-    _out(H("NEXT STEP"))
-    _out(_wrap(_clip(r["next_step"], 500)))
+        _out("")
+        _out(th.c("Verifier notes", "dim"))
+        for u in r["uncertainty"][:4]:
+            _out(th.c(_wrap(f"- {_clip(u, 220)}"), "dim"))
     _out("")
     _out(th.c("No production changes were made.", "ok"))
     if r["reports"].get("report"):
