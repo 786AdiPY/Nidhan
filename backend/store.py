@@ -18,6 +18,7 @@ from backend.models import (
     EvaluationResult,
     IncidentRecord,
     IncidentStatus,
+    PastDecision,
     PlatformConfig,
     Severity,
     utc_now_iso,
@@ -239,7 +240,7 @@ class PlatformStore:
             if extra_on_event is not None:
                 extra_on_event(ev)
 
-        return AgentOrchestrator(
+        orch = AgentOrchestrator(
             registry=self.registry,
             on_event=_on_event,
             on_audit=self._append_audit,
@@ -249,6 +250,35 @@ class PlatformStore:
             memory=getattr(self, "memory", None),
             discovery=getattr(self, "discovery", None),
         )
+        orch.decision_lookup = self.similar_decisions  # type: ignore[attr-defined]
+        return orch
+
+    def similar_decisions(self, incident: IncidentRecord, rca: Any, limit: int = 4) -> list[PastDecision]:
+        """What engineers decided on earlier incidents of the same failure class or root-cause component.
+        Context for the reviewer only: it is never treated as evidence about the current incident."""
+        cls = (getattr(rca, "failure_class_name", "") or "").strip().lower()
+        comp = (getattr(rca, "root_cause_component", "") or "").strip().lower()
+        with self._lock:
+            others = [i for i in self.incidents.values() if i.incident_id != incident.incident_id and i.decisions]
+        out: list[PastDecision] = []
+        for other in others:
+            orca = other.rca
+            if not orca:
+                continue
+            reasons = []
+            if cls and (orca.failure_class_name or "").strip().lower() == cls:
+                reasons.append(f"same failure class ({orca.failure_class_name})")
+            if comp and (orca.root_cause_component or "").strip().lower() == comp:
+                reasons.append(f"same root-cause component ({orca.root_cause_component})")
+            if not reasons:
+                continue
+            last = other.decisions[-1]
+            out.append(PastDecision(
+                incident_id=other.incident_id, title=other.title, decision=last.decision.value,
+                reviewer=last.reviewer, notes=(last.notes or "")[:240], decided_at=last.timestamp, match="; ".join(reasons),
+            ))
+        out.sort(key=lambda d: d.decided_at, reverse=True)
+        return out[:limit]
 
     def resume_incident(self, incident_id: str) -> IncidentRecord:
         """Resume an investigation cleanly from persisted checkpoint + memory without losing provenance."""

@@ -228,6 +228,120 @@ class RemediationRecommendation(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+Level3 = Literal["LOW", "MEDIUM", "HIGH"]
+
+
+class ProposedChange(BaseModel):
+    title: str
+    fix_type: Literal["code_change", "config_change", "infrastructure", "permission", "data_correction", "wait", "escalate"]
+    target_system: str = ""
+    target_resource: str = ""
+    description: str
+    proposed_diff: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class ImpactedComponent(BaseModel):
+    component: str
+    relationship: Literal["downstream", "upstream", "same_system", "unknown"] = "downstream"
+    effect: str = ""
+    source: Literal["dependency_graph", "analysis"] = "dependency_graph"  # analysis = named by the model, not found in the graph
+
+
+class RiskItem(BaseModel):
+    risk: str
+    likelihood: Level3 = "MEDIUM"
+    severity: Level3 = "MEDIUM"
+    mitigation: str = ""
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class ValidationStrategy(BaseModel):
+    pre_checks: list[str] = Field(default_factory=list)
+    staging_tests: list[str] = Field(default_factory=list)
+    expected_results: list[str] = Field(default_factory=list)
+    success_criteria: list[str] = Field(default_factory=list)
+
+
+class RollbackStrategy(BaseModel):
+    steps: list[str] = Field(default_factory=list)
+    prerequisites: list[str] = Field(default_factory=list)
+    trigger_conditions: list[str] = Field(default_factory=list)
+    verification: list[str] = Field(default_factory=list)
+
+
+class ReviewObjection(BaseModel):
+    concern: str
+    severity: Level3 = "MEDIUM"
+    evidence_ids: list[str] = Field(default_factory=list)
+    condition: str = ""  # what must be true before approving, if this concern can be resolved
+
+
+class CounterfactualCheck(BaseModel):
+    """Would the suspected cause plausibly produce this incident? Computed from timestamps, the dependency graph and conflicting evidence."""
+
+    suspected_cause: str = ""
+    cause_precedes_symptom: Optional[bool] = None
+    on_dependency_path: Optional[bool] = None
+    contradicting_evidence: int = 0
+    assessment: Literal["PLAUSIBLE", "WEAK", "UNSUPPORTED", "NOT_ASSESSED"] = "NOT_ASSESSED"
+    notes: list[str] = Field(default_factory=list)
+
+
+class IndependentReview(BaseModel):
+    reviewer: str = "RemediationChallenger"
+    verdict: Literal["SUPPORTED", "SUPPORTED_WITH_CONDITIONS", "NOT_RECOMMENDED", "NOT_REVIEWED"] = "NOT_REVIEWED"
+    reasoning: str = ""
+    objections: list[ReviewObjection] = Field(default_factory=list)
+    required_conditions: list[str] = Field(default_factory=list)
+    counterfactual: CounterfactualCheck = Field(default_factory=CounterfactualCheck)
+
+
+class PastDecision(BaseModel):
+    incident_id: str
+    title: str
+    decision: str
+    reviewer: str = ""
+    notes: str = ""
+    decided_at: str = ""
+    match: str = ""  # why it is considered similar
+
+
+class FinalRecommendation(BaseModel):
+    action: Literal["APPROVE", "APPROVE_WITH_CONDITIONS", "INVESTIGATE_FURTHER", "DO_NOT_APPLY"]
+    summary: str
+    conditions: list[str] = Field(default_factory=list)
+    rationale: list[str] = Field(default_factory=list)
+    confidence_pct: int = 0
+
+
+class ResolutionStageRecord(BaseModel):
+    stage: str
+    agent: str
+    llm_used: bool = False
+    ok: bool = True
+    note: str = ""
+
+
+class ResolutionPlan(BaseModel):
+    """Level 02 output: a reviewed, risk-assessed fix proposal. It is advice only; nothing here is ever executed."""
+
+    plan_version: str = "1.0.0"
+    status: Literal["PROPOSED_NOT_APPLIED"] = "PROPOSED_NOT_APPLIED"
+    applied: Literal[False] = False
+    generated_at: str = ""
+    proposed_change: ProposedChange
+    impact_summary: str = ""
+    impacted_components: list[ImpactedComponent] = Field(default_factory=list)
+    risks: list[RiskItem] = Field(default_factory=list)
+    validation: ValidationStrategy = Field(default_factory=ValidationStrategy)
+    rollback: RollbackStrategy = Field(default_factory=RollbackStrategy)
+    review: IndependentReview = Field(default_factory=IndependentReview)
+    recommendation: FinalRecommendation
+    past_decisions: list[PastDecision] = Field(default_factory=list)
+    stages: list[ResolutionStageRecord] = Field(default_factory=list)
+
+
 class GuardrailReport(BaseModel):
     read_only_enforced: bool = True
     write_attempts_blocked: int = 0
@@ -285,7 +399,7 @@ class ApprovalDecisionRecord(BaseModel):
 
 
 class ApprovalPackage(BaseModel):
-    package_version: str = "1.0.0"
+    package_version: str = "2.0.0"
     incident_id: str
     generated_at: str
     human_gate_status: Literal["PENDING_APPROVAL", "APPROVED", "REJECTED", "NEEDS_MORE_INFO", "FALSE_ALARM"] = "PENDING_APPROVAL"
@@ -294,6 +408,7 @@ class ApprovalPackage(BaseModel):
     detection_summary: dict[str, Any]
     rca: RootCauseAnalysis
     remediation: RemediationRecommendation
+    resolution: Optional[ResolutionPlan] = None
     evidence_citations: list[EvidenceItem]
     hypotheses_summary: list[Hypothesis]
     timeline: list[TimelineEvent]
@@ -352,6 +467,7 @@ class IncidentRecord(BaseModel):
     timeline: list[TimelineEvent] = Field(default_factory=list)
     rca: Optional[RootCauseAnalysis] = None
     remediation: Optional[RemediationRecommendation] = None
+    resolution: Optional[ResolutionPlan] = None
     approval_package: Optional[ApprovalPackage] = None
     guardrails: GuardrailReport = Field(default_factory=GuardrailReport)
     metrics: Optional[RunMetrics] = None

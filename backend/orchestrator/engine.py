@@ -52,6 +52,8 @@ from backend.orchestrator.llm_client import (
     pop_llm_call_log,
 )
 from backend.orchestrator.planner import InvestigationPlanner
+from backend.orchestrator.resolution import design_resolution
+from backend.orchestrator.llm_client import call_llm_json_detailed
 from backend.orchestrator.tools import ReadOnlyToolkit
 from backend.playbooks.registry import PlaybookRegistry
 
@@ -1422,6 +1424,52 @@ class AgentOrchestrator:
         )
 
         # ------------------------------------------------------------------
+        # 7b. RESOLUTION DESIGN (Level 2): impact, risk, validation, rollback, independent review.
+        # Strictly read-only: it designs and challenges the change, it never applies it.
+        # ------------------------------------------------------------------
+        if not incident.is_false_alarm:
+            def resolution_llm(stage: str, system_prompt: str, context: dict[str, Any]) -> Optional[dict[str, Any]]:
+                nonlocal llm_calls_made
+                if not (llm_stat["key_configured"] and config.engine_mode in LLM_MODES):
+                    return None
+                res, pt, ct, _attempts, meas = call_llm_json_detailed(config, system_prompt, context)
+                record_llm_timing(stage)
+                if isinstance(res, dict):
+                    llm_calls_made += 1
+                    add_llm_usage(pt, ct, meas)
+                    return res
+                return None
+
+            def resolution_emit(agent: str, phase: str, event_type: str, message: str, details: Optional[dict[str, Any]]) -> None:
+                self._emit_event(incident, agent=agent, phase=phase, event_type=event_type, message=message, details=details or {})  # type: ignore[arg-type]
+
+            lookup = getattr(self, "decision_lookup", None)
+            try:
+                past = lookup(incident, rca) if callable(lookup) else []
+            except Exception:
+                past = []
+            incident.resolution = design_resolution(
+                incident=incident, rca=rca, remediation=remediation, deps=deps,
+                call_llm=resolution_llm, emit=resolution_emit, past_decisions=past,
+            )
+            res_plan = incident.resolution
+            # keep the flat remediation view in step with the designed plan
+            if res_plan.risks:
+                remediation.risks = [f"{r.severity}: {r.risk}" for r in res_plan.risks][:6]
+            if res_plan.validation.pre_checks or res_plan.validation.staging_tests:
+                remediation.validation_steps = (res_plan.validation.pre_checks + res_plan.validation.staging_tests)[:6]
+            if res_plan.rollback.steps:
+                remediation.rollback_considerations = res_plan.rollback.steps[:6]
+            if res_plan.impacted_components:
+                remediation.impacted_components = [c.component for c in res_plan.impacted_components][:8]
+            self._emit_audit(
+                incident.incident_id, actor="ResolutionDesign", category="AGENT_EXECUTION",
+                action=f"Final recommendation: {res_plan.recommendation.action} (review: {res_plan.review.verdict}, applied=False)",
+                tokens_used=0,
+                details={"stages": [st.model_dump() for st in res_plan.stages]},
+            )
+
+        # ------------------------------------------------------------------
         # 8. APPROVAL AGENT & MANDATORY HUMAN GATE
         # ------------------------------------------------------------------
         wall_clock_ms = round((time.perf_counter() - started_perf) * 1000, 2)
@@ -1536,6 +1584,7 @@ class AgentOrchestrator:
                 "why_it_broke": rca.root_cause_description,
                 "what_to_change": remediation.minimal_change_description,
                 "change_applied": False,
+                "recommendation": (incident.resolution.recommendation.action if incident.resolution else None),
                 "confidence": round(rca.confidence, 2),
                 "uncertainty_level": rca.uncertainty_level,
                 "missing_evidence": rca.missing_evidence,
@@ -1558,6 +1607,7 @@ class AgentOrchestrator:
             },
             rca=rca,
             remediation=remediation,
+            resolution=incident.resolution,
             evidence_citations=incident.evidence_ledger,
             hypotheses_summary=incident.hypotheses,
             timeline=incident.timeline,
