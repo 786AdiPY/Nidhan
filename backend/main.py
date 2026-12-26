@@ -481,8 +481,43 @@ def export_approval_package(
         pkg.remediation.proposed_diff,
         "```",
         "",
-        "## Evidence Citations",
     ]
+    res = pkg.resolution
+    if res:
+        def bullets(items: list[str]) -> list[str]:
+            return [f"- {x}" for x in items] or ["- none recorded"]
+
+        rec = res.recommendation
+        md_lines += [
+            "## Agent Recommendation (NOT APPLIED)",
+            f"**{rec.action.replace('_', ' ').title()}** at {rec.confidence_pct}% confidence in this change. Independent review: {res.review.verdict.replace('_', ' ').lower()}.",
+            rec.summary,
+            *(["", "Conditions before anyone applies this:", *[f"{i}. {c}" for i, c in enumerate(rec.conditions, 1)]] if rec.conditions else []),
+            "",
+            "## Impact Assessment",
+            res.impact_summary or "",
+            *[f"- `{c.component}` ({c.relationship}): {c.effect}" for c in res.impacted_components],
+            "",
+            "## Risk Assessment",
+            *[f"- **{r.risk}** (likelihood {r.likelihood}, severity {r.severity}). Mitigation: {r.mitigation}" for r in res.risks],
+            "",
+            "## Validation Strategy",
+            "Pre-checks:", *bullets(res.validation.pre_checks),
+            "Staging tests:", *bullets(res.validation.staging_tests),
+            "Expected results:", *bullets(res.validation.expected_results),
+            "Success criteria:", *bullets(res.validation.success_criteria),
+            "",
+            "## Rollback Strategy",
+            "Steps:", *bullets(res.rollback.steps),
+            "Prerequisites:", *bullets(res.rollback.prerequisites),
+            "Roll back if:", *bullets(res.rollback.trigger_conditions),
+            "",
+            "## Independent Review",
+            res.review.reasoning or "",
+            *[f"- Objection ({o.severity}): {o.concern}" for o in res.review.objections],
+            "",
+        ]
+    md_lines += ["## Evidence Citations"]
     for ev in pkg.evidence_citations:
         flag = " [PROMPT INJECTION QUARANTINED]" if ev.prompt_injection_detected else ""
         md_lines.append(f"- **{ev.evidence_id}** (`{ev.source_type}` / `{ev.source_ref}` @ {ev.timestamp}){flag}: {ev.content}")

@@ -226,8 +226,9 @@ def render_report_pdf(inc: IncidentRecord) -> bytes:
             block += [P("PROPOSED PATCH", lab), box]
         story += [KeepTogether(block)]
         rows = [["Area", "Detail"]]
-        for label, key in (("Data reload", "data_reload"), ("Risk", "risks"), ("Validation", "validation"), ("Rollback", "rollback")):
-            if rem[key]:
+        for label, key in (("Recommendation", "recommendation"), ("Impact", "impact"), ("Data reload", "data_reload"), ("Risk", "risks"),
+                           ("Validation", "validation"), ("Rollback", "rollback"), ("Review", "review")):
+            if rem.get(key):
                 rows.append([label, " \u2022 ".join(rem[key])])
         if len(rows) > 1:
             story += [Spacer(1, 6), table(rows, [CW * 0.2, CW * 0.8])]

@@ -144,6 +144,21 @@ def _chain(inc: IncidentRecord) -> tuple[list[str], list[str]]:
     return chain, [c for c in affected if c and c != "unknown"]
 
 
+def _resolution_view(inc: IncidentRecord) -> dict[str, Any]:
+    """The Level 02 plan, flattened for the report. Empty when the run produced none."""
+    res = inc.resolution
+    if res is None:
+        return {"impact": [], "recommendation": [], "review": []}
+    rec = res.recommendation
+    head = f"{rec.action.replace('_', ' ').capitalize()} ({rec.confidence_pct}% confidence in this change): {rec.summary}"
+    return {
+        "impact": [_clip(f"{c.component} ({c.relationship}): {c.effect}" if c.effect else f"{c.component} ({c.relationship})", 160) for c in res.impacted_components][:4],
+        "recommendation": [_clip(head, 260), *[_clip(c, 160) for c in rec.conditions][:3]],
+        "review": [_clip(f"Independent review: {res.review.verdict.replace('_', ' ').lower()}. {res.review.reasoning}", 260),
+                   *[_clip(f"{o.severity}: {o.concern}", 160) for o in res.review.objections][:2]],
+    }
+
+
 def _remediation(inc: IncidentRecord, domain: str) -> dict[str, Any] | None:
     r = inc.remediation
     if r is None:
@@ -165,6 +180,7 @@ def _remediation(inc: IncidentRecord, domain: str) -> dict[str, Any] | None:
         "rollback": [_clip(x, 160) for x in r.rollback_considerations][:2],
         "approval_status": str(gate),
         "applied": False,
+        **_resolution_view(inc),
     }
 
 
