@@ -64,12 +64,14 @@ export function InvestigationReport({
   onNew,
   onWatchLive,
   onBack,
+  onOpenResolution,
 }: {
   incident: IncidentRecord | null;
   submission: SubmissionPayload | null;
   onNew: () => void;
   onWatchLive: (id: string) => void;
   onBack: () => void;
+  onOpenResolution?: (id: string) => void;
 }) {
   const [showTrace, setShowTrace] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -501,6 +503,25 @@ export function InvestigationReport({
           <p className="text-sm text-mute-2">No confidence assessment — the run did not complete a diagnosis.</p>
         )}
       </Section>
+
+      {/* Handoff: the diagnosis is done, the fix proposal lives on the Resolution page */}
+      {incident.resolution && onOpenResolution && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-inset p-5">
+          <div className="space-y-1">
+            <div className="font-mono text-xs font-semibold uppercase text-mute-2">Next: resolution design</div>
+            <p className="text-sm text-ink-2">
+              A fix has been proposed and reviewed independently: <strong>{incident.resolution.recommendation.action.replaceAll("_", " ").toLowerCase()}</strong>. Nothing is applied until a person approves it.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenResolution(incident.incident_id)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] cursor-pointer"
+          >
+            Review the proposed fix <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Run metrics + trace */}
       <Section n="•" title="Run record">

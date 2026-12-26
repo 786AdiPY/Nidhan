@@ -9,9 +9,11 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
   ScrollText,
   Settings,
   Sun,
+  Wrench,
   X,
 } from "lucide-react";
 import { PixelText } from "./PixelText";
@@ -26,6 +28,7 @@ export type OpsPageId =
   | "inbox"
   | "investigation"
   | "remediation"
+  | "resolution"
   | "approval"
   | "history"
   | "connectors"
@@ -45,6 +48,8 @@ const NAV_GROUPS: Array<{
     items: [
       { id: "investigation", label: "New Investigation", icon: <Activity className="w-4 h-4" /> },
       { id: "report", label: "Reports", icon: <FileText className="w-4 h-4" />, badgeKey: "inbox" },
+      { id: "resolution", label: "Resolution", icon: <Wrench className="w-4 h-4" /> },
+      { id: "approval", label: "Approvals", icon: <ShieldCheck className="w-4 h-4" /> },
     ],
   },
   {

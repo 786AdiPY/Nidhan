@@ -44,6 +44,10 @@ const AGENT_LABELS: Record<string, string> = {
   VerifierAgent: "Verifier",
   RCAAgent: "RCA Synthesizer",
   RemediationAgent: "Remediation",
+  ImpactRiskAnalyzer: "Impact & Risk",
+  ValidationPlanner: "Validation Plan",
+  RollbackPlanner: "Rollback Plan",
+  RemediationChallenger: "Independent Review",
   ApprovalAgent: "Approval Gate",
 };
 
@@ -55,7 +59,11 @@ const AGENT_POSITIONS: Record<string, { x: number; y: number }> = {
   VerifierAgent: { x: 490, y: 220 },
   RCAAgent: { x: 750, y: 120 },
   RemediationAgent: { x: 990, y: 60 },
-  ApprovalAgent: { x: 990, y: 185 },
+  ImpactRiskAnalyzer: { x: 1230, y: 0 },
+  ValidationPlanner: { x: 1230, y: 85 },
+  RollbackPlanner: { x: 1230, y: 170 },
+  RemediationChallenger: { x: 1230, y: 255 },
+  ApprovalAgent: { x: 1470, y: 120 },
 };
 
 const AGENT_EDGES: Array<[string, string, string?]> = [
@@ -68,7 +76,11 @@ const AGENT_EDGES: Array<[string, string, string?]> = [
   ["VerifierAgent", "RCAAgent"],
   ["RCAAgent", "RemediationAgent"],
   ["RCAAgent", "ApprovalAgent"],
-  ["RemediationAgent", "ApprovalAgent"],
+  ["RemediationAgent", "ImpactRiskAnalyzer"],
+  ["ImpactRiskAnalyzer", "ValidationPlanner"],
+  ["ValidationPlanner", "RollbackPlanner"],
+  ["RollbackPlanner", "RemediationChallenger"],
+  ["RemediationChallenger", "ApprovalAgent"],
 ];
 
 const AGENT_ORDER = [
@@ -79,6 +91,10 @@ const AGENT_ORDER = [
   "VerifierAgent",
   "RCAAgent",
   "RemediationAgent",
+  "ImpactRiskAnalyzer",
+  "ValidationPlanner",
+  "RollbackPlanner",
+  "RemediationChallenger",
   "ApprovalAgent",
 ];
 

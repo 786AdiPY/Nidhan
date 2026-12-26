@@ -17,12 +17,20 @@ import {
 import type { ApprovalDecisionType, IncidentRecord } from "../types";
 import { triggerDownload } from "../api";
 import { EvidencePill, SeverityBadge, StatusBadge } from "../components/EvidenceBadge";
+import { IncidentPicker } from "../components/IncidentPicker";
+import { ACTION_LABEL } from "./Resolution";
 
 export function ApprovalCentre({
   incident,
+  incidents,
+  onSelect,
+  onOpenResolution,
   onDecision,
 }: {
   incident: IncidentRecord | null;
+  incidents: IncidentRecord[];
+  onSelect: (id: string) => void;
+  onOpenResolution: (id: string) => void;
   onDecision: (id: string, decision: ApprovalDecisionType, reviewer: string, notes: string) => Promise<void>;
 }) {
   const [viewMode, setViewMode] = useState<"human" | "json">("human");
@@ -33,16 +41,25 @@ export function ApprovalCentre({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [copiedJson, setCopiedJson] = useState(false);
 
+  const eligible = incidents.filter((i) => i.approval_package);
+  const picker = <IncidentPicker incidents={eligible} value={incident?.incident_id ?? ""} onChange={onSelect} />;
+
   if (!incident || !incident.approval_package) {
     return (
-      <div className="p-10 text-center text-sm text-mute-2 rounded-xl panel-surface">
-        Approval Package will appear once ApprovalAgent completes packaging and halts at the human gate.
+      <div className="space-y-4">
+        {picker}
+        <div className="p-10 text-center text-sm text-mute-2 rounded-xl panel-surface">
+          No approval package yet. One appears when an investigation finishes and stops at the human gate.
+        </div>
       </div>
     );
   }
 
   const pkg = incident.approval_package;
   const s = pkg.one_screen_summary;
+  const plan = pkg.resolution ?? incident.resolution ?? null;
+  const rec = plan?.recommendation ?? null;
+  const decided = incident.decisions.length > 0;
   const evidenceMap = Object.fromEntries(incident.evidence_ledger.map((e) => [e.evidence_id, e]));
 
   const handleDecision = async (decision: ApprovalDecisionType) => {
@@ -75,6 +92,15 @@ export function ApprovalCentre({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {picker}
+        {plan && (
+          <button type="button" onClick={() => onOpenResolution(incident.incident_id)} className="cursor-pointer rounded-lg border border-line-strong bg-inset px-3.5 py-2 text-xs font-medium text-ink hover:bg-hover">
+            Open full resolution design
+          </button>
+        )}
+      </div>
+
       {/* Header + Export Controls */}
       <div className="p-6 rounded-xl panel-surface flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-2">
@@ -85,6 +111,9 @@ export function ApprovalCentre({
             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-inset border border-line text-mute font-mono text-xs font-medium">
               <Lock className="w-3 h-3" />
               AUTO-EXECUTION DISABLED
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-ink text-canvas font-mono text-xs font-bold">
+              NOT APPLIED
             </span>
           </div>
           <h1 className="text-xl font-bold text-ink tracking-tight">Human Approval Centre</h1>
@@ -193,6 +222,29 @@ export function ApprovalCentre({
             </div>
           </div>
 
+          {rec && plan && (
+            <div className="p-4 rounded-xl bg-inset border border-line space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-xs font-bold uppercase text-ink-2">Agent recommendation</span>
+                <span className="font-mono text-xs font-bold text-ink">
+                  {ACTION_LABEL[rec.action]} · {rec.confidence_pct}% · independent review: {plan.review.verdict.replaceAll("_", " ").toLowerCase()}
+                </span>
+              </div>
+              <p className="text-[13px] text-ink-2 leading-relaxed">{rec.summary}</p>
+              {rec.conditions.length > 0 && (
+                <ul className="space-y-1 text-[13px] text-ink-2">
+                  {rec.conditions.map((c, i) => <li key={i}>{i + 1}. {c}</li>)}
+                </ul>
+              )}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+                <div className="p-3 rounded-xl panel-inset text-ink flex items-center justify-between"><span>Impacted</span><strong>{plan.impacted_components.length}</strong></div>
+                <div className="p-3 rounded-xl panel-inset text-ink flex items-center justify-between"><span>Risks</span><strong>{plan.risks.length}</strong></div>
+                <div className="p-3 rounded-xl panel-inset text-ink flex items-center justify-between"><span>Objections</span><strong>{plan.review.objections.length}</strong></div>
+                <div className="p-3 rounded-xl panel-inset text-ink flex items-center justify-between"><span>Rollback steps</span><strong>{plan.rollback.steps.length}</strong></div>
+              </div>
+            </div>
+          )}
+
           {/* Pre-Flight Guardrail Checklist */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 text-xs font-mono">
             <div className="p-3.5 rounded-xl bg-inset border border-line text-ink-2 flex items-center justify-between">
@@ -283,6 +335,12 @@ export function ApprovalCentre({
           </div>
         )}
 
+        {rec && (rec.action === "DO_NOT_APPLY" || rec.action === "INVESTIGATE_FURTHER") && (
+          <div className="p-3.5 rounded-xl bg-inset border border-line text-[13px] text-ink-2">
+            The agents recommend <strong>{ACTION_LABEL[rec.action].toLowerCase()}</strong>. You can still decide otherwise; your decision and notes are recorded either way.
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-[13px]">
           <div>
             <label className="block text-mute font-medium mb-1.5">Reviewer Identity</label>
@@ -311,7 +369,7 @@ export function ApprovalCentre({
             className="px-4 py-2.5 rounded-xl bg-ink hover:bg-ink-hover text-canvas font-semibold text-[13px] flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
           >
             <CheckCircle2 className="w-4 h-4" />
-            Approve Package (No Auto-Apply)
+            Approve (nothing is applied)
           </button>
           <button
             type="button"
@@ -320,7 +378,7 @@ export function ApprovalCentre({
             className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-hover border border-line-strong text-ink font-semibold text-[13px] flex items-center gap-2 cursor-pointer transition-colors"
           >
             <RefreshCcw className="w-4 h-4 text-mute-2" />
-            Request Further Investigation
+            Request further investigation
           </button>
           <button
             type="button"
@@ -329,13 +387,13 @@ export function ApprovalCentre({
             className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-hover border border-line-strong text-rose-400 font-semibold text-[13px] flex items-center gap-2 cursor-pointer transition-colors"
           >
             <XCircle className="w-4 h-4" />
-            Reject Diagnosis
+            Reject
           </button>
         </div>
 
         {incident.decisions.length > 0 && (
           <div className="pt-4 border-t border-line space-y-2.5">
-            <div className="text-xs font-mono font-semibold uppercase text-mute-2">Decision Audit History</div>
+            <div className="text-xs font-mono font-semibold uppercase text-mute-2">Decision history ({decided ? incident.decisions.length : 0})</div>
             {incident.decisions.map((d) => (
               <div
                 key={d.decision_id}

@@ -170,6 +170,114 @@ export interface RemediationRecommendation {
   evidence_ids: string[];
 }
 
+export type Level3 = "LOW" | "MEDIUM" | "HIGH";
+
+export interface ProposedChange {
+  fix_type: RemediationRecommendation["fix_type"];
+  title: string;
+  target_system: string;
+  target_resource: string;
+  description: string;
+  proposed_diff: string;
+  evidence_ids: string[];
+}
+
+export interface ImpactedComponent {
+  component: string;
+  relationship: "downstream" | "upstream" | "same_system" | "unknown";
+  effect: string;
+  source: "dependency_graph" | "analysis";
+}
+
+export interface RiskItem {
+  risk: string;
+  likelihood: Level3;
+  severity: Level3;
+  mitigation: string;
+  evidence_ids: string[];
+}
+
+export interface ValidationStrategy {
+  pre_checks: string[];
+  staging_tests: string[];
+  expected_results: string[];
+  success_criteria: string[];
+}
+
+export interface RollbackStrategy {
+  steps: string[];
+  prerequisites: string[];
+  trigger_conditions: string[];
+  verification: string[];
+}
+
+export interface ReviewObjection {
+  concern: string;
+  severity: Level3;
+  evidence_ids: string[];
+  condition: string;
+}
+
+export interface CounterfactualCheck {
+  suspected_cause: string;
+  cause_precedes_symptom: boolean | null;
+  on_dependency_path: boolean | null;
+  contradicting_evidence: number;
+  assessment: "PLAUSIBLE" | "WEAK" | "UNSUPPORTED" | "NOT_ASSESSED";
+  notes: string;
+}
+
+export interface IndependentReview {
+  verdict: "SUPPORTED" | "SUPPORTED_WITH_CONDITIONS" | "NOT_RECOMMENDED" | "NOT_REVIEWED";
+  reasoning: string;
+  objections: ReviewObjection[];
+  required_conditions: string[];
+  counterfactual: CounterfactualCheck | null;
+}
+
+export interface PastDecision {
+  incident_id: string;
+  title: string;
+  decision: string;
+  reviewer: string;
+  notes: string;
+  decided_at: string;
+  match: string;
+}
+
+export interface FinalRecommendation {
+  action: "APPROVE" | "APPROVE_WITH_CONDITIONS" | "INVESTIGATE_FURTHER" | "DO_NOT_APPLY";
+  summary: string;
+  conditions: string[];
+  rationale: string;
+  confidence_pct: number;
+}
+
+export interface ResolutionStageRecord {
+  stage: string;
+  agent: string;
+  llm_used: boolean;
+  ok: boolean;
+  note: string;
+}
+
+export interface ResolutionPlan {
+  plan_version: string;
+  status: "PROPOSED_NOT_APPLIED";
+  applied: false;
+  generated_at: string;
+  proposed_change: ProposedChange;
+  impact_summary: string;
+  impacted_components: ImpactedComponent[];
+  risks: RiskItem[];
+  validation: ValidationStrategy;
+  rollback: RollbackStrategy;
+  review: IndependentReview;
+  recommendation: FinalRecommendation;
+  past_decisions: PastDecision[];
+  stages: ResolutionStageRecord[];
+}
+
 export interface GuardrailReport {
   read_only_enforced: boolean;
   write_attempts_blocked: number;
@@ -234,6 +342,7 @@ export interface ApprovalPackage {
   detection_summary: Record<string, unknown>;
   rca: RootCauseAnalysis;
   remediation: RemediationRecommendation;
+  resolution?: ResolutionPlan | null;
   evidence_citations: EvidenceItem[];
   hypotheses_summary: Hypothesis[];
   timeline: TimelineEvent[];
@@ -289,6 +398,7 @@ export interface IncidentRecord {
   timeline: TimelineEvent[];
   rca?: RootCauseAnalysis | null;
   remediation?: RemediationRecommendation | null;
+  resolution?: ResolutionPlan | null;
   approval_package?: ApprovalPackage | null;
   guardrails: GuardrailReport;
   metrics?: RunMetrics | null;

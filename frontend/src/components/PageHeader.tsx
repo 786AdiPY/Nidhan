@@ -12,6 +12,7 @@ export const PAGE_INDEX: Record<string, string> = {
   overview: "06",
   inbox: "07",
   remediation: "08",
+  resolution: "08",
   approval: "09",
   connectors: "10",
   testing: "11",

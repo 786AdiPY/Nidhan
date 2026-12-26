@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { api, apiUrl } from "./api";
 import type {
+  ApprovalDecisionType,
   AuditEntry,
   ConnectorConfig,
   DashboardSummary,
@@ -28,6 +29,8 @@ const pageLoaders = {
   connectors: () => import("./pages/Connectors").then((m) => ({ default: m.Connectors })),
   investigation: () => import("./pages/NewInvestigation").then((m) => ({ default: m.NewInvestigation })),
   report: () => import("./pages/InvestigationReport").then((m) => ({ default: m.InvestigationReport })),
+  resolution: () => import("./pages/Resolution").then((m) => ({ default: m.Resolution })),
+  approval: () => import("./pages/ApprovalCentre").then((m) => ({ default: m.ApprovalCentre })),
   history: () => import("./pages/IncidentHistory").then((m) => ({ default: m.IncidentHistory })),
   audit: () => import("./pages/AuditLog").then((m) => ({ default: m.AuditLog })),
   configure: () => import("./pages/Configure").then((m) => ({ default: m.Configure })),
@@ -37,23 +40,26 @@ const OpsOverview = lazy(pageLoaders.overview);
 const Connectors = lazy(pageLoaders.connectors);
 const NewInvestigation = lazy(pageLoaders.investigation);
 const InvestigationReport = lazy(pageLoaders.report);
+const Resolution = lazy(pageLoaders.resolution);
+const ApprovalCentre = lazy(pageLoaders.approval);
 const IncidentHistory = lazy(pageLoaders.history);
 const AuditLog = lazy(pageLoaders.audit);
 const Configure = lazy(pageLoaders.configure);
 
-/** Level 01 ships three investigation pages. Links to retired console pages land on the nearest equivalent. */
+/** Retired console pages land on the nearest equivalent. */
 const PAGE_REDIRECT: Partial<Record<OpsPageId, OpsPageId>> = {
   inbox: "report",
   history: "report",
-  remediation: "report",
-  approval: "report",
+  remediation: "resolution",
 };
 
 function resolvePage(p: OpsPageId): OpsPageId {
   return PAGE_REDIRECT[p] ?? p;
 }
 
-const APP_PAGES: OpsPageId[] = ["overview", "investigation", "report", "connectors", "audit", "configure"];
+const APP_PAGES: OpsPageId[] = ["overview", "investigation", "report", "resolution", "approval", "connectors", "audit", "configure"];
+/** Pages that act on one investigation carry its id in the URL: /app/<page>/<incident>. */
+const INCIDENT_PAGES: OpsPageId[] = ["report", "resolution", "approval"];
 
 interface Route {
   mode: ExperienceMode;
@@ -70,14 +76,14 @@ function parseRoute(pathname: string): Route {
   return {
     mode: "agent_ops",
     page: APP_PAGES.includes(page) ? page : "overview",
-    reportId: page === "report" ? parts[2] ?? "" : "",
+    reportId: INCIDENT_PAGES.includes(page) ? parts[2] ?? "" : "",
     pitch: false,
   };
 }
 
 function buildPath(mode: ExperienceMode, page: OpsPageId, reportId: string, pitch = false): string {
   if (mode === "product_overview") return pitch ? "/pitch" : "/";
-  return `/app/${page}${page === "report" && reportId ? `/${encodeURIComponent(reportId)}` : ""}`;
+  return `/app/${page}${INCIDENT_PAGES.includes(page) && reportId ? `/${encodeURIComponent(reportId)}` : ""}`;
 }
 
 const INITIAL_ROUTE = parseRoute(typeof window === "undefined" ? "/" : window.location.pathname);
@@ -421,7 +427,25 @@ export function App() {
 
   const selectIncidentAndGo = (id: string, _page: OpsPageId) => openReport(id);
 
+  const openIncidentPage = (page: OpsPageId, id: string) => {
+    setActiveIncidentId(id);
+    startNav(() => {
+      setReportId(id);
+      setMode("agent_ops");
+      setOpsPage(page);
+    });
+  };
+  const handleDecision = async (id: string, decision: ApprovalDecisionType, reviewer: string, notes: string) => {
+    await api.submitDecision(id, decision, reviewer, notes);
+    await refreshAll();
+  };
+
   const reportIncident = incidents.find((i) => i.incident_id === reportId) ?? null;
+  // Resolution and Approvals default to the newest investigation that has something to show.
+  const withResolution = incidents.filter((i) => i.resolution);
+  const withPackage = incidents.filter((i) => i.approval_package);
+  const resolutionIncident = incidents.find((i) => i.incident_id === reportId && i.resolution) ?? withResolution[0] ?? null;
+  const approvalIncident = incidents.find((i) => i.incident_id === reportId && i.approval_package) ?? withPackage[0] ?? null;
   const runIncident = incidents.find((i) => i.incident_id === runId) ?? null;
 
 
@@ -483,7 +507,7 @@ export function App() {
             onSelectPage={(p) => (p === "investigation" ? startNew() : goPage(p))}
             onSwitchMode={goMode}
             totalIncidents={incidents.length}
-            pendingApprovals={0}
+            pendingApprovals={incidents.filter((i) => i.status === "PENDING_APPROVAL").length}
             mobileOpen={mobileMenuOpen}
             onCloseMobile={() => setMobileMenuOpen(false)}
           />
@@ -527,10 +551,29 @@ export function App() {
                             onNew={startNew}
                             onWatchLive={handleWatchLive}
                             onBack={() => setReportId("")}
+                            onOpenResolution={(id) => openIncidentPage("resolution", id)}
                           />
                         ) : (
                           <IncidentHistory incidents={incidents} onOpenReport={openReport} onNew={startNew} />
                         ))}
+                      {opsPage === "resolution" && (
+                        <Resolution
+                          incident={resolutionIncident}
+                          incidents={withResolution}
+                          onSelect={(id) => openIncidentPage("resolution", id)}
+                          onOpenApproval={(id) => openIncidentPage("approval", id)}
+                          onOpenReport={openReport}
+                        />
+                      )}
+                      {opsPage === "approval" && (
+                        <ApprovalCentre
+                          incident={approvalIncident}
+                          incidents={withPackage}
+                          onSelect={(id) => openIncidentPage("approval", id)}
+                          onOpenResolution={(id) => openIncidentPage("resolution", id)}
+                          onDecision={handleDecision}
+                        />
+                      )}
                       {opsPage === "audit" && <AuditLog audit={audit} />}
                       {opsPage === "configure" && (
                         <Configure
